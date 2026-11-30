@@ -171,7 +171,8 @@ describe(apiVersion, () => {
         authorisationNumber: 'EAS/P/123456',
         address: {
           fullAddress: '10 Industrial Way, Test City',
-          postcode: 'TE1 2PQ'
+          postcode: 'TE1 2PQ',
+          countryCode: 'GBR'
         },
         contactDetails: {
           emailAddress: 'contact@acme.com'
@@ -1444,7 +1445,11 @@ describe(apiVersion, () => {
             wasteSource: 'COMMERCIAL',
             sicCode: '38110',
             authorisationNumber: 'EAS/P/123456',
-            address: { fullAddress: 'Test', postcode: 'TE1 2PQ' },
+            address: {
+              fullAddress: 'Test',
+              postcode: 'TE1 2PQ',
+              countryCode: 'GBR'
+            },
             emailAddress: 'test@example.com'
           }
         }
@@ -1475,7 +1480,11 @@ describe(apiVersion, () => {
             organisationName: 'Test Org',
             sicCode: '123',
             authorisationNumber: 'EAS/P/123456',
-            address: { fullAddress: 'Test', postcode: 'TE1 2PQ' },
+            address: {
+              fullAddress: 'Test',
+              postcode: 'TE1 2PQ',
+              countryCode: 'GBR'
+            },
             emailAddress: 'test@example.com'
           }
         }
@@ -1506,7 +1515,11 @@ describe(apiVersion, () => {
             organisationName: 'Test Org',
             sicCode: '38110',
             authorisationNumber: 'EAS/P/123456',
-            address: { fullAddress: 'Test', postcode: 'TE1 2PQ' }
+            address: {
+              fullAddress: 'Test',
+              postcode: 'TE1 2PQ',
+              countryCode: 'GBR'
+            }
           }
         }
       })
@@ -1535,7 +1548,11 @@ describe(apiVersion, () => {
             wasteSource: 'COMMERCIAL',
             organisationName: 'Test Org',
             sicCode: '38110',
-            address: { fullAddress: 'Test', postcode: 'TE1 2PQ' },
+            address: {
+              fullAddress: 'Test',
+              postcode: 'TE1 2PQ',
+              countryCode: 'GBR'
+            },
             emailAddress: 'test@example.com'
           }
         }
@@ -1566,7 +1583,11 @@ describe(apiVersion, () => {
             organisationName: 'Test Org',
             sicCode: '38110',
             authorisationNumber: 'EAS/P/123456',
-            address: { fullAddress: 'Test', postcode: 'INVALID' },
+            address: {
+              fullAddress: 'Test',
+              postcode: 'INVALID',
+              countryCode: 'GBR'
+            },
             emailAddress: 'test@example.com'
           }
         }
@@ -1610,7 +1631,11 @@ describe(apiVersion, () => {
           producer: {
             wasteSource: 'MUNICIPAL',
             organisationName: 'Test Council',
-            address: { fullAddress: 'Council Office', postcode: 'TE1 3ST' },
+            address: {
+              fullAddress: 'Council Office',
+              postcode: 'TE1 3ST',
+              countryCode: 'GBR'
+            },
             contactDetails: { phoneNumber: '01234567890' },
             authorisationNumber: 'EAS/P/123456'
           }
@@ -1637,7 +1662,11 @@ describe(apiVersion, () => {
             wasteSource: 'COMMERCIAL',
             organisationName: 'Test Company',
             sicCode: '38110',
-            address: { fullAddress: '123 Test St', postcode: 'TE1 2PQ' },
+            address: {
+              fullAddress: '123 Test St',
+              postcode: 'TE1 2PQ',
+              countryCode: 'GBR'
+            },
             reasonForNoAuthorisationNumber: 'Exempt operation',
             contactDetails: { emailAddress: 'nobody@gmail.com' }
           }

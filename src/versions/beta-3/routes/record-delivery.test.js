@@ -355,7 +355,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
         { ...deliveryDetails, deliverySite: withoutAddressField('postcode') },
         {
           errorType: 'NotProvided',
-          message: "'postcode' is required",
+          message: "Required when 'countryCode' is 'GBR'",
           pointer: '/deliverySite/address/postcode'
         }
       ],
@@ -384,7 +384,10 @@ describe(`POST /${apiVersion}/deliveries`, () => {
         'postcode is empty',
         {
           ...deliveryDetails,
-          deliverySite: { ...deliverySite, address: { postcode: '' } }
+          deliverySite: {
+            ...deliverySite,
+            address: { postcode: '', countryCode: 'GBR' }
+          }
         },
         expect.objectContaining({
           errorType: 'InvalidFormat',
@@ -404,7 +407,10 @@ describe(`POST /${apiVersion}/deliveries`, () => {
         'postcode W$12 2GQ is not recognised',
         {
           ...deliveryDetails,
-          deliverySite: { ...deliverySite, address: { postcode: 'W$12 2GQ' } }
+          deliverySite: {
+            ...deliverySite,
+            address: { postcode: 'W$12 2GQ', countryCode: 'GBR' }
+          }
         },
         expect.objectContaining({
           errorType: 'InvalidFormat',
@@ -415,7 +421,10 @@ describe(`POST /${apiVersion}/deliveries`, () => {
         'postcode WS12 is not recognised',
         {
           ...deliveryDetails,
-          deliverySite: { ...deliverySite, address: { postcode: 'WS12' } }
+          deliverySite: {
+            ...deliverySite,
+            address: { postcode: 'WS12', countryCode: 'GBR' }
+          }
         },
         expect.objectContaining({
           errorType: 'InvalidFormat',

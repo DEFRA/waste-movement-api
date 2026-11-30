@@ -14,7 +14,8 @@
       },
       "address": {
         "fullAddress": "4 Carrier Lane, Test City",
-        "postcode": "TE1 4CR"
+        "postcode": "TE1 4CR",
+        "countryCode": "GBR"
       }
     }
   ],

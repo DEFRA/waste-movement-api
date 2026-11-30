@@ -25,7 +25,11 @@ describe('Feature: Producer payload validation for the create endpoint', () => {
       ['contactDetails', { emailAddress: 'producer@example.com' }],
       [
         'address',
-        { fullAddress: '5 Elm Street, Test Town', postcode: 'TE2 4HH' }
+        {
+          fullAddress: '5 Elm Street, Test Town',
+          postcode: 'TE2 4HH',
+          countryCode: 'GBR'
+        }
       ]
     ])('the payload is rejected when %s is also provided', (field, value) => {
       const payload = { ...householdProducer, [field]: value }

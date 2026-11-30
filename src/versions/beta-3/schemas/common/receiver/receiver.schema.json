@@ -8,7 +8,8 @@
       "authorisationNumber": "EAS/P/123456",
       "receiptAddress": {
         "fullAddress": "3 Receiver Road, Test City",
-        "postcode": "TE1 3RC"
+        "postcode": "TE1 3RC",
+        "countryCode": "GBR"
       },
       "contactDetails": {
         "emailAddress": "receiver@example.com",
@@ -30,7 +31,20 @@
     },
     "receiptAddress": {
       "$ref": "../address.schema.json",
-      "description": "Address the waste will be received at. postcode is required; fullAddress is optional."
+      "description": "Address the waste will be received at, which must be in the United Kingdom: countryCode must be GBR. postcode is required; fullAddress is optional.",
+      "type": "object",
+      "properties": {
+        "countryCode": {
+          "if": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "then": {
+            "const": "GBR",
+            "description": "Must be 'GBR': the receipt address must be in the United Kingdom"
+          }
+        }
+      }
     },
     "contactDetails": {
       "$ref": "../contact-details.schema.json",

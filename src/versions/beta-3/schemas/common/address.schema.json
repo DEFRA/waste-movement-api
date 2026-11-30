@@ -1,27 +1,107 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Address",
-  "description": "A UK or Irish postal address. fullAddress is optional; postcode is required.",
+  "description": "A postal address. countryCode is required. In the United Kingdom (GBR) and Ireland (IRL), postcode is required and fullAddress is optional; in any other country, fullAddress is required and postcode is not allowed.",
   "examples": [
     {
       "fullAddress": "10 Industrial Way, Test City",
-      "postcode": "TE1 2PQ"
+      "postcode": "TE1 2PQ",
+      "countryCode": "GBR"
+    },
+    {
+      "fullAddress": "1 Grafton Street, Dublin",
+      "postcode": "D02 X285",
+      "countryCode": "IRL"
+    },
+    {
+      "fullAddress": "12 Rue de Rivoli, 75001 Paris",
+      "countryCode": "FRA"
     }
   ],
   "type": "object",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "countryCode": {
+            "const": "GBR"
+          }
+        },
+        "required": ["countryCode"]
+      },
+      "then": {
+        "properties": {
+          "postcode": {
+            "type": "string",
+            "pattern": "^\\s*(?:(([Gg][Ii][Rr] 0[Aa]{2})|((([A-Za-z]\\d{1,2})|(([A-Za-z][A-Ha-hJ-Yj-y]\\d{1,2})|(([A-Za-z]\\d[A-Za-z])|([A-Za-z][A-Ha-hJ-Yj-y]\\d?[A-Za-z])))) \\d[A-Za-z]{2})))\\s*$",
+            "description": "A UK postcode."
+          }
+        },
+        "required": ["postcode"],
+        "description": "Required when 'countryCode' is 'GBR'"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "countryCode": {
+            "const": "IRL"
+          }
+        },
+        "required": ["countryCode"]
+      },
+      "then": {
+        "properties": {
+          "postcode": {
+            "type": "string",
+            "pattern": "^\\s*(?:(?:[Dd]6[Ww]|[AaC-Fc-fHhKkNnPpRrTtV-Yv-y]\\d{2}) ?[0-9AaC-Fc-fHhKkNnPpRrTtV-Yv-y]{4})\\s*$",
+            "description": "An Irish Eircode."
+          }
+        },
+        "required": ["postcode"],
+        "description": "Required when 'countryCode' is 'IRL'"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "countryCode": {
+            "type": "string",
+            "pattern": "^(?!GBR$|IRL$)[A-Z]{3}$"
+          }
+        },
+        "required": ["countryCode"]
+      },
+      "then": {
+        "properties": {
+          "fullAddress": {},
+          "postcode": {
+            "not": {},
+            "description": "Not allowed unless 'countryCode' is 'GBR' or 'IRL'"
+          }
+        },
+        "required": ["fullAddress"],
+        "description": "Required unless 'countryCode' is 'GBR' or 'IRL'"
+      }
+    }
+  ],
   "properties": {
     "fullAddress": {
       "type": "string",
       "minLength": 1,
       "maxLength": 5000,
-      "description": "Full address line."
+      "description": "Full address line. Required unless countryCode is GBR or IRL."
     },
     "postcode": {
       "type": "string",
-      "pattern": "^\\s*(?:(?:(([Gg][Ii][Rr] 0[Aa]{2})|((([A-Za-z]\\d{1,2})|(([A-Za-z][A-Ha-hJ-Yj-y]\\d{1,2})|(([A-Za-z]\\d[A-Za-z])|([A-Za-z][A-Ha-hJ-Yj-y]\\d?[A-Za-z])))) \\d[A-Za-z]{2})))|(?:(?:[Dd]6[Ww]|[AaC-Fc-fHhKkNnPpRrTtV-Yv-y]\\d{2}) ?[0-9AaC-Fc-fHhKkNnPpRrTtV-Yv-y]{4}))\\s*$",
-      "description": "Accepts UK postcodes and Irish Eircodes."
+      "maxLength": 255,
+      "description": "A UK postcode when countryCode is GBR, or an Irish Eircode when it is IRL; required for both. Not allowed for any other country."
+    },
+    "countryCode": {
+      "$ref": "country-code.schema.json",
+      "description": "The country the address is in, as an ISO 3166-1 alpha-3 code."
     }
   },
-  "required": ["postcode"],
+  "required": ["countryCode"],
   "additionalProperties": false
 }

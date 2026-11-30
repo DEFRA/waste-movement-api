@@ -17,7 +17,10 @@ describe('delivery-site schema', () => {
   })
 
   test('accepts an address without a full address', () => {
-    const payload = { ...deliverySite, address: { postcode: 'TE1 3RC' } }
+    const payload = {
+      ...deliverySite,
+      address: { postcode: 'TE1 3RC', countryCode: 'GBR' }
+    }
     expect(validateAjv(payload).valid).toBe(true)
   })
 
@@ -79,7 +82,10 @@ describe('delivery-site schema', () => {
   test.each([[''], ['W$12 2GQ'], ['WS12']])(
     'rejects the postcode %j',
     (postcode) => {
-      const payload = { ...deliverySite, address: { postcode } }
+      const payload = {
+        ...deliverySite,
+        address: { postcode, countryCode: 'GBR' }
+      }
       const { valid, errors } = validateAjv(payload)
 
       expect(valid).toBe(false)
@@ -92,7 +98,7 @@ describe('delivery-site schema', () => {
   test('rejects an address without a postcode', () => {
     const payload = {
       ...deliverySite,
-      address: { fullAddress: '3 Receiver Road, Test City' }
+      address: { fullAddress: '3 Receiver Road, Test City', countryCode: 'GBR' }
     }
     const { valid, errors } = validateAjv(payload)
 

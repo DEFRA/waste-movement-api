@@ -81,7 +81,8 @@ const commercialProducer = {
   authorisationNumber: 'EAS/P/123456',
   address: {
     fullAddress: '10 Industrial Way, Test City',
-    postcode: 'TE1 2PQ'
+    postcode: 'TE1 2PQ',
+    countryCode: 'GBR'
   },
   contactDetails: {
     emailAddress: 'producer@example.com',
@@ -96,7 +97,8 @@ const municipalProducer = {
   reasonForNoAuthorisationNumber: 'TBC',
   address: {
     fullAddress: 'Council Depot, Test City',
-    postcode: 'TE1 5CD'
+    postcode: 'TE1 5CD',
+    countryCode: 'GBR'
   },
   contactDetails: {
     emailAddress: 'waste.services@example.gov.uk',
@@ -305,7 +307,8 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
             contactDetails: { emailAddress: 'broker@example.com' },
             address: {
               fullAddress: '2 Broker Yard, Test City',
-              postcode: 'TE1 1ST'
+              postcode: 'TE1 1ST',
+              countryCode: 'GBR'
             }
           }
         ]
@@ -1085,7 +1088,11 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
       {
         description: 'a nested field has the wrong type',
         payload: withBrokerOrDealerEntry({
-          address: { fullAddress: '2 Broker Yard', postcode: 5 }
+          address: {
+            fullAddress: '2 Broker Yard',
+            postcode: 5,
+            countryCode: 'GBR'
+          }
         }),
         expectedError: {
           errorType: 'InvalidType',

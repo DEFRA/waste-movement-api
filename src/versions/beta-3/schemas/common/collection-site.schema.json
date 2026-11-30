@@ -6,7 +6,8 @@
     {
       "address": {
         "fullAddress": "10 Industrial Way, Test City",
-        "postcode": "TE1 2PQ"
+        "postcode": "TE1 2PQ",
+        "countryCode": "GBR"
       },
       "contactDetails": {
         "emailAddress": "site@example.com",

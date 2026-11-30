@@ -9,7 +9,8 @@
         "sicCode": "38110",
         "address": {
           "fullAddress": "10 Industrial Way, Test City",
-          "postcode": "TE1 2PQ"
+          "postcode": "TE1 2PQ",
+          "countryCode": "GBR"
         },
         "contactDetails": {
           "emailAddress": "producer@example.com",
@@ -20,7 +21,8 @@
       "collectionSite": {
         "address": {
           "fullAddress": "10 Industrial Way, Test City",
-          "postcode": "TE1 2PQ"
+          "postcode": "TE1 2PQ",
+          "countryCode": "GBR"
         },
         "contactDetails": {
           "emailAddress": "site@example.com",
@@ -33,7 +35,8 @@
           "authorisationNumber": "EAS/P/123456",
           "receiptAddress": {
             "fullAddress": "3 Receiver Road, Test City",
-            "postcode": "TE1 3RC"
+            "postcode": "TE1 3RC",
+            "countryCode": "GBR"
           },
           "contactDetails": {
             "emailAddress": "receiver@example.com",
@@ -91,7 +94,8 @@
             },
             "address": {
               "fullAddress": "2 Broker Yard, Test City",
-              "postcode": "TE1 1ST"
+              "postcode": "TE1 1ST",
+              "countryCode": "GBR"
             }
           }
         ]
@@ -119,7 +123,8 @@
           },
           "address": {
             "fullAddress": "4 Carrier Lane, Test City",
-            "postcode": "TE1 4CR"
+            "postcode": "TE1 4CR",
+            "countryCode": "GBR"
           }
         }
       ],
@@ -138,7 +143,8 @@
       "collectionSite": {
         "address": {
           "fullAddress": "10 Industrial Way, Test City",
-          "postcode": "TE1 2PQ"
+          "postcode": "TE1 2PQ",
+          "countryCode": "GBR"
         },
         "contactDetails": {
           "emailAddress": "site@example.com",
@@ -157,7 +163,8 @@
           },
           "address": {
             "fullAddress": "4 Carrier Lane, Test City",
-            "postcode": "TE1 4CR"
+            "postcode": "TE1 4CR",
+            "countryCode": "GBR"
           }
         }
       ],
@@ -167,7 +174,8 @@
           "authorisationNumber": "EAS/P/123456",
           "receiptAddress": {
             "fullAddress": "3 Receiver Road, Test City",
-            "postcode": "TE1 3RC"
+            "postcode": "TE1 3RC",
+            "countryCode": "GBR"
           },
           "contactDetails": {
             "emailAddress": "receiver@example.com",
