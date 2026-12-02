@@ -5,39 +5,61 @@ import {
   forwardedClient,
   forwardedOrganisationId
 } from '#test/data/organisation-headers.js'
+import { randomUUID } from 'node:crypto'
+import { recordRequest } from '#/common/data/record-request.js'
 import { wasteItem } from '../schemas/test-helpers.js'
 import { version } from '../index.js'
 
-export const seededRequestId = 'seeded-request-id'
+// Each seeded request has its own ID, as the requests collection's unique
+// index needs
+const seededRequest = (orgId, payload) => ({
+  requestId: `seeded-${randomUUID()}`,
+  orgId,
+  ...forwardedClient,
+  payload
+})
 
 /**
- * Stores a Movement for each ID, as `POST /movements` would.
+ * Stores a Movement for each ID, as `POST /movements` would: each with its
+ * own request.
  *
- * @param {import('mongodb').Db} db
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
  * @param {string[]} movementIds
  * @param {{ wasteItems?: object[], orgId?: string }} [options] - one
  * non-hazardous waste item by default
  */
 export const storeMovements = (
-  db,
+  { db, mongoClient },
   movementIds,
   { wasteItems = [wasteItem], orgId = forwardedOrganisationId } = {}
 ) =>
   Promise.all(
-    movementIds.map((movementId) =>
-      version.movements.createMovementRecord(db, {
-        movementId,
-        orgId,
-        ...forwardedClient,
-        requestId: seededRequestId,
-        payload: { wasteItems }
-      })
-    )
+    movementIds.map((movementId) => {
+      const request = seededRequest(orgId, { wasteItems })
+
+      return recordRequest(
+        mongoClient,
+        db,
+        version.requests,
+        request,
+        (session) =>
+          version.movements.createMovementRecord(
+            db,
+            {
+              movementId,
+              orgId,
+              requestId: request.requestId,
+              payload: request.payload
+            },
+            { session }
+          )
+      )
+    })
   )
 
 /**
  * Stores a Delivery: of the given Movements, as `POST /deliveries` would, or
- * of none, as for an undocumented Receipt.
+ * of none, as for an undocumented Receipt, with its request.
  *
  * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
  * @param {string} deliveryId
@@ -48,22 +70,26 @@ export const storeDelivery = (
   deliveryId,
   movementIds = []
 ) => {
-  const envelope = {
-    orgId: forwardedOrganisationId,
-    ...forwardedClient,
-    requestId: seededRequestId
-  }
+  const request = seededRequest(
+    forwardedOrganisationId,
+    movementIds.length === 0
+      ? { reasonForNoDeliveryId: 'No delivery was recorded' }
+      : { movementIds }
+  )
+  const envelope = { orgId: request.orgId, requestId: request.requestId }
 
-  return movementIds.length === 0
-    ? version.deliveries.createUndocumentedDeliveryRecord(db, {
-        ...envelope,
-        deliveryId,
-        payload: { reasonForNoDeliveryId: 'No delivery was recorded' }
-      })
-    : version.deliveries.createDeliveryRecords(
-        db,
-        mongoClient,
-        { ...envelope, payload: { movementIds } },
-        [{ deliveryId, movementIds, wasteType: 'NON_HAZARDOUS' }]
-      )
+  return recordRequest(mongoClient, db, version.requests, request, (session) =>
+    movementIds.length === 0
+      ? version.deliveries.createUndocumentedDeliveryRecord(
+          db,
+          { ...envelope, deliveryId, payload: request.payload },
+          { session }
+        )
+      : version.deliveries.createDeliveryRecords(
+          db,
+          envelope,
+          [{ deliveryId, movementIds, wasteType: 'NON_HAZARDOUS' }],
+          { session }
+        )
+  )
 }

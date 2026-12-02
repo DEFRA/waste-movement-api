@@ -1,13 +1,11 @@
-import { storedPayload } from '#/common/data/payload.js'
 import { isHazardous } from '../checks/waste-reference-data-checks.js'
 import { WASTE_TYPE } from '../checks/waste-type.js'
-import { withTransaction } from '#/common/data/with-transaction.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 
 const logger = createLogger()
 
 /**
- * The delivery data access for one collection, e.g. `beta-3-g2-deliveries`.
+ * The delivery data access for one collection, e.g. `beta-3-g<N>-deliveries`.
  * Its schema and indexes are in schemas/delivery/: syncDataSchemas creates
  * the collection with them. Deliveries are looked up by `deliveryId`, which
  * isn't unique: a resubmitted hazardous Movement has a record per
@@ -46,13 +44,14 @@ export const deliveryData = (store) => ({
   },
 
   /**
-   * Persists the empty delivery an undocumented receipt creates. It keeps
+   * Persists the empty delivery an undocumented receipt creates. It refers to
    * that receipt's request, as the receipt does, and its waste type comes
    * from that request's waste items, as a movement's does.
    *
    * @param {import('mongodb').Db} db
    * @param {{ deliveryId: string, payload: object } & import('#/common/data/entity-store.js').Envelope} delivery -
-   * `payload` is the `POST /receipts` request body
+   * `payload` is the `POST /receipts` request body, only read here: it's
+   * stored with the request (see recordRequest)
    * @param {import('mongodb').InsertOneOptions} [options] - e.g. a session
    * @returns {Promise<{ deliveryId: string }>}
    */
@@ -65,7 +64,6 @@ export const deliveryData = (store) => ({
       await store.insertOne(
         db,
         store.newDocument(envelope, {
-          ...storedPayload(payload),
           deliveryId,
           movementIds: [],
           wasteType: isHazardous(payload)
@@ -84,9 +82,9 @@ export const deliveryData = (store) => ({
 
   /**
    * Persists the deliveries one `POST /deliveries` request recorded, in
-   * order, each keeping the whole request body and its `requestId`. Written
-   * in one transaction, so a failure leaves none of them behind and the
-   * caller can safely retry.
+   * order, all referring to it by its `requestId`. Pass the session of
+   * recordRequest's transaction, so a failure leaves none of them behind,
+   * nor the request, and the caller can safely retry.
    *
    * NOTE: nothing stops the same data being stored twice: a Movement
    * submitted in a second delivery gets a second record, and a resubmitted
@@ -94,34 +92,21 @@ export const deliveryData = (store) => ({
    * Movement ID).
    *
    * @param {import('mongodb').Db} db
-   * @param {import('mongodb').MongoClient} mongoClient
-   * @param {{ payload: object } & import('#/common/data/entity-store.js').Envelope} request -
-   * `payload` is the `POST /deliveries` request body
+   * @param {import('#/common/data/entity-store.js').Envelope} envelope
    * @param {{ deliveryId: string, movementIds: string[], wasteType: string }[]} groupings
+   * @param {import('mongodb').BulkWriteOptions} [options] - e.g. a session
    * @returns {Promise<object[]>} the stored documents, in input order
    */
-  createDeliveryRecords: async (
-    db,
-    mongoClient,
-    { payload, ...envelope },
-    groupings
-  ) => {
+  createDeliveryRecords: async (db, envelope, groupings, options) => {
     try {
-      // Each keeps the whole request; its grouping isn't in the request, it's
-      // worked out from the Movements delivered
+      // A grouping isn't in the request, it's worked out from the Movements
+      // delivered
       const documents = groupings.map(
         ({ deliveryId, movementIds, wasteType }) =>
-          store.newDocument(envelope, {
-            ...storedPayload(payload),
-            deliveryId,
-            movementIds,
-            wasteType
-          })
+          store.newDocument(envelope, { deliveryId, movementIds, wasteType })
       )
 
-      await withTransaction(mongoClient, (session) =>
-        store.insertMany(db, documents, { ordered: true, session })
-      )
+      await store.insertMany(db, documents, { ...options, ordered: true })
 
       return documents
     } catch (error) {

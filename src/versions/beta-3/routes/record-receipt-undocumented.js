@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { HTTP_STATUS, backoffOptions } from '@defra/waste-movement-utils'
+import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { getTraceId } from '@defra/hapi-tracing'
-import { backOff } from 'exponential-backoff'
-import { withTransaction } from '#/common/data/with-transaction.js'
+import { insertWithRetry } from '#/common/data/insert-with-retry.js'
+import { recordRequest } from '#/common/data/record-request.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
@@ -16,22 +16,37 @@ import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.
 
 const receiptDateTime = ['receiptDateTime']
 
-// The empty Delivery and its Receipt are stored together or not at all, so a
-// retry can't leave a Delivery without its Receipt. Both keep the request.
-const storeUndocumentedReceipt = (version, request, record) =>
-  backOff(
+// The request, its empty Delivery and its Receipt are stored together or not
+// at all, so a retry can't leave a Delivery without its Receipt. Both refer to
+// the request. A retry finding the request stored is an earlier attempt that
+// committed.
+const storeUndocumentedReceipt = (
+  version,
+  request,
+  { deliveryId, orgId, client, requestId }
+) =>
+  insertWithRetry(
+    version.logger,
     () =>
-      withTransaction(request.mongoClient, async (session) => {
-        await version.deliveries.createUndocumentedDeliveryRecord(
-          request.db,
-          record,
-          { session }
-        )
-        await version.receipts.createReceiptRecord(request.db, record, {
-          session
-        })
-      }),
-    backoffOptions(version.logger)
+      recordRequest(
+        request.mongoClient,
+        request.db,
+        version.requests,
+        { requestId, orgId, ...client, payload: request.payload },
+        async (session) => {
+          await version.deliveries.createUndocumentedDeliveryRecord(
+            request.db,
+            { deliveryId, orgId, requestId, payload: request.payload },
+            { session }
+          )
+          await version.receipts.createReceiptRecord(
+            request.db,
+            { deliveryId, orgId, requestId },
+            { session }
+          )
+        }
+      ),
+    { deliveryId }
   )
 
 export const recordReceiptUndocumented = (version) => ({
@@ -64,6 +79,8 @@ export const recordReceiptUndocumented = (version) => ({
   },
   handler: async (request, h) => {
     try {
+      // The trace ID, returned as x-request-id: it links what this request
+      // stores to the logs and to what the client sees
       const requestId = getTraceId() || randomUUID()
       const orgId = getOrganisationId(request)
       const client = getClient(request)
@@ -72,9 +89,8 @@ export const recordReceiptUndocumented = (version) => ({
       await storeUndocumentedReceipt(version, request, {
         deliveryId,
         orgId,
-        ...client,
-        requestId,
-        payload: request.payload
+        client,
+        requestId
       })
 
       version.logger.info(

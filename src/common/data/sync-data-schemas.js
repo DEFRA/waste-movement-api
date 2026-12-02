@@ -186,7 +186,7 @@ const syncCollection = async (
  *
  * @param {import('mongodb').Db} db
  * @param {{ collectionName: string, dataSchema: import('./data-schemas.js').DataSchema }[]} collections -
- * e.g. `{ collectionName: 'beta-3-g1-movements', dataSchema: dataSchemas.movement }`
+ * e.g. `{ collectionName: 'beta-3-g<N>-movements', dataSchema: dataSchemas.movement }`
  * @param {object} logger
  */
 export const syncDataSchemas = async (db, collections, logger) => {

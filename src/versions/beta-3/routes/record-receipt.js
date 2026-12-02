@@ -3,6 +3,7 @@ import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { getTraceId } from '@defra/hapi-tracing'
 import { notFound } from '@hapi/boom'
 import { insertOnce } from '#/common/data/insert-once.js'
+import { recordRequest } from '#/common/data/record-request.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
@@ -45,6 +46,8 @@ export const recordReceipt = (version) => ({
     const { deliveryId } = request.params
 
     try {
+      // The trace ID, returned as x-request-id: it links what this request
+      // stores to the logs and to what the client sees
       const requestId = getTraceId() || randomUUID()
       const orgId = getOrganisationId(request)
       const client = getClient(request)
@@ -65,15 +68,27 @@ export const recordReceipt = (version) => ({
       // succeeds without storing anything, a different one is a 409
       await insertOnce(version.logger, {
         insert: () =>
-          version.receipts.createReceiptRecord(request.db, {
-            deliveryId,
-            orgId,
-            ...client,
-            requestId,
-            payload: request.payload
-          }),
+          recordRequest(
+            request.mongoClient,
+            request.db,
+            version.requests,
+            {
+              requestId,
+              orgId,
+              ...client,
+              payload: request.payload
+            },
+            (session) =>
+              version.receipts.createReceiptRecord(
+                request.db,
+                { deliveryId, orgId, requestId },
+                { session }
+              )
+          ),
         findStored: () =>
           version.receipts.findReceiptRecord(request.db, deliveryId),
+        findRequest: (storedRequestId) =>
+          version.requests.findRequestRecord(request.db, storedRequestId),
         request: { orgId, payload: request.payload },
         conflictMessage: `A receipt has already been recorded for delivery ID: ${deliveryId}`,
         context: { deliveryId }

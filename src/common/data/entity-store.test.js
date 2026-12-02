@@ -1,7 +1,8 @@
 import path from 'node:path'
 import { Binary, MongoClient, ObjectId } from 'mongodb'
 import { loadDataSchemas } from './data-schemas.js'
-import { DocumentValidationError, entityStore } from './entity-store.js'
+import { DocumentValidationError } from './document-store.js'
+import { entityStore } from './entity-store.js'
 
 const { widget } = loadDataSchemas(
   path.join(import.meta.dirname, 'test-fixtures')

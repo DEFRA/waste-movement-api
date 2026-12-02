@@ -15,25 +15,38 @@ export class AlreadyStoredError extends Error {
 }
 
 /**
+ * A stored entity whose request isn't: the two are written in one
+ * transaction, so it's our fault, never the caller's, and a 500.
+ */
+export class MissingRequestError extends Error {
+  constructor(requestId) {
+    super(`The stored request ${requestId} is missing`)
+    this.name = 'MissingRequestError'
+  }
+}
+
+/**
  * Runs an insert into a collection with a unique index, for an entity that's
  * recorded once (e.g. a Movement's Collection). When the key is already
- * taken, the stored document decides: the same organisation's same payload
- * is the request resubmitted, e.g. a retry after a lost response, so it
- * succeeds again without storing anything; anything else is an
+ * taken, the request that stored it decides: the same organisation's same
+ * payload is the request resubmitted, e.g. a retry after a lost response, so
+ * it succeeds again without storing anything; anything else is an
  * AlreadyStoredError.
  *
  * @param {object} logger
  * @param {object} options
  * @param {() => Promise<unknown>} options.insert
- * @param {() => Promise<{ orgId: string, payloadHash: string } | null>} options.findStored -
+ * @param {() => Promise<{ requestId: string } | null>} options.findStored -
  * the document holding the unique key
+ * @param {(requestId: string) => Promise<{ orgId: string, payloadHash: string } | null>} options.findRequest -
+ * the stored request that created it
  * @param {{ orgId: string, payload: unknown }} options.request
  * @param {string} options.conflictMessage - the 409's detail
  * @param {object} [options.context] - logged with the outcome, e.g. `{ movementId }`
  */
 export const insertOnce = async (
   logger,
-  { insert, findStored, request, conflictMessage, context = {} }
+  { insert, findStored, findRequest, request, conflictMessage, context = {} }
 ) => {
   try {
     await insert()
@@ -45,9 +58,17 @@ export const insertOnce = async (
   }
 
   const stored = await findStored()
+  const storedRequest = stored && (await findRequest(stored.requestId))
+
+  if (stored && !storedRequest) {
+    const error = new MissingRequestError(stored.requestId)
+    logger.error({ ...context, requestId: stored.requestId }, error.message)
+    throw error
+  }
+
   const isResubmission =
-    stored?.orgId === request.orgId &&
-    stored.payloadHash === hashPayload(request.payload)
+    storedRequest?.orgId === request.orgId &&
+    storedRequest.payloadHash === hashPayload(request.payload)
 
   if (!isResubmission) {
     logger.error(context, conflictMessage)

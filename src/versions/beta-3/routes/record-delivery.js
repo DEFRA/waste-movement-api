@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { HTTP_STATUS, backoffOptions } from '@defra/waste-movement-utils'
+import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { getTraceId } from '@defra/hapi-tracing'
 import { badRequest } from '@hapi/boom'
-import { backOff } from 'exponential-backoff'
+import { insertWithRetry } from '#/common/data/insert-with-retry.js'
+import { recordRequest } from '#/common/data/record-request.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
@@ -79,7 +80,7 @@ const findDeliverableMovements = async (
 
 /**
  * @param {{ deliveryId: string, movementIds: string[], wasteType: string }[]} recordedDeliveries -
- * the stored documents, in order
+ * in the order stored
  * @returns {object} the 201 response body
  */
 const toResponseBody = (recordedDeliveries) => ({
@@ -118,6 +119,8 @@ export const recordDelivery = (version) => ({
     const movementIds = [...new Set(request.payload.movementIds)]
 
     try {
+      // The trace ID, returned as x-request-id: it links what this request
+      // stores to the logs and to what the client sees
       const requestId = getTraceId() || randomUUID()
       const orgId = getOrganisationId(request)
       const client = getClient(request)
@@ -127,17 +130,31 @@ export const recordDelivery = (version) => ({
         request.db,
         movementIds
       )
-      const split = await splitIntoDeliveries(movementIds, movementsById)
 
-      const recordedDeliveries = await backOff(
+      const recordedDeliveries = await splitIntoDeliveries(
+        movementIds,
+        movementsById
+      )
+
+      // The request and its Deliveries are stored together. A retry finding
+      // the request stored is an earlier attempt that committed.
+      await insertWithRetry(
+        logger,
         () =>
-          deliveries.createDeliveryRecords(
-            request.db,
+          recordRequest(
             request.mongoClient,
-            { orgId, ...client, requestId, payload: request.payload },
-            split
+            request.db,
+            version.requests,
+            { requestId, orgId, ...client, payload: request.payload },
+            (session) =>
+              deliveries.createDeliveryRecords(
+                request.db,
+                { orgId, requestId },
+                recordedDeliveries,
+                { session }
+              )
           ),
-        backoffOptions(logger)
+        { requestId }
       )
 
       const deliveryIds = recordedDeliveries.map(({ deliveryId }) => deliveryId)

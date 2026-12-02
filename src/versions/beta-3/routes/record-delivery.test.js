@@ -2,6 +2,8 @@ import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { apiCode1 } from '#test/data/api-codes.js'
 import { requestBasicAuthTest1 } from '#test/data/basic-auth.js'
 import { test as routeTest } from '#test/helpers/route-fixtures.js'
+import { breakNextResponse } from '#test/helpers/break-next-response.js'
+import { fromPayload } from '#/common/data/payload.js'
 import {
   forwardedClient,
   forwardedOrganisationId,
@@ -16,6 +18,7 @@ import {
   wasteItem
 } from '../schemas/test-helpers.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
+import { withTransaction } from '#/common/data/with-transaction.js'
 import { storeMovements } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
@@ -33,9 +36,26 @@ vi.mock('@defra/waste-movement-utils', async () => {
 
   return {
     ...originalModule,
-    backoffOptions: () => backoffOptionsConfig
+    // The real options, so insertWithRetry's retry callback runs, with
+    // fewer, faster attempts
+    backoffOptions: (logger) => ({
+      ...originalModule.backoffOptions(
+        logger,
+        backoffOptionsConfig.numOfAttempts
+      ),
+      startingDelay: backoffOptionsConfig.startingDelay
+    })
   }
 })
+
+// The real one, so a test can make it fail after it has committed
+vi.mock('#/common/data/with-transaction.js', async (importOriginal) => {
+  const { withTransaction } = await importOriginal()
+  return { withTransaction: vi.fn(withTransaction) }
+})
+const { withTransaction: realWithTransaction } = await vi.importActual(
+  '#/common/data/with-transaction.js'
+)
 
 vi.mock('#/common/http/waste-tracking.js', () => ({
   createMovementId: vi.fn().mockResolvedValue('25KMT4Z9'),
@@ -63,8 +83,8 @@ const test = routeTest.extend({
   seedMovements: async ({ server }, use) => {
     await use((nonHazardousIds, hazardousIds) =>
       Promise.all([
-        storeMovements(server.db, nonHazardousIds),
-        storeMovements(server.db, hazardousIds, {
+        storeMovements(server, nonHazardousIds),
+        storeMovements(server, hazardousIds, {
           wasteItems: [hazardousWasteItem]
         })
       ])
@@ -82,8 +102,6 @@ const test = routeTest.extend({
             projection: {
               _id: 0,
               orgId: 1,
-              clientId: 1,
-              clientName: 1,
               requestId: 1,
               deliveryId: 1,
               movementIds: 1,
@@ -112,12 +130,14 @@ describe(`POST /${apiVersion}/deliveries`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('movements')).deleteMany({})
     await server.db.collection(collectionName('deliveries')).deleteMany({})
+
+    await server.db.collection(collectionName('requests')).deleteMany({})
   })
 
   test('records a delivery and returns 201 with the envelope shape', async ({
     server
   }) => {
-    await storeMovements(server.db, [movementId1, movementId2])
+    await storeMovements(server, [movementId1, movementId2])
 
     const { statusCode, result, headers } = await server.inject({
       method: 'POST',
@@ -152,15 +172,86 @@ describe(`POST /${apiVersion}/deliveries`, () => {
       deliveryId: '25KMT4Z9',
       movementIds: [movementId1, movementId2],
       wasteType: 'NON_HAZARDOUS',
+      orgId: forwardedOrganisationId
+    })
+
+    const requestInDb = await version.requests.findRequestRecord(
+      server.db,
+      traceId
+    )
+    expect(recordInDb.requestId).toEqual(requestInDb.requestId)
+    expect(requestInDb).toMatchObject({
       orgId: forwardedOrganisationId,
       ...forwardedClient
+    })
+    expect(fromPayload(requestInDb.payload)).toEqual({
+      movementIds: [movementId1, movementId2],
+      ...deliveryDetails
+    })
+  })
+
+  describe('when a write fails', () => {
+    const submit = (server) =>
+      server.inject({
+        method: 'POST',
+        url,
+        payload: { movementIds: [movementId1], ...deliveryDetails },
+        headers: tracedAuthHeaders
+      })
+    const stored = async (server) => ({
+      deliveries: await server.db
+        .collection(collectionName('deliveries'))
+        .countDocuments({
+          requestId: traceId
+        }),
+      requests: await server.db
+        .collection(collectionName('requests'))
+        .countDocuments({ requestId: traceId })
+    })
+
+    test('retries, storing the request and its Deliveries once', async ({
+      server
+    }) => {
+      await storeMovements(server, [movementId1])
+      vi.spyOn(delivery, 'createDeliveryRecords').mockRejectedValueOnce(
+        new Error('connection reset')
+      )
+
+      const { statusCode } = await submit(server)
+
+      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
+      expect(await stored(server)).toEqual({ deliveries: 1, requests: 1 })
+    })
+
+    test('counts a retry finding its request as the earlier attempt having committed', async ({
+      server
+    }) => {
+      await storeMovements(server, [movementId1])
+      // The first attempt's transaction commits, but its acknowledgement is
+      // lost
+      vi.mocked(withTransaction).mockImplementationOnce(async (...args) => {
+        await realWithTransaction(...args)
+        throw new Error('connection reset')
+      })
+
+      const { statusCode, result } = await submit(server)
+
+      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
+      expect(result.data.deliveries).toEqual([
+        {
+          deliveryId: '25KMT4Z9',
+          movementIds: [movementId1],
+          wasteType: 'NON_HAZARDOUS'
+        }
+      ])
+      expect(await stored(server)).toEqual({ deliveries: 1, requests: 1 })
     })
   })
 
   test('records a delivery when supportingReferences are provided', async ({
     server
   }) => {
-    await storeMovements(server.db, [movementId1])
+    await storeMovements(server, [movementId1])
 
     const { statusCode, result } = await server.inject({
       method: 'POST',
@@ -202,7 +293,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
   test('echoes the inbound x-cdp-request-id as x-request-id', async ({
     server
   }) => {
-    await storeMovements(server.db, [movementId1])
+    await storeMovements(server, [movementId1])
 
     const { headers } = await server.inject({
       method: 'POST',
@@ -294,7 +385,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
     }
 
     test.beforeEach(async ({ server }) => {
-      await storeMovements(server.db, [movementId1])
+      await storeMovements(server, [movementId1])
     })
 
     test.for([
@@ -519,7 +610,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
   })
 
   test('returns a 400 when a movementId does not exist', async ({ server }) => {
-    await storeMovements(server.db, [movementId1])
+    await storeMovements(server, [movementId1])
 
     const { statusCode, result } = await server.inject({
       method: 'POST',
@@ -542,7 +633,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
   })
 
   test('returns a 500 when persistence fails', async ({ server }) => {
-    await storeMovements(server.db, [movementId1])
+    await storeMovements(server, [movementId1])
 
     vi.spyOn(delivery, 'createDeliveryRecords').mockRejectedValue(
       new Error('Database connection failed')
@@ -585,15 +676,19 @@ describe(`POST /${apiVersion}/deliveries`, () => {
   test('returns a 500 when the response body does not match the response schema', async ({
     server
   }) => {
-    await storeMovements(server.db, [movementId1])
-    // Stubbed so the bad id isn't rejected by the deliveries collection first.
-    vi.spyOn(delivery, 'createDeliveryRecords').mockResolvedValueOnce([
-      {
-        deliveryId: 42,
-        movementIds: [movementId1],
-        wasteType: 'NON_HAZARDOUS'
+    await storeMovements(server, [movementId1])
+    breakNextResponse(server, (body) => ({
+      ...body,
+      data: {
+        deliveries: [
+          {
+            deliveryId: 42,
+            movementIds: [movementId1],
+            wasteType: 'NON_HAZARDOUS'
+          }
+        ]
       }
-    ])
+    }))
 
     const { statusCode, result } = await server.inject({
       method: 'POST',
@@ -692,15 +787,24 @@ describe(`POST /${apiVersion}/deliveries`, () => {
           validation: { warnings: [] }
         })
         expect(createDeliveryId).toHaveBeenCalledTimes(nextCalls)
+        const { requestId } = await version.requests.findRequestRecord(
+          server.db,
+          traceId
+        )
         expect(await findDeliveries()).toEqual(
           expected.map((item) => ({
             orgId: forwardedOrganisationId,
-            ...forwardedClient,
-            // Every Delivery one request recorded shares its x-request-id
-            requestId: traceId,
+            // Every Delivery one request recorded shares its requestId
+            requestId,
             ...item
           }))
         )
+        // and its request, stored once
+        expect(
+          await server.db
+            .collection(collectionName('requests'))
+            .countDocuments({ requestId: traceId })
+        ).toBe(1)
       }
     )
 
@@ -709,7 +813,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
       seedMovements
     }) => {
       await seedMovements(['261B23B4'], [])
-      await storeMovements(server.db, ['269X8Y7Z'], {
+      await storeMovements(server, ['269X8Y7Z'], {
         wasteItems: [wasteItem, hazardousWasteItem]
       })
 
@@ -740,7 +844,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
         deliver
       }) => {
         await seedMovements(['261B23B4'], [])
-        await storeMovements(server.db, ['269X8Y7Z'], {
+        await storeMovements(server, ['269X8Y7Z'], {
           wasteItems: [
             withDeclaration(wasteItem, { isPresent: true, codes: ['HP_4'] })
           ]
@@ -761,7 +865,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
         deliver
       }) => {
         await seedMovements(['261B23B4'], [])
-        await storeMovements(server.db, ['262C34C5'], {
+        await storeMovements(server, ['262C34C5'], {
           wasteItems: [
             withDeclaration(hazardousWasteItem, { isPresent: false })
           ]

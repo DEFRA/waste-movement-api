@@ -6,14 +6,10 @@
   "required": [
     "_id",
     "orgId",
-    "clientId",
-    "clientName",
     "requestId",
     "revision",
     "createdAt",
     "updatedAt",
-    "payload",
-    "payloadHash",
     "deliveryId"
   ],
   "properties": {
@@ -22,12 +18,6 @@
     },
     "orgId": {
       "$ref": "../common/envelope.schema.json#/properties/orgId"
-    },
-    "clientId": {
-      "$ref": "../common/envelope.schema.json#/properties/clientId"
-    },
-    "clientName": {
-      "$ref": "../common/envelope.schema.json#/properties/clientName"
     },
     "requestId": {
       "$ref": "../common/envelope.schema.json#/properties/requestId"
@@ -40,13 +30,6 @@
     },
     "updatedAt": {
       "$ref": "../common/envelope.schema.json#/properties/updatedAt"
-    },
-    "payload": {
-      "$ref": "../common/envelope.schema.json#/properties/payload",
-      "description": "The `POST /deliveries/{deliveryId}/receipt` or `POST /receipts` request body."
-    },
-    "payloadHash": {
-      "$ref": "../common/envelope.schema.json#/properties/payloadHash"
     },
     "deliveryId": {
       "type": "string",

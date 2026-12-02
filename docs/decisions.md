@@ -49,37 +49,62 @@ from any client. Checking only collection metadata keeps boot fast however much 
 needs only the `readWrite` role; never changing an existing collection means there's no deciding
 which changes are safe.
 
-## A document keeps its request, plus only the fields the logic needs
+## A request is stored once; the entities it created refer to it
 
-Every stored document holds the request body (`payload`, UTF-8 JSON bytes), an envelope, and
-only the business fields a lookup or rule reads: a Movement keeps `isHazardous`, not its waste items.
-Each data module picks those fields explicitly when it builds the document; there are no separate
-API ↔ DB mappers, as every response today holds only IDs and routes build them inline. Add a mapper
-when a read endpoint needs a response built from `payload`.
+Every request that stored something is kept once, in its version's `requests` collection: the
+request body (`payload`, UTF-8 JSON bytes), its `payloadHash`, and who sent it (`orgId`, `clientId`,
+`clientName`). The entities it created (Movements, Collections, Deliveries, Receipts) hold an
+envelope (`orgId`, `requestId`, `revision`, timestamps) and only the business fields a lookup or
+rule reads: a Movement keeps `isHazardous`, not its waste items. They find their request by
+`requestId`. Each data module picks those fields explicitly when it builds the document; there are
+no separate API ↔ DB mappers, as every response today holds only IDs and routes build them inline.
+Add a mapper when a read endpoint needs a response built from `payload`.
+
+A request and what it created are written in one transaction (`recordRequest`), so neither is ever
+stored without the other. A request that stored nothing, such as a 409 or a resubmission answered
+from what's already stored, aborts that transaction and isn't kept: `requests` holds only requests
+something refers to. Rejected requests are in the logs, not the database.
 
 `payload` is the parsed body serialised again, so it's the same data as sent but not necessarily the
 same bytes (see the schema README).
 
-**Why:** the stored request is always the data the client sent, and the business fields stay small
-and can change freely, since they can be worked out from the payload again.
+**Why:**
+
+- **Personal data in one place.** A request body may hold personal data. Kept apart from the
+  entities, it can later be encrypted, given a retention period or restricted in access without
+  touching them.
+- **No copies.** One request can create several entities: a `POST /deliveries` records one
+  Delivery per hazardous Movement plus one for the rest, and a `POST /receipts` an empty Delivery
+  and its Receipt. Each used to keep a whole copy of the body.
+- **History.** Once documents can be updated, a history entry will refer to the request behind each
+  change in the same way.
+- The stored request is always the data the client sent. The business fields stay small and can
+  change freely, since they can be worked out from the payload again, through `requestId`.
+
+**Risk accepted:** `requestId` is the trace ID, unique in `requests`. When the external API sends a
+request again with the same trace ID, after its timeout fired or the response was lost though the
+first was stored, the second is a duplicate key: a `500` for `POST /movements`, `POST /deliveries` and
+`POST /receipts`, and nothing more is stored. (A Collection or Receipt sent again is answered `201` by
+its own unique key.) This only happens inside CDP, between the two services, so it's left unhandled.
 
 ## `_id` is internal; `requestId` links what one request created
 
 Every document's `_id` is a generated ObjectId that's never exposed. Public IDs (`movementId`,
-`deliveryId`) are fields of their own, with their own indexes. Instead of a `traceId` for the last
-writer, a document has the `requestId` of the request that created it, which is the `x-request-id`
-the API returned and never changes.
+`deliveryId`) are fields of their own, with their own indexes. A document has the `requestId` of the
+request that created it, which never changes: the request's trace ID, which the API returns as
+`x-request-id`. It's unique in `requests`.
 
 **Why:** the public IDs aren't always unique (a resubmitted hazardous Movement's Delivery ID repeats),
 and keeping them out of `_id` leaves room to change that. A `requestId` that never changes is what
-ties together the several Deliveries one `POST /deliveries` records, and a client can quote it from
-the response. Later writers will be recorded by a history collection, once documents can be updated.
+ties together the several Deliveries one `POST /deliveries` records. Being the trace ID, it maps what's
+stored to the logs and to the `x-request-id` a client quotes. Later writers will be recorded by a history collection, once documents can be updated.
 
-## A document records the software provider as well as the organisation
+## A request records the software provider as well as the organisation
 
-Beside `orgId`, every document has the `clientId` of the software provider that sent the request (its
+Beside `orgId`, every stored request has the `clientId` of the software provider that sent it (its
 Cognito token's `client_id`, forwarded by the external API) and its `clientName` at the time, or null
-when the external API couldn't look it up. A missing client ID is a 500, not a 400: the external API
+when the external API couldn't look it up. They're on the request, not the entities: they say who
+sent a request, and once entities can be updated, each change can come from a different provider. A missing client ID is a 500, not a 400: the external API
 rejects a token without one, so it's a fault between the two services, not the caller's.
 
 **Why:** an organisation can use more than one software provider, or switch, and what's sent can differ
@@ -91,7 +116,7 @@ conflict: the same organisation's same request through another provider is still
 
 A Collection's `movementId` and a Receipt's `deliveryId` each have a unique index. When a
 `POST /movements/{movementId}/collection` or `POST /deliveries/{deliveryId}/receipt` finds the key taken,
-the stored document's `orgId` and `payloadHash` decide (see `insertOnce`): the same organisation's same
+the `orgId` and `payloadHash` of the request that stored the document decide (see `insertOnce`): the same organisation's same
 request is answered `201` again and nothing more is stored; anything else is `409 Conflict`, and the
 first is kept. The index also stops two concurrent requests both storing one.
 
@@ -100,9 +125,11 @@ or spaces its keys differently is still the same request. An array's order is me
 
 **Why:** a client retrying a request whose response it lost must not be told it conflicts with itself,
 while a different second Collection or Receipt is a conflict with the stored state, not a malformed
-request, and `409` says so. This departs from the
+request, and `409` says so. A stored document whose request is missing can't happen, as the two
+are written together, so it's a 500. This departs from the
 [API standards](../../digital-waste-tracking-api-docs/docs/api/standards.md) §1, which hold off on
 `409` and keep `400` for every client error.
 
 **Risk accepted:** an undocumented receipt (`POST /receipts`) mints a new Delivery ID every time, so it
-has no key to find a resubmission by, and a retry records a second one.
+has no key of its own to find a resubmission by. One sent again as a new request records a second one,
+as do `POST /movements` and `POST /deliveries`.

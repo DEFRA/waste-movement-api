@@ -1,11 +1,10 @@
-import { storedPayload } from '#/common/data/payload.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 import { isHazardous } from '../checks/waste-reference-data-checks.js'
 
 const logger = createLogger()
 
 /**
- * The movement data access for one collection, e.g. `beta-3-g2-movements`.
+ * The movement data access for one collection, e.g. `beta-3-g<N>-movements`.
  * Its schema and indexes are in schemas/movement/: syncDataSchemas creates
  * the collection with them, and a unique index on `movementId` stores a
  * Movement once.
@@ -50,19 +49,25 @@ export const movementData = (store) => ({
    *
    * @param {import('mongodb').Db} db
    * @param {{ movementId: string, payload: object } & import('#/common/data/entity-store.js').Envelope} movement -
-   * `payload` is the `POST /movements` request body
+   * `payload` is the `POST /movements` request body, only read here: it's
+   * stored with the request (see recordRequest)
+   * @param {import('mongodb').InsertOneOptions} [options] - e.g. a session
    * @returns {Promise<{ movementId: string }>}
    */
-  createMovementRecord: async (db, { movementId, payload, ...envelope }) => {
+  createMovementRecord: async (
+    db,
+    { movementId, payload, ...envelope },
+    options
+  ) => {
     try {
       await store.insertOne(
         db,
-        // The request, plus only what POST /deliveries reads
+        // Only what POST /deliveries reads
         store.newDocument(envelope, {
-          ...storedPayload(payload),
           movementId,
           isHazardous: isHazardous(payload)
-        })
+        }),
+        options
       )
 
       return { movementId }

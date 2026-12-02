@@ -1,5 +1,9 @@
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
-import { AlreadyStoredError, insertOnce } from './insert-once.js'
+import {
+  AlreadyStoredError,
+  MissingRequestError,
+  insertOnce
+} from './insert-once.js'
 import { hashPayload } from './payload.js'
 
 const duplicateKeyError = () =>
@@ -11,12 +15,17 @@ const conflictMessage = 'Already recorded'
 describe('insertOnce', () => {
   const logger = { info: vi.fn(), error: vi.fn() }
 
-  const run = ({ insert, stored }) =>
+  // The stored entity refers to its request, which holds the hash
+  const run = ({ insert, storedRequest }) =>
     insertOnce(logger, {
       insert,
-      findStored: vi.fn().mockResolvedValue(stored),
+      findStored: vi.fn().mockResolvedValue({ requestId: 'stored' }),
+      findRequest: vi.fn(async (requestId) =>
+        requestId === 'stored' ? storedRequest : null
+      ),
       request,
-      conflictMessage
+      conflictMessage,
+      context: { movementId: 'm' }
     })
 
   test('inserts when the key is free', async () => {
@@ -28,10 +37,16 @@ describe('insertOnce', () => {
   })
 
   test('succeeds without storing again when the same request is stored, whatever its key order', async () => {
-    const stored = { orgId: 'org', payloadHash: hashPayload({ a: 2, b: 1 }) }
+    const storedRequest = {
+      orgId: 'org',
+      payloadHash: hashPayload({ a: 2, b: 1 })
+    }
 
     await expect(
-      run({ insert: vi.fn().mockRejectedValue(duplicateKeyError()), stored })
+      run({
+        insert: vi.fn().mockRejectedValue(duplicateKeyError()),
+        storedRequest
+      })
     ).resolves.toBeUndefined()
   })
 
@@ -41,10 +56,10 @@ describe('insertOnce', () => {
       "another organisation's",
       { orgId: 'other', payloadHash: hashPayload(request.payload) }
     ]
-  ])('is an AlreadyStoredError, a 409, for %s', async ([, stored]) => {
+  ])('is an AlreadyStoredError, a 409, for %s', async ([, storedRequest]) => {
     const error = await run({
       insert: vi.fn().mockRejectedValue(duplicateKeyError()),
-      stored
+      storedRequest
     }).catch((e) => e)
 
     expect(error).toBeInstanceOf(AlreadyStoredError)
@@ -52,6 +67,32 @@ describe('insertOnce', () => {
       message: conflictMessage,
       statusCode: HTTP_STATUS.CONFLICT
     })
+  })
+
+  test('is a 409 when the key is taken but nothing is found holding it', async () => {
+    const error = await insertOnce(logger, {
+      insert: vi.fn().mockRejectedValue(duplicateKeyError()),
+      findStored: vi.fn().mockResolvedValue(null),
+      findRequest: vi.fn(),
+      request,
+      conflictMessage
+    }).catch((e) => e)
+
+    expect(error).toBeInstanceOf(AlreadyStoredError)
+  })
+
+  test('is a MissingRequestError, a 500, when the stored entity has no request', async () => {
+    const error = await run({
+      insert: vi.fn().mockRejectedValue(duplicateKeyError()),
+      storedRequest: null
+    }).catch((e) => e)
+
+    expect(error).toBeInstanceOf(MissingRequestError)
+    expect(error.statusCode).toBeUndefined()
+    expect(logger.error).toHaveBeenCalledWith(
+      { movementId: 'm', requestId: 'stored' },
+      error.message
+    )
   })
 
   test('throws any other error as is', async () => {
