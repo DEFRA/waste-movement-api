@@ -15,11 +15,12 @@ import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
 import { recordReceiptUndocumented } from './routes/record-receipt-undocumented.js'
+import { updateMovement } from './routes/update-movement.js'
 import { validators } from './schemas/validators.js'
 
 const apiVersion = 'beta-3'
 // Names this version's collections, e.g. collectionName('movements') is
-// `beta-3-g2-movements`.
+// `beta-3-g3-movements`.
 export const collectionName = versionedCollections(apiVersion, DATA_GENERATION)
 
 // The stored shape of each entity: see data/schemas/README.md
@@ -50,6 +51,7 @@ export const version = {
 const routes = [
   createMovement,
   getMovement,
+  updateMovement,
   recordCollection,
   recordDelivery,
   recordReceipt,

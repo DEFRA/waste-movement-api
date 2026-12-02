@@ -26,11 +26,13 @@ openapi.json                       all of the above in one document, with no end
   - `requestId` is the `x-request-id` the API returned to the request that created the document. It
     never changes, so it links the documents one request created, e.g. the Deliveries one
     `POST /deliveries` recorded.
-  - `revision` is 0 for now. Documents are only inserted; a history collection will drive it once they
-    can be updated.
-- **`payload`**: the request body as UTF-8 JSON bytes (`binData`). It's never queried or edited.
-  The business fields can be worked out from it again, and a future read endpoint can build its
-  response from it.
+  - `revision` is 0 when a document is created. Only a Movement is changed so far: each update
+    (`PUT /movements/{id}`) replaces it with its next revision, matched on the revision it read, so
+    of two concurrent updates one is a 409. `reasonForChange` is the latest update's
+    `x-reason`; `requestId` and the client fields stay the creator's. The revision replaced isn't kept yet.
+- **`payload`**: the request body as UTF-8 JSON bytes (`binData`). It's never queried or edited,
+  only replaced whole by an update. The business fields can be worked out from it again, and
+  `GET /movements/{id}` returns it as `data`.
   - It's the same data as sent, not necessarily the same bytes. Hapi parses the body before the
     route sees it, and `payload` is `JSON.stringify` of that parsed body (see
     [toPayload](../../../../common/data/payload.js)). Every key and value is kept, in their order,
@@ -51,6 +53,7 @@ openapi.json                       all of the above in one document, with no end
 | Collection  | Business fields                            | Read by                                                                       |
 | ----------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
 | movements   | `movementId` (unique), `isHazardous`       | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists  |
+|             | `reasonForChange`                          | nothing yet: the latest update's `x-reason`                                   |
 | collections | `movementId` (unique)                      | its unique index: a Movement's Collection is recorded once, a second is a 409 |
 | deliveries  | `deliveryId`, `movementIds[]`, `wasteType` | `POST /deliveries/{id}/receipt`, for its Movements                            |
 | receipts    | `deliveryId` (unique)                      | its unique index: a Delivery's Receipt is recorded once, a second is a 409    |

@@ -35,10 +35,10 @@ export class DocumentValidationError extends Error {
  * envelope every document carries, checked against the entity's DB schema,
  * then inserted.
  *
- * Every document starts at `revision` 0. Documents are only inserted for now;
- * a `_history` collection will drive the revision once updates exist.
+ * Every document starts at `revision` 0. An entity that can be changed is
+ * replaced by its next revision (replaceOne): see movements.js.
  *
- * @param {string} collectionName - e.g. `beta-3-g2-movements`
+ * @param {string} collectionName - e.g. `beta-3-g3-movements`
  * @param {import('./data-schemas.js').DataSchema} dataSchema
  * @param {object} logger
  */
@@ -103,6 +103,22 @@ export const entityStore = (collectionName, dataSchema, logger) => {
     insertMany: async (db, documents, options) => {
       documents.forEach(assertValid)
       await db.collection(collectionName).insertMany(documents, options)
+    },
+
+    /**
+     * Replaces the document `filter` matches with a new version of it, e.g.
+     * an update. The caller sets its revision and updatedAt.
+     *
+     * @param {import('mongodb').Db} db
+     * @param {import('mongodb').Filter<object>} filter
+     * @param {object} document - the whole new version, `_id` and all
+     * @param {import('mongodb').ReplaceOptions} [options] - e.g. a session
+     * @returns {Promise<import('mongodb').UpdateResult>} with `matchedCount`
+     * 0 when nothing matched, so nothing was written
+     */
+    replaceOne: async (db, filter, document, options) => {
+      assertValid(document)
+      return db.collection(collectionName).replaceOne(filter, document, options)
     }
   }
 }

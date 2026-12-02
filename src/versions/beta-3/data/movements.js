@@ -1,3 +1,4 @@
+import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { storedPayload } from '#/common/data/payload.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 import { isHazardous } from '../checks/waste-reference-data-checks.js'
@@ -5,7 +6,22 @@ import { isHazardous } from '../checks/waste-reference-data-checks.js'
 const logger = createLogger()
 
 /**
- * The movement data access for one collection, e.g. `beta-3-g2-movements`.
+ * Another request changed the Movement between this one reading it and
+ * writing its own change: a 409, through the route's error handling. Nothing
+ * this request sent is stored.
+ */
+export class ConcurrentChangeError extends Error {
+  constructor(movementId) {
+    super(
+      `Movement ${movementId} was changed by another request at the same time. Request it again before resending the change`
+    )
+    this.name = 'ConcurrentChangeError'
+    this.statusCode = HTTP_STATUS.CONFLICT
+  }
+}
+
+/**
+ * The movement data access for one collection, e.g. `beta-3-g3-movements`.
  * Its schema and indexes are in schemas/movement/: syncDataSchemas creates
  * the collection with them, and a unique index on `movementId` stores a
  * Movement once.
@@ -61,13 +77,52 @@ export const movementData = (store) => ({
         store.newDocument(envelope, {
           ...storedPayload(payload),
           movementId,
-          isHazardous: isHazardous(payload)
+          isHazardous: isHazardous(payload),
+          reasonForChange: null
         })
       )
 
       return { movementId }
     } catch (error) {
       logger.error({ error }, 'Failed to create movement')
+      throw error
+    }
+  },
+
+  /**
+   * Updates a Movement: replaces it with its next revision, holding the new
+   * request body. Fails with a ConcurrentChangeError, storing nothing, when
+   * `current` is no longer the stored revision.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {object} current - the stored document, as read
+   * @param {object} payload - the `PUT /movements/{movementId}` request body
+   * @param {string | null} reasonForChange - the `x-reason` header, when sent
+   * @returns {Promise<object>} the stored document's new revision
+   */
+  updateMovementRecord: async (db, current, payload, reasonForChange) => {
+    const next = {
+      ...current,
+      ...storedPayload(payload),
+      isHazardous: isHazardous(payload),
+      revision: current.revision + 1,
+      updatedAt: new Date(),
+      reasonForChange
+    }
+
+    try {
+      const { matchedCount } = await store.replaceOne(
+        db,
+        { _id: current._id, revision: current.revision },
+        next
+      )
+      if (matchedCount === 0) {
+        throw new ConcurrentChangeError(current.movementId)
+      }
+
+      return next
+    } catch (error) {
+      logger.error({ error }, 'Failed to update movement')
       throw error
     }
   }

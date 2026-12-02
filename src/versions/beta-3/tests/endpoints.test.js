@@ -1711,4 +1711,94 @@ describe(apiVersion, () => {
       })
     })
   })
+
+  describe(`PUT /${apiVersion}/movements/{movementId}`, () => {
+    // As the external API calls it, with a request ID for its problem responses
+    const traced =
+      (api) =>
+      (path, options = {}) =>
+        api(path, { requestId: randomUUID(), ...options })
+    const update = {
+      ...minimalMovement,
+      specialHandlingRequirements: 'Keep upright'
+    }
+
+    test('updates a Movement, which is then returned as updated', async ({
+      api,
+      movementId
+    }) => {
+      const call = traced(api)
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const created = await call(endpoint)
+
+      const { status, body, headers } = await call(endpoint, {
+        method: 'PUT',
+        body: update,
+        headers: { 'x-reason': 'Driver asked for it' }
+      })
+
+      expect(status).toEqual(HTTP_STATUS.OK)
+      expectStandardHeaders(headers)
+      expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
+      expect(body).toEqual({
+        data: { movementId, revision: 1 },
+        validation: { warnings: [] }
+      })
+
+      const updated = await call(endpoint)
+      expect(updated.body.data).toEqual(update)
+      expect(updated.body.meta).toMatchObject({
+        revision: 1,
+        createdAt: created.body.meta.createdAt
+      })
+      expect(Date.parse(updated.body.meta.updatedAt)).toBeGreaterThanOrEqual(
+        Date.parse(created.body.meta.createdAt)
+      )
+    })
+
+    test('rejects an update needing a reason without one', async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, {
+        method: 'PUT',
+        body: update
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.BAD_REQUEST,
+        type: 'bad-request',
+        instance: endpoint,
+        shape: 'VALIDATION-ERROR'
+      })
+      expect(response.body.errors).toEqual([
+        {
+          errorType: 'NotProvided',
+          message: "'x-reason' is required for a change to this item",
+          pointer: '/specialHandlingRequirements'
+        }
+      ])
+    })
+
+    test("treats another organisation's Movement as not recognised", async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, {
+        method: 'PUT',
+        body: minimalMovement,
+        headers: {
+          'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+        }
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+    })
+  })
 })

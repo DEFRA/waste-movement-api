@@ -26,7 +26,7 @@
     },
     "revision": {
       "bsonType": "int",
-      "description": "The document's revision: 0 when it's created. It will be driven by a history collection once documents can be updated."
+      "description": "The document's revision: 0 when it's created, and one more each time it's replaced by a new version. Only Movements are replaced so far."
     },
     "createdAt": {
       "bsonType": "date",

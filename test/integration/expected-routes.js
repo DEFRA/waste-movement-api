@@ -7,6 +7,7 @@ export const expectedRoutes = [
   { method: 'get', path: '/health' },
   { method: 'post', path: '/beta-3/movements' },
   { method: 'get', path: '/beta-3/movements/{movementId}' },
+  { method: 'put', path: '/beta-3/movements/{movementId}' },
   { method: 'post', path: '/beta-3/movements/{movementId}/collection' },
   { method: 'post', path: '/beta-3/deliveries' },
   { method: 'post', path: '/beta-3/deliveries/{deliveryId}/receipt' },

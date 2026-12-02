@@ -3,7 +3,6 @@ import { requestBasicAuthTest1 } from '#test/data/basic-auth.js'
 import { test as routeTest } from '#test/helpers/route-fixtures.js'
 import { breakNextResponse } from '#test/helpers/break-next-response.js'
 import { forwardedHeaders } from '#test/data/organisation-headers.js'
-import { storedPayload } from '#/common/data/payload.js'
 import { hazardousWasteItem } from '../schemas/test-helpers.js'
 import { movementPayload, storeMovements } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
@@ -89,7 +88,7 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
     })
 
     describe('Scenario: The latest version is returned after a correction', () => {
-      test('returns the corrected version, saying which version it is and when it was last changed', async ({
+      test('returns the updated version, saying which version it is and when it was last changed', async ({
         server,
         getMovement
       }) => {
@@ -100,24 +99,22 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
           server.db,
           goodMovementId
         )
-        const corrected = {
+        const updated = {
           ...movementPayload,
           wasteItems: [hazardousWasteItem]
         }
-        // Nothing can correct a Movement yet, so it's changed as one would be
-        const updatedAt = new Date(original.createdAt.getTime() + 60_000)
-        await server.db
-          .collection(collectionName('movements'))
-          .updateOne(
-            { movementId: goodMovementId },
-            { $set: { ...storedPayload(corrected), revision: 1, updatedAt } }
-          )
+        const { updatedAt } = await movementService.updateMovementRecord(
+          server.db,
+          original,
+          updated,
+          'Wrong waste described'
+        )
 
         const { statusCode, result } = await getMovement()
 
         expect(statusCode).toEqual(HTTP_STATUS.OK)
         expect(result).toEqual({
-          data: corrected,
+          data: updated,
           meta: {
             movementId: goodMovementId,
             revision: 1,

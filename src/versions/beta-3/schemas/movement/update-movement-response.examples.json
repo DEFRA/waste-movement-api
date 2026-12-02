@@ -1,0 +1,26 @@
+{
+  "updated": {
+    "summary": "A Movement updated for the first time",
+    "value": {
+      "data": {
+        "movementId": "25HRA0B2",
+        "revision": 1
+      },
+      "validation": {
+        "warnings": []
+      }
+    }
+  },
+  "unchanged": {
+    "summary": "The same data sent again: nothing is changed",
+    "value": {
+      "data": {
+        "movementId": "25HRA0B3",
+        "revision": 0
+      },
+      "validation": {
+        "warnings": []
+      }
+    }
+  }
+}

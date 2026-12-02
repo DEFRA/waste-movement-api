@@ -92,5 +92,51 @@ describe('entityStore', () => {
       )
       expect(await db.collection('entity-store-test').countDocuments()).toBe(0)
     })
+
+    test('replaces the document the filter matches with one that matches the schema', async () => {
+      const document = widgetDocument()
+      await store.insertOne(db, document)
+      const replacement = { ...document, count: 4 }
+
+      const { matchedCount } = await store.replaceOne(
+        db,
+        { _id: document._id, count: 3 },
+        replacement
+      )
+
+      expect(matchedCount).toBe(1)
+      expect(
+        await db.collection('entity-store-test').findOne({ _id: document._id })
+      ).toEqual(replacement)
+    })
+
+    test('replaces nothing when the filter matches nothing', async () => {
+      const document = widgetDocument()
+      await store.insertOne(db, document)
+
+      const { matchedCount } = await store.replaceOne(
+        db,
+        { _id: document._id, count: 99 },
+        { ...document, count: 4 }
+      )
+
+      expect(matchedCount).toBe(0)
+      expect(
+        await db.collection('entity-store-test').findOne({ _id: document._id })
+      ).toEqual(document)
+    })
+
+    test('rejects a replacement that does not match the schema before writing it', async () => {
+      const document = widgetDocument()
+      await store.insertOne(db, document)
+
+      await expect(
+        store.replaceOne(db, { _id: document._id }, { ...document, count: 'x' })
+      ).rejects.toBeInstanceOf(DocumentValidationError)
+
+      expect(
+        await db.collection('entity-store-test').findOne({ _id: document._id })
+      ).toEqual(document)
+    })
   })
 })

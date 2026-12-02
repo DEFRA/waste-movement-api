@@ -70,6 +70,18 @@
           "$ref": "#/components/schemas/deliveryId"
         },
         "example": "25KMT4Z9"
+      },
+      "reasonHeader": {
+        "name": "x-reason",
+        "in": "header",
+        "required": false,
+        "description": "Why the Movement is being updated: free text, not blank, of up to 5000 characters. Required to change a waste item's classification or physical details, or the supporting references, special handling requirements or brokers or dealers.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "example": "Weighed at the weighbridge: 2.4 tonnes, not 2"
       }
     },
     "headers": {
@@ -164,6 +176,9 @@
       },
       "getMovementResponse": {
         "$ref": "./movement/get-movement-response.schema.json"
+      },
+      "updateMovementResponse": {
+        "$ref": "./movement/update-movement-response.schema.json"
       }
     },
     "responses": {
@@ -279,7 +294,7 @@
               },
               "GetMovement": {
                 "operationId": "getMovement",
-                "description": "The returned `movementId` identifies the Movement to read.",
+                "description": "The returned `movementId` identifies the Movement to read or update.",
                 "parameters": {
                   "movementId": "$response.body#/data/movementId"
                 }
@@ -355,6 +370,113 @@
                   "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/not-found",
                   "title": "Not Found",
                   "detail": "Movement ID not recognised: 25HRA0B2",
+                  "instance": "/movements/25HRA0B2",
+                  "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "put": {
+        "tags": ["Movement"],
+        "summary": "Update a Movement",
+        "description": "Replaces the whole Movement with a new version, validated as `POST /movements` is. Only the organisation that created it can update it; another organisation's Movement is reported as not recognised. A change to any waste item's `classification` or `physicalDetails` (including adding or removing a waste item), or to `supportingReferences`, `specialHandlingRequirements` or `brokerOrDealer`, needs an `x-reason` header; without one, each part changed is reported. Sending the same data again changes nothing.",
+        "operationId": "updateMovement",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reasonHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/createMovementRequest"
+              },
+              "examples": {
+                "commercial": {
+                  "$ref": "./creation/create-movement-request.examples.json#/commercial"
+                },
+                "household": {
+                  "$ref": "./creation/create-movement-request.examples.json#/household"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Movement updated, or unchanged when the same data was sent again. Body carries its version now and any validation warnings.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/updateMovementResponse"
+                },
+                "examples": {
+                  "updated": {
+                    "$ref": "./movement/update-movement-response.examples.json#/updated"
+                  },
+                  "unchanged": {
+                    "$ref": "./movement/update-movement-response.examples.json#/unchanged"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not recognised: its ID has not been issued, or another organisation created it. The two are reported alike.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "example": {
+                  "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/not-found",
+                  "title": "Not Found",
+                  "detail": "Movement ID not recognised: 25HRA0B2",
+                  "instance": "/movements/25HRA0B2",
+                  "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another request changed the Movement at the same time. Nothing was stored: request it again before resending the change.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "example": {
+                  "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/conflict",
+                  "title": "Conflict",
+                  "detail": "Movement 25HRA0B2 was changed by another request at the same time. Request it again before resending the change",
                   "instance": "/movements/25HRA0B2",
                   "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                 }

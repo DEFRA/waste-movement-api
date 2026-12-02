@@ -25,7 +25,8 @@ describe('#router', () => {
       'POST /beta-3/deliveries/{deliveryId}/receipt',
       'POST /beta-3/movements',
       'POST /beta-3/movements/{movementId}/collection',
-      'POST /beta-3/receipts'
+      'POST /beta-3/receipts',
+      'PUT /beta-3/movements/{movementId}'
     ])
   })
 

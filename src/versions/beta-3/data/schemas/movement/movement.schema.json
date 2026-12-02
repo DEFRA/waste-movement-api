@@ -1,6 +1,6 @@
 {
   "title": "Movement",
-  "description": "A Movement, as stored in `beta-3-g<N>-movements` for `POST /movements`.",
+  "description": "A Movement, as stored in `beta-3-g<N>-movements`: created by `POST /movements`, and replaced by its next revision by each `PUT /movements/{movementId}` that changes it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,7 +15,8 @@
     "payload",
     "payloadHash",
     "movementId",
-    "isHazardous"
+    "isHazardous",
+    "reasonForChange"
   ],
   "properties": {
     "_id": {
@@ -34,7 +35,8 @@
       "$ref": "../common/envelope.schema.json#/properties/requestId"
     },
     "revision": {
-      "$ref": "../common/envelope.schema.json#/properties/revision"
+      "$ref": "../common/envelope.schema.json#/properties/revision",
+      "description": "The Movement's version: 0 when it's created, and one more for each update. Returned to the client as `meta.revision`."
     },
     "createdAt": {
       "$ref": "../common/envelope.schema.json#/properties/createdAt"
@@ -44,7 +46,7 @@
     },
     "payload": {
       "$ref": "../common/envelope.schema.json#/properties/payload",
-      "description": "The `POST /movements` request body."
+      "description": "The request body of the latest `POST /movements` or `PUT /movements/{movementId}`."
     },
     "payloadHash": {
       "$ref": "../common/envelope.schema.json#/properties/payloadHash"
@@ -55,7 +57,11 @@
     },
     "isHazardous": {
       "type": "boolean",
-      "description": "Whether any of its waste items declares hazardous properties, which decides how `POST /deliveries` groups it."
+      "description": "Whether any of its waste items declares hazardous properties, which decides how `POST /deliveries` groups it. Worked out again from each update."
+    },
+    "reasonForChange": {
+      "type": ["string", "null"],
+      "description": "The `x-reason` header sent with the update that made this revision: always there when it changed a waste item's classification or physical details, supporting references, special handling requirements or brokers or dealers. Null for revision 0, and for an update that didn't send one."
     }
   }
 }

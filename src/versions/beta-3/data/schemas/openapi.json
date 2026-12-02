@@ -31,6 +31,9 @@
       "movementCommercial": {
         "$ref": "./movement/movement.examples.json#/commercial"
       },
+      "movementUpdated": {
+        "$ref": "./movement/movement.examples.json#/updated"
+      },
       "collectionWithBrokerAndReferences": {
         "$ref": "./collection/collection.examples.json#/withBrokerAndReferences"
       },

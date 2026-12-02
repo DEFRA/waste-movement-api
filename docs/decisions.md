@@ -73,7 +73,8 @@ the API returned and never changes.
 **Why:** the public IDs aren't always unique (a resubmitted hazardous Movement's Delivery ID repeats),
 and keeping them out of `_id` leaves room to change that. A `requestId` that never changes is what
 ties together the several Deliveries one `POST /deliveries` records, and a client can quote it from
-the response. Later writers will be recorded by a history collection, once documents can be updated.
+the response. Once Movements keep a history, an update will replace the envelope's `orgId`,
+`clientId`, `clientName` and `requestId` with its own, and the old values will be kept in history.
 
 ## A document records the software provider as well as the organisation
 
@@ -106,3 +107,30 @@ request, and `409` says so. This departs from the
 
 **Risk accepted:** an undocumented receipt (`POST /receipts`) mints a new Delivery ID every time, so it
 has no key to find a resubmission by, and a retry records a second one.
+
+## An update's reason goes in an `x-reason` header
+
+`PUT /movements/{movementId}` replaces the whole Movement. When it changes a waste item's
+`classification` or `physicalDetails` (adding or removing an item included), or
+`supportingReferences`, `specialHandlingRequirements` or `brokerOrDealer`, it needs an `x-reason`
+header: not blank, and at most 5,000 characters. Without one, a 400 reports each part changed. The
+reason is stored as the Movement's `reasonForChange`. Who sent the update isn't stored yet.
+
+An update sending the same data again (its `payloadHash` matches) stores nothing and keeps the
+revision, so a retry doesn't make a new one. The write matches on the revision it read, so of two
+concurrent updates, one is a `409` and stores nothing.
+
+**Why:** these are DWTC-322's acceptance scenarios. They depart from the
+[API docs' decision log](../../digital-waste-tracking-api-docs/docs/collections/decisions.md)
+D-009 and the target spec, which ask for a reason in the body (`reasonForClassificationChange`) and
+only when a classification changes.
+
+**Risk accepted:** the revision an update replaces isn't kept yet, so what was sent before it is
+lost until a history collection is added.
+
+## Another organisation's Movement is a 404, the same as an unknown ID
+
+Reading or updating a Movement another organisation created gets the same `404` as an ID that was
+never issued, word for word.
+
+**Why:** a different answer would let anyone find out which Movement IDs exist.
