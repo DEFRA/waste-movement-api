@@ -10,6 +10,7 @@ import { deliveryData } from './data/deliveries.js'
 import { movementData } from './data/movements.js'
 import { receiptData } from './data/receipts.js'
 import { createMovement } from './routes/create-movement.js'
+import { getMovement } from './routes/get-movement.js'
 import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
@@ -48,6 +49,7 @@ export const version = {
 
 const routes = [
   createMovement,
+  getMovement,
   recordCollection,
   recordDelivery,
   recordReceipt,

@@ -1,6 +1,6 @@
 import { validatorFor } from '../test-helpers.js'
 
-const validateAjv = validatorFor('collection/movement-id-params.schema.json')
+const validateAjv = validatorFor('common/movement-id-params.schema.json')
 
 describe('movement-id-params schema', () => {
   test('accepts a movementId', () => {

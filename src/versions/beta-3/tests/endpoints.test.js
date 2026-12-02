@@ -1649,4 +1649,66 @@ describe(apiVersion, () => {
       expect(body.data).toHaveProperty('movementId')
     })
   })
+
+  describe(`GET /${apiVersion}/movements/{movementId}`, () => {
+    // As the external API calls it, with a request ID for its problem responses
+    const traced =
+      (api) =>
+      (path, options = {}) =>
+        api(path, { requestId: randomUUID(), ...options })
+
+    test('returns the Movement as it was created', async ({
+      api,
+      movementId
+    }) => {
+      const { status, body, headers } = await traced(api)(
+        `/${apiVersion}/movements/${movementId}`
+      )
+
+      expect(status).toEqual(HTTP_STATUS.OK)
+      expectStandardHeaders(headers)
+      expect(body).toEqual({
+        data: minimalMovement,
+        meta: {
+          movementId,
+          revision: 0,
+          createdAt: expect.any(String),
+          updatedAt: body.meta.createdAt
+        }
+      })
+    })
+
+    test("treats another organisation's Movement as not recognised", async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, {
+        headers: {
+          'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+        }
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+      expect(response.body.detail).toEqual(
+        `Movement ID not recognised: ${movementId}`
+      )
+    })
+
+    test('returns 404 for a Movement ID that has not been issued', async ({
+      api
+    }) => {
+      const endpoint = `/${apiVersion}/movements/25ZZZZZ0`
+
+      expectProblemResponse(await traced(api)(endpoint), {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+    })
+  })
 })

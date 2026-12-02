@@ -298,6 +298,7 @@ name in `x-dwt-client-name`), which waste-movement-external-api sets. A missing 
 | :------------------------------------------------ | :----------------------------------------- |
 | `GET: /health`                                    | Health (no auth)                           |
 | `POST: /beta-3/movements`                         | Create a Movement                          |
+| `GET: /beta-3/movements/{movementId}`             | Get a Movement                             |
 | `POST: /beta-3/movements/{movementId}/collection` | Record the Collection for a Movement       |
 | `POST: /beta-3/deliveries`                        | Record a Delivery of one or more Movements |
 | `POST: /beta-3/deliveries/{deliveryId}/receipt`   | Record receipt of waste against a Delivery |

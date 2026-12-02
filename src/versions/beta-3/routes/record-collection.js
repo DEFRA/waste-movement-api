@@ -19,7 +19,7 @@ export const recordCollection = (version) => ({
       payload: version.validators.request(
         'collection/record-collection-request'
       ),
-      params: version.validators.request('collection/movement-id-params')
+      params: version.validators.request('common/movement-id-params')
     },
     response: {
       status: {

@@ -19,6 +19,7 @@ describe('#router', () => {
       .sort()
 
     expect(routes).toEqual([
+      'GET /beta-3/movements/{movementId}',
       'GET /health',
       'POST /beta-3/deliveries',
       'POST /beta-3/deliveries/{deliveryId}/receipt',
@@ -41,6 +42,7 @@ describe('#router', () => {
       '/beta-3/deliveries': 401,
       '/beta-3/deliveries/{deliveryId}/receipt': 401,
       '/beta-3/movements': 401,
+      '/beta-3/movements/{movementId}': 401,
       '/beta-3/movements/{movementId}/collection': 401,
       '/beta-3/receipts': 401
     })

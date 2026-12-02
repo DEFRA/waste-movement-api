@@ -161,6 +161,9 @@
       },
       "recordReceiptUndocumentedResponse": {
         "$ref": "./receipt/record-receipt-undocumented-response.schema.json"
+      },
+      "getMovementResponse": {
+        "$ref": "./movement/get-movement-response.schema.json"
       }
     },
     "responses": {
@@ -273,6 +276,13 @@
                 "requestBody": {
                   "movementIds": ["$response.body#/data/movementId"]
                 }
+              },
+              "GetMovement": {
+                "operationId": "getMovement",
+                "description": "The returned `movementId` identifies the Movement to read.",
+                "parameters": {
+                  "movementId": "$response.body#/data/movementId"
+                }
               }
             }
           },
@@ -281,6 +291,75 @@
           },
           "401": {
             "$ref": "#/components/responses/401"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/movements/{movementId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/movementIdPath"
+        }
+      ],
+      "get": {
+        "tags": ["Movement"],
+        "summary": "Get a Movement",
+        "description": "Returns the latest version of a Movement your organisation created, exactly as you last sent it, with which version it is and when it was last changed. Another organisation's Movement is reported as not recognised, the same as an ID that has not been issued.",
+        "operationId": "getMovement",
+        "responses": {
+          "200": {
+            "description": "The latest version of the Movement, as it was last sent, with which version it is and when it was last changed.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getMovementResponse"
+                },
+                "examples": {
+                  "commercial": {
+                    "$ref": "./movement/get-movement-response.examples.json#/commercial"
+                  },
+                  "household": {
+                    "$ref": "./movement/get-movement-response.examples.json#/household"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not recognised: its ID has not been issued, or another organisation created it. The two are reported alike.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "example": {
+                  "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/not-found",
+                  "title": "Not Found",
+                  "detail": "Movement ID not recognised: 25HRA0B2",
+                  "instance": "/movements/25HRA0B2",
+                  "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/500"

@@ -5,23 +5,44 @@ import {
   forwardedClient,
   forwardedOrganisationId
 } from '#test/data/organisation-headers.js'
-import { wasteItem } from '../schemas/test-helpers.js'
+import {
+  carrier,
+  collectionDateTime,
+  collectionSite,
+  receiver,
+  wasteItem
+} from '../schemas/test-helpers.js'
 import { version } from '../index.js'
 
 export const seededRequestId = 'seeded-request-id'
+
+// A whole, valid `POST /movements` body, for tests that read it back
+export const movementPayload = {
+  producer: { wasteSource: 'HOUSEHOLD' },
+  collectionDateTime,
+  collectionSite,
+  intendedCarriers: [carrier],
+  intendedReceivers: [receiver],
+  wasteItems: [wasteItem]
+}
 
 /**
  * Stores a Movement for each ID, as `POST /movements` would.
  *
  * @param {import('mongodb').Db} db
  * @param {string[]} movementIds
- * @param {{ wasteItems?: object[], orgId?: string }} [options] - one
- * non-hazardous waste item by default
+ * @param {{ wasteItems?: object[], orgId?: string, payload?: object }} [options] -
+ * the request body is `{ wasteItems }`, with one non-hazardous waste item by
+ * default, unless a whole `payload` is given
  */
 export const storeMovements = (
   db,
   movementIds,
-  { wasteItems = [wasteItem], orgId = forwardedOrganisationId } = {}
+  {
+    wasteItems = [wasteItem],
+    orgId = forwardedOrganisationId,
+    payload = { wasteItems }
+  } = {}
 ) =>
   Promise.all(
     movementIds.map((movementId) =>
@@ -30,7 +51,7 @@ export const storeMovements = (
         orgId,
         ...forwardedClient,
         requestId: seededRequestId,
-        payload: { wasteItems }
+        payload
       })
     )
   )
