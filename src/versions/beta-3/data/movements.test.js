@@ -8,11 +8,13 @@ import { collectionName as versionCollectionName, version } from '../index.js'
 import { hazardousWasteItem, wasteItem } from '../schemas/test-helpers.js'
 
 const collectionName = versionCollectionName('movements')
+const historyCollectionName = versionCollectionName('movement-history')
 
 const { movements } = version
 const {
   getMovementRecord,
   findMovements,
+  findMovementHistory,
   createMovementRecord,
   updateMovementRecord
 } = movements
@@ -20,6 +22,17 @@ const {
 const orgId = '57aed195-325e-45d5-b1fb-5f201e0324cf'
 const requestId = 'a8f2c3e1-4b5d-4c6e-9f70-1a2b3c4d5e6f'
 const reasonForChange = 'Weighed at the weighbridge'
+
+// An update, from another software provider than created the Movement
+const update = (payload, overrides = {}) => ({
+  orgId,
+  clientId: 'updating-client',
+  clientName: null,
+  requestId: 'c3d4e5f6-0718-4293-a4b5-c6d7e8f9a0b1',
+  payload,
+  reasonForChange,
+  ...overrides
+})
 
 const movement = (movementId, wasteItems = [wasteItem]) => ({
   movementId,
@@ -40,10 +53,11 @@ describe('movement data', () => {
   const client = new MongoClient(process.env.MONGO_URI)
   const db = client.db(`${version.apiVersion}-data-test`)
   const movementsCollection = db.collection(collectionName)
+  const historyCollection = db.collection(historyCollectionName)
 
   beforeAll(async () => {
     await db.dropDatabase()
-    await syncDataSchemas(db, [movements], version.logger)
+    await syncDataSchemas(db, [movements, movements.history], version.logger)
 
     vi.useFakeTimers({ toFake: ['Date'] })
   })
@@ -54,7 +68,10 @@ describe('movement data', () => {
     vi.useRealTimers()
   })
 
-  beforeEach(() => movementsCollection.deleteMany({}))
+  beforeEach(async () => {
+    await movementsCollection.deleteMany({})
+    await historyCollection.deleteMany({})
+  })
 
   // Stores a Movement and returns its document as stored
   const storedMovement = async (movementId) => {
@@ -163,22 +180,25 @@ describe('movement data', () => {
   })
 
   describe('updateMovementRecord', () => {
-    test('replaces the Movement with its next revision, holding the new request', async () => {
+    test("replaces the Movement with its next revision, holding the update's request and envelope", async () => {
       const current = await storedMovement('25HRA0B2')
       vi.advanceTimersByTime(1000)
       const payload = { wasteItems: [hazardousWasteItem] }
 
       const updated = await updateMovementRecord(
         db,
+        client,
         current,
-        payload,
-        reasonForChange
+        update(payload)
       )
       const recordInDb = await getMovementRecord(db, '25HRA0B2')
 
       expect(recordInDb).toEqual(updated)
       expect(recordInDb).toEqual({
         ...current,
+        clientId: 'updating-client',
+        clientName: null,
+        requestId: 'c3d4e5f6-0718-4293-a4b5-c6d7e8f9a0b1',
         revision: 1,
         updatedAt: new Date(),
         payload: expect.anything(),
@@ -189,69 +209,113 @@ describe('movement data', () => {
       expect(fromPayload(recordInDb.payload)).toEqual(payload)
     })
 
-    test('makes a new revision for each update', async () => {
+    test('keeps the revision it replaced in the history, as it was', async () => {
+      const current = await storedMovement('25HRA0B2')
+
+      await updateMovementRecord(
+        db,
+        client,
+        current,
+        update({ wasteItems: [hazardousWasteItem] })
+      )
+
+      expect(await findMovementHistory(db, '25HRA0B2')).toEqual([
+        { ...current, _id: expect.any(ObjectId) }
+      ])
+    })
+
+    test('keeps every revision replaced, oldest first, each with who wrote it', async () => {
       const first = await storedMovement('25HRA0B2')
       const second = await updateMovementRecord(
         db,
+        client,
         first,
-        { wasteItems: [hazardousWasteItem] },
-        reasonForChange
+        update({ wasteItems: [hazardousWasteItem] })
       )
-      await updateMovementRecord(db, second, { wasteItems: [wasteItem] }, null)
+      await updateMovementRecord(
+        db,
+        client,
+        second,
+        update(
+          { wasteItems: [wasteItem] },
+          { requestId: 'third-request', reasonForChange: null }
+        )
+      )
 
       expect(await getMovementRecord(db, '25HRA0B2')).toMatchObject({
         revision: 2,
+        requestId: 'third-request',
         isHazardous: false,
         reasonForChange: null
       })
+      expect(await findMovementHistory(db, '25HRA0B2')).toEqual([
+        { ...first, _id: expect.any(ObjectId) },
+        { ...second, _id: expect.any(ObjectId) }
+      ])
     })
 
     test('stores nothing when another request changed it first', async () => {
       const current = await storedMovement('25HRA0B2')
       await updateMovementRecord(
         db,
+        client,
         current,
-        { wasteItems: [hazardousWasteItem] },
-        reasonForChange
+        update({ wasteItems: [hazardousWasteItem] })
       )
       const afterFirst = await getMovementRecord(db, '25HRA0B2')
 
       await expect(
-        updateMovementRecord(db, current, { wasteItems: [] }, reasonForChange)
+        updateMovementRecord(db, client, current, update({ wasteItems: [] }))
       ).rejects.toBeInstanceOf(ConcurrentChangeError)
 
       expect(await getMovementRecord(db, '25HRA0B2')).toEqual(afterFirst)
+      expect(await findMovementHistory(db, '25HRA0B2')).toHaveLength(1)
     })
 
-    test('is a 409 when it is no longer stored as read', async () => {
+    test('rolls back its history entry when the revision no longer matches', async () => {
       const current = await storedMovement('25HRA0B2')
-      await movementsCollection.deleteMany({})
+      await movementsCollection.updateOne(
+        { movementId: '25HRA0B2' },
+        { $set: { revision: 5 } }
+      )
 
       await expect(
-        updateMovementRecord(db, current, { wasteItems: [] }, reasonForChange)
+        updateMovementRecord(db, client, current, update({ wasteItems: [] }))
       ).rejects.toMatchObject({
         name: 'ConcurrentChangeError',
         statusCode: 409
       })
+
+      expect(await findMovementHistory(db, '25HRA0B2')).toEqual([])
     })
 
     test('is rejected before the write when it does not match the DB schema', async () => {
       const current = await storedMovement('25HRA0B2')
 
       await expect(
-        updateMovementRecord(db, current, { wasteItems: [] }, 1)
+        updateMovementRecord(
+          db,
+          client,
+          current,
+          update({ wasteItems: [] }, { reasonForChange: 1 })
+        )
       ).rejects.toBeInstanceOf(DocumentValidationError)
 
       expect(await getMovementRecord(db, '25HRA0B2')).toEqual(current)
+      expect(await findMovementHistory(db, '25HRA0B2')).toEqual([])
     })
 
     test('handles database errors', async () => {
       const current = await storedMovement('25HRA0B2')
-      const mockError = new Error('Database error')
+      const failingClient = {
+        startSession: () => {
+          throw new Error('Database error')
+        }
+      }
 
       await expect(
-        updateMovementRecord(failingDb(mockError), current, {}, reasonForChange)
-      ).rejects.toThrow(mockError.message)
+        updateMovementRecord(db, failingClient, current, update({}))
+      ).rejects.toThrow('Database error')
     })
   })
 })

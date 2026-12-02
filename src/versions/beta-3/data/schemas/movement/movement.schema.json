@@ -1,6 +1,6 @@
 {
   "title": "Movement",
-  "description": "A Movement, as stored in `beta-3-g<N>-movements`: created by `POST /movements`, and replaced by its next revision by each `PUT /movements/{movementId}` that changes it.",
+  "description": "A Movement, as stored in `beta-3-g<N>-movements`: created by `POST /movements`, and replaced by its next revision by each `PUT /movements/{movementId}` that changes it. Each revision replaced is kept in `beta-3-g<N>-movement-history`.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -23,16 +23,20 @@
       "$ref": "../common/envelope.schema.json#/properties/_id"
     },
     "orgId": {
-      "$ref": "../common/envelope.schema.json#/properties/orgId"
+      "$ref": "../common/envelope.schema.json#/properties/orgId",
+      "description": "The organisation that sent the request that wrote this revision. Only the one that created the Movement can update it, so it's the same in every revision."
     },
     "clientId": {
-      "$ref": "../common/envelope.schema.json#/properties/clientId"
+      "$ref": "../common/envelope.schema.json#/properties/clientId",
+      "description": "The software provider that sent the request that wrote this revision: the one that created it, until it's updated. An earlier one is kept in the history."
     },
     "clientName": {
-      "$ref": "../common/envelope.schema.json#/properties/clientName"
+      "$ref": "../common/envelope.schema.json#/properties/clientName",
+      "description": "That software provider's name when it sent the request, or null when the external API couldn't look it up."
     },
     "requestId": {
-      "$ref": "../common/envelope.schema.json#/properties/requestId"
+      "$ref": "../common/envelope.schema.json#/properties/requestId",
+      "description": "The `x-request-id` the API returned to the request that wrote this revision: the one that created the Movement, until it's updated."
     },
     "revision": {
       "$ref": "../common/envelope.schema.json#/properties/revision",

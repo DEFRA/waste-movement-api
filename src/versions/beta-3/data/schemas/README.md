@@ -23,13 +23,15 @@ openapi.json                       all of the above in one document, with no end
     (its Cognito token's `client_id`), both forwarded by the external API. An organisation can use more
     than one provider, or switch, so the two are recorded apart. `clientName` is the provider's name at
     the time, or null when the external API couldn't look it up.
-  - `requestId` is the `x-request-id` the API returned to the request that created the document. It
-    never changes, so it links the documents one request created, e.g. the Deliveries one
-    `POST /deliveries` recorded.
+  - `requestId` is the `x-request-id` the API returned to the request that wrote the document: the one
+    that created it, unless an update has replaced it since. It links the documents one request wrote,
+    e.g. the Deliveries one `POST /deliveries` recorded. Like `orgId`, `clientId` and `clientName`, it
+    describes the revision it's on, and an update's replaced revision keeps its own in the history.
   - `revision` is 0 when a document is created. Only a Movement is changed so far: each update
     (`PUT /movements/{id}`) replaces it with its next revision, matched on the revision it read, so
-    of two concurrent updates one is a 409. `reasonForChange` is the latest update's
-    `x-reason`; `requestId` and the client fields stay the creator's. The revision replaced isn't kept yet.
+    of two concurrent updates one is a 409. The next revision's `orgId`, `clientId`, `clientName`
+    and `requestId` are the update's, and `reasonForChange` its `x-reason`. The revision replaced
+    goes to `movement-history` as it was, in the same transaction, so nothing sent is lost.
 - **`payload`**: the request body as UTF-8 JSON bytes (`binData`). It's never queried or edited,
   only replaced whole by an update. The business fields can be worked out from it again, and
   `GET /movements/{id}` returns it as `data`.
@@ -50,13 +52,14 @@ openapi.json                       all of the above in one document, with no end
 - **Business fields**: only what lookups and rules need. Each data module in [..](..) picks them
   explicitly from the request when it builds the document; nothing is copied wholesale.
 
-| Collection  | Business fields                            | Read by                                                                       |
-| ----------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
-| movements   | `movementId` (unique), `isHazardous`       | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists  |
-|             | `reasonForChange`                          | nothing yet: the latest update's `x-reason`                                   |
-| collections | `movementId` (unique)                      | its unique index: a Movement's Collection is recorded once, a second is a 409 |
-| deliveries  | `deliveryId`, `movementIds[]`, `wasteType` | `POST /deliveries/{id}/receipt`, for its Movements                            |
-| receipts    | `deliveryId` (unique)                      | its unique index: a Delivery's Receipt is recorded once, a second is a 409    |
+| Collection       | Business fields                                         | Read by                                                                              |
+| ---------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| movements        | `movementId` (unique), `isHazardous`                    | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists         |
+|                  | `reasonForChange`                                       | nothing yet: the latest update's `x-reason`                                          |
+| movement-history | the same as movements: its schema is a `$ref` to theirs | nothing yet: each revision an update replaced, unique by `movementId` and `revision` |
+| collections      | `movementId` (unique)                                   | its unique index: a Movement's Collection is recorded once, a second is a 409        |
+| deliveries       | `deliveryId`, `movementIds[]`, `wasteType`              | `POST /deliveries/{id}/receipt`, for its Movements                                   |
+| receipts         | `deliveryId` (unique)                                   | its unique index: a Delivery's Receipt is recorded once, a second is a 409           |
 
 A delivery's `wasteType` isn't read back yet, but it's worked out from the Movements rather than
 sent, so it's the only record of how they were grouped. An undocumented Receipt's empty Delivery

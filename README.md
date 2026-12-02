@@ -144,7 +144,7 @@ collections (`<version>-g<N>-*`) are left in MongoDB; drop them by hand once not
 ### Stored data and DATA_GENERATION
 
 Each version stores its data in its own collections, named `<version>-g<DATA_GENERATION>-<name>`,
-e.g. `beta-3-g3-movements`, `-collections`, `-deliveries` and `-receipts`. What each holds is
+e.g. `beta-3-g3-movements`, `-movement-history`, `-collections`, `-deliveries` and `-receipts`. What each holds is
 specified in the version's `data/schemas/`, and enforced: each collection has its schema as a
 MongoDB validator, and every write is checked against it with ajv first. A document keeps the
 request body (`payload`), an envelope (`orgId`, `requestId`, `revision`, `createdAt`,

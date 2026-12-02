@@ -1725,6 +1725,7 @@ describe(apiVersion, () => {
 
     test('updates a Movement, which is then returned as updated', async ({
       api,
+      service,
       movementId
     }) => {
       const call = traced(api)
@@ -1754,6 +1755,15 @@ describe(apiVersion, () => {
       expect(Date.parse(updated.body.meta.updatedAt)).toBeGreaterThanOrEqual(
         Date.parse(created.body.meta.createdAt)
       )
+
+      // The version it replaced is kept
+      const history = await service.db
+        .collection(collectionName('movement-history'))
+        .find({ movementId })
+        .toArray()
+      expect(history).toHaveLength(1)
+      expect(history[0]).toMatchObject({ revision: 0 })
+      expect(fromPayload(history[0].payload)).toEqual(minimalMovement)
     })
 
     test('rejects an update needing a reason without one', async ({

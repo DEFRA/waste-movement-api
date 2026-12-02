@@ -42,7 +42,10 @@ export const version = {
   apiVersion,
   logger,
   validators,
-  movements: movementData(store('movements', dataSchemas.movement)),
+  movements: movementData(
+    store('movements', dataSchemas.movement),
+    store('movement-history', dataSchemas['movement-history'])
+  ),
   collections: collectionData(store('collections', dataSchemas.collection)),
   deliveries: deliveryData(store('deliveries', dataSchemas.delivery)),
   receipts: receiptData(store('receipts', dataSchemas.receipt))
@@ -72,6 +75,7 @@ export const beta3 = {
         server.db,
         [
           version.movements,
+          version.movements.history,
           version.collections,
           version.deliveries,
           version.receipts

@@ -63,18 +63,34 @@ same bytes (see the schema README).
 **Why:** the stored request is always the data the client sent, and the business fields stay small
 and can change freely, since they can be worked out from the payload again.
 
-## `_id` is internal; `requestId` links what one request created
+## `_id` is internal; `requestId` links what one request wrote
 
 Every document's `_id` is a generated ObjectId that's never exposed. Public IDs (`movementId`,
-`deliveryId`) are fields of their own, with their own indexes. Instead of a `traceId` for the last
-writer, a document has the `requestId` of the request that created it, which is the `x-request-id`
-the API returned and never changes.
+`deliveryId`) are fields of their own, with their own indexes. A document has the `requestId` of the
+request that wrote it, which is the `x-request-id` the API returned: the one that created it, until an
+update replaces it.
 
 **Why:** the public IDs aren't always unique (a resubmitted hazardous Movement's Delivery ID repeats),
-and keeping them out of `_id` leaves room to change that. A `requestId` that never changes is what
-ties together the several Deliveries one `POST /deliveries` records, and a client can quote it from
-the response. Once Movements keep a history, an update will replace the envelope's `orgId`,
-`clientId`, `clientName` and `requestId` with its own, and the old values will be kept in history.
+and keeping them out of `_id` leaves room to change that. The `requestId` is what ties together the
+several Deliveries one `POST /deliveries` records, and a client can quote it from the response.
+
+## An update writes a new revision, and keeps the one it replaced in history
+
+`PUT /movements/{movementId}` replaces the Movement document with its next `revision`. The envelope
+describes the revision it's on, so the update's `orgId`, `clientId`, `clientName` and `requestId`
+replace the ones before; `createdAt` stays, and `updatedAt` is when the revision was written. The
+revision replaced is copied, as it was and under a new `_id`, to `<version>-g<N>-movement-history`,
+in the same transaction as the replace. The history holds the same documents, so its DB schema is a
+`$ref` to the movement schema, with only its own indexes (unique by `movementId` and `revision`). The current document plus its history is every version sent,
+each with who sent it and why.
+
+Of two concurrent updates, one is a `409` and stores nothing: the replace matches on the `revision`
+that was read, and the history's unique index on `movementId` and `revision` stops a second copy of
+the same one. A failure inside the transaction rolls the history entry back too.
+
+**Why:** a regulator needs what was sent before an update, and who sent it. Keeping the current
+revision in the movements collection leaves every lookup on it unchanged, so only an audit reads the
+history.
 
 ## A document records the software provider as well as the organisation
 
@@ -114,19 +130,15 @@ has no key to find a resubmission by, and a retry records a second one.
 `classification` or `physicalDetails` (adding or removing an item included), or
 `supportingReferences`, `specialHandlingRequirements` or `brokerOrDealer`, it needs an `x-reason`
 header: not blank, and at most 5,000 characters. Without one, a 400 reports each part changed. The
-reason is stored as the Movement's `reasonForChange`. Who sent the update isn't stored yet.
+reason is stored as the revision's `reasonForChange`.
 
 An update sending the same data again (its `payloadHash` matches) stores nothing and keeps the
-revision, so a retry doesn't make a new one. The write matches on the revision it read, so of two
-concurrent updates, one is a `409` and stores nothing.
+revision, so a retry doesn't make a new one.
 
 **Why:** these are DWTC-322's acceptance scenarios. They depart from the
 [API docs' decision log](../../digital-waste-tracking-api-docs/docs/collections/decisions.md)
 D-009 and the target spec, which ask for a reason in the body (`reasonForClassificationChange`) and
 only when a classification changes.
-
-**Risk accepted:** the revision an update replaces isn't kept yet, so what was sent before it is
-lost until a history collection is added.
 
 ## Another organisation's Movement is a 404, the same as an unknown ID
 

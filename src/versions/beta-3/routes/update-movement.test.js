@@ -2,7 +2,11 @@ import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { requestBasicAuthTest1 } from '#test/data/basic-auth.js'
 import { test as routeTest } from '#test/helpers/route-fixtures.js'
 import { breakNextResponse } from '#test/helpers/break-next-response.js'
-import { forwardedHeaders } from '#test/data/organisation-headers.js'
+import {
+  clientHeaders,
+  forwardedHeaders,
+  organisationHeaders
+} from '#test/data/organisation-headers.js'
 import { fromPayload, hashPayload } from '#/common/data/payload.js'
 import {
   brokerOrDealerEntry,
@@ -146,7 +150,7 @@ const test = routeTest.extend({
   },
 
   // Expects the Movement not to be updated, with these errors
-  expectNotUpdated: async ({ updateMovement, readBack }, use) => {
+  expectNotUpdated: async ({ server, updateMovement, readBack }, use) => {
     await use(async (payload, errors, headers = forwardedHeaders) => {
       const { statusCode, result } = await updateMovement(payload, {
         headers
@@ -157,6 +161,9 @@ const test = routeTest.extend({
       const movement = await readBack()
       expect(movement.revision).toBe(0)
       expect(fromPayload(movement.payload)).toEqual(movementPayload)
+      expect(
+        await movementService.findMovementHistory(server.db, goodMovementId)
+      ).toEqual([])
     })
   },
 
@@ -185,27 +192,42 @@ const test = routeTest.extend({
 describe(`update movement Route Tests version: ${apiVersion}`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('movements')).deleteMany({})
+    await server.db
+      .collection(collectionName('movement-history'))
+      .deleteMany({})
   })
 
   describe('Feature: Reporting an update to a Movement', () => {
     describe('Scenario: A Movement is updated', () => {
-      test('updates the Movement with valid details', async ({
+      test('updates the Movement with valid details, keeping the version it replaced', async ({
+        server,
         storedMovement,
         expectUpdated
       }) => {
-        const movement = await expectUpdated(correctedPayload)
+        const movement = await expectUpdated(correctedPayload, {
+          ...organisationHeaders,
+          ...clientHeaders,
+          'x-dwt-client-id': 'updating-client',
+          'x-dwt-client-name': encodeURIComponent('Updating Systems Ltd')
+        })
 
         expect(movement).toMatchObject({
           revision: 1,
           payloadHash: hashPayload(correctedPayload),
           reasonForChange: null,
-          // Still the creator's, until a history keeps them
-          requestId: storedMovement.requestId,
-          clientId: storedMovement.clientId
+          // The update's, not the creator's
+          requestId: traceId,
+          clientId: 'updating-client',
+          clientName: 'Updating Systems Ltd',
+          orgId: storedMovement.orgId,
+          createdAt: storedMovement.createdAt
         })
         expect(movement.updatedAt.getTime()).toBeGreaterThanOrEqual(
           storedMovement.updatedAt.getTime()
         )
+        expect(
+          await movementService.findMovementHistory(server.db, goodMovementId)
+        ).toEqual([{ ...storedMovement, _id: expect.anything() }])
       })
 
       test('works out again whether it is hazardous', async ({
@@ -342,6 +364,7 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
   })
 
   test('changes nothing, keeping its version, when the same data is sent again', async ({
+    server,
     storedMovement,
     updateMovement,
     readBack
@@ -359,6 +382,9 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
       validation: { warnings: [] }
     })
     expect(await readBack()).toEqual(storedMovement)
+    expect(
+      await movementService.findMovementHistory(server.db, goodMovementId)
+    ).toEqual([])
   })
 
   test('returns a 409 when another request changed the Movement at the same time', async ({

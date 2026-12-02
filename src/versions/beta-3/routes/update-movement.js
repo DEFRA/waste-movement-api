@@ -59,8 +59,7 @@ export const updateMovement = (version) => ({
     try {
       const requestId = getTraceId() || randomUUID()
       const orgId = getOrganisationId(request)
-      // Not stored yet, but a missing one is still a fault between services
-      getClient(request)
+      const client = getClient(request)
       const reason = request.headers[REASON_HEADER] ?? null
       const current = await findOwnMovement(version, request.db, {
         movementId,
@@ -86,9 +85,15 @@ export const updateMovement = (version) => ({
 
         stored = await movements.updateMovementRecord(
           request.db,
+          request.mongoClient,
           current,
-          request.payload,
-          reason
+          {
+            orgId,
+            ...client,
+            requestId,
+            payload: request.payload,
+            reasonForChange: reason
+          }
         )
         logger.info(
           { movementId, revision: stored.revision },

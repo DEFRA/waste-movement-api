@@ -105,9 +105,13 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
         }
         const { updatedAt } = await movementService.updateMovementRecord(
           server.db,
+          server.mongoClient,
           original,
-          updated,
-          'Wrong waste described'
+          {
+            ...original,
+            payload: updated,
+            reasonForChange: 'Wrong waste described'
+          }
         )
 
         const { statusCode, result } = await getMovement()
