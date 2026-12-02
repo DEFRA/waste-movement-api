@@ -16,7 +16,8 @@ const {
   findMovements,
   findMovementHistory,
   createMovementRecord,
-  updateMovementRecord
+  updateMovementRecord,
+  cancelMovementRecord
 } = movements
 
 const orgId = '57aed195-325e-45d5-b1fb-5f201e0324cf'
@@ -149,6 +150,7 @@ describe('movement data', () => {
         payloadHash: hashPayload(input.payload),
         movementId: '25HRA0B2',
         isHazardous: false,
+        isCancelled: false,
         reasonForChange: null
       })
       expect(fromPayload(recordInDb.payload)).toEqual(input.payload)
@@ -315,6 +317,73 @@ describe('movement data', () => {
 
       await expect(
         updateMovementRecord(db, failingClient, current, update({}))
+      ).rejects.toThrow('Database error')
+    })
+  })
+
+  describe('cancelMovementRecord', () => {
+    const cancellation = {
+      orgId,
+      clientId: 'cancelling-client',
+      clientName: null,
+      requestId: 'd4e5f6a7-1829-43a4-b5c6-d7e8f9a0b1c2',
+      reasonForChange: 'Created twice by mistake'
+    }
+
+    test("replaces the Movement with its next revision, the same request cancelled by the cancellation's request", async () => {
+      const current = await storedMovement('25HRA0B2')
+      vi.advanceTimersByTime(1000)
+
+      const cancelled = await cancelMovementRecord(
+        db,
+        client,
+        current,
+        cancellation
+      )
+
+      expect(await getMovementRecord(db, '25HRA0B2')).toEqual(cancelled)
+      expect(cancelled).toEqual({
+        ...current,
+        ...cancellation,
+        revision: 1,
+        updatedAt: new Date(),
+        isCancelled: true
+      })
+    })
+
+    test('keeps the revision it replaced in the history, as it was', async () => {
+      const current = await storedMovement('25HRA0B2')
+
+      await cancelMovementRecord(db, client, current, cancellation)
+
+      expect(await findMovementHistory(db, '25HRA0B2')).toEqual([
+        { ...current, _id: expect.any(ObjectId) }
+      ])
+    })
+
+    test('stores nothing when another request changed it first', async () => {
+      const current = await storedMovement('25HRA0B2')
+      await cancelMovementRecord(db, client, current, cancellation)
+      const afterFirst = await getMovementRecord(db, '25HRA0B2')
+
+      await expect(
+        cancelMovementRecord(db, client, current, cancellation)
+      ).rejects.toBeInstanceOf(ConcurrentChangeError)
+
+      expect(await getMovementRecord(db, '25HRA0B2')).toEqual(afterFirst)
+      expect(await findMovementHistory(db, '25HRA0B2')).toHaveLength(1)
+    })
+
+    test('handles database errors', async () => {
+      const current = await storedMovement('25HRA0B2')
+      const failingClient = {
+        startSession: () => {
+          throw new Error('Database error')
+        }
+      }
+
+      await expect(
+        cancelMovementRecord(db, failingClient, current, cancellation)
       ).rejects.toThrow('Database error')
     })
   })

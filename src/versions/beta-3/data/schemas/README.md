@@ -28,7 +28,7 @@ openapi.json                       all of the above in one document, with no end
     e.g. the Deliveries one `POST /deliveries` recorded. Like `orgId`, `clientId` and `clientName`, it
     describes the revision it's on, and an update's replaced revision keeps its own in the history.
   - `revision` is 0 when a document is created. Only a Movement is changed so far: each update
-    (`PUT /movements/{id}`) replaces it with its next revision, matched on the revision it read, so
+    (`PUT /movements/{id}`) or cancellation (`DELETE /movements/{id}`) replaces it with its next revision, matched on the revision it read, so
     of two concurrent updates one is a 409. The next revision's `orgId`, `clientId`, `clientName`
     and `requestId` are the update's, and `reasonForChange` its `x-reason`. The revision replaced
     goes to `movement-history` as it was, in the same transaction, so nothing sent is lost.
@@ -56,6 +56,7 @@ openapi.json                       all of the above in one document, with no end
 | ---------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | movements        | `movementId` (unique), `isHazardous`                    | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists         |
 |                  | `reasonForChange`                                       | nothing yet: the latest update's `x-reason`                                          |
+|                  | `isCancelled`                                           | `/movements/{id}`: a cancelled Movement is a 410                                     |
 | movement-history | the same as movements: its schema is a `$ref` to theirs | nothing yet: each revision an update replaced, unique by `movementId` and `revision` |
 | collections      | `movementId` (unique)                                   | its unique index: a Movement's Collection is recorded once, a second is a 409        |
 | deliveries       | `deliveryId`, `movementIds[]`, `wasteType`              | `POST /deliveries/{id}/receipt`, for its Movements                                   |

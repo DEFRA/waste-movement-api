@@ -1811,4 +1811,111 @@ describe(apiVersion, () => {
       })
     })
   })
+
+  describe(`DELETE /${apiVersion}/movements/{movementId}`, () => {
+    // As the external API calls it, with a request ID for its problem responses
+    const traced =
+      (api) =>
+      (path, options = {}) =>
+        api(path, { requestId: randomUUID(), ...options })
+
+    test('cancels a Movement, which then cannot be read, updated or cancelled again', async ({
+      api,
+      service,
+      movementId
+    }) => {
+      const call = traced(api)
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+
+      const { status, body, headers } = await call(endpoint, {
+        method: 'DELETE',
+        headers: { 'x-reason': 'Created twice by mistake' }
+      })
+
+      expect(status).toEqual(HTTP_STATUS.OK)
+      expectStandardHeaders(headers)
+      expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
+      expect(body).toEqual({
+        data: { movementId, revision: 1 },
+        validation: { warnings: [] }
+      })
+
+      for (const [options, detail] of [
+        [{}, `Movement ${movementId} has been cancelled`],
+        [
+          { method: 'PUT', body: minimalMovement },
+          `Movement ${movementId} has been cancelled, so it can't be updated`
+        ],
+        [
+          { method: 'DELETE', headers: { 'x-reason': 'Again' } },
+          `Movement ${movementId} has already been cancelled`
+        ]
+      ]) {
+        const response = await call(endpoint, options)
+        expectProblemResponse(response, {
+          status: 410,
+          type: 'gone',
+          instance: endpoint
+        })
+        expect(response.body.detail).toEqual(detail)
+      }
+
+      // Nothing is deleted: the Movement is kept, cancelled, with its history
+      const stored = await service.db
+        .collection(collectionName('movements'))
+        .findOne({ movementId })
+      expect(stored).toMatchObject({
+        revision: 1,
+        isCancelled: true,
+        reasonForChange: 'Created twice by mistake'
+      })
+      expect(
+        await service.db
+          .collection(collectionName('movement-history'))
+          .countDocuments({ movementId })
+      ).toBe(1)
+    })
+
+    test('rejects a cancellation without an x-reason', async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, { method: 'DELETE' })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.BAD_REQUEST,
+        type: 'bad-request',
+        instance: endpoint,
+        shape: 'VALIDATION-ERROR'
+      })
+      expect(response.body.errors).toEqual([
+        {
+          errorType: 'NotProvided',
+          message: "'x-reason' is required",
+          pointer: '/x-reason'
+        }
+      ])
+    })
+
+    test("treats another organisation's Movement as not recognised", async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, {
+        method: 'DELETE',
+        headers: {
+          'x-reason': 'Not ours',
+          'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+        }
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+    })
+  })
 })

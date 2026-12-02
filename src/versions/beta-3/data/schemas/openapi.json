@@ -37,6 +37,9 @@
       "movementUpdated": {
         "$ref": "./movement/movement.examples.json#/updated"
       },
+      "movementCancelled": {
+        "$ref": "./movement/movement.examples.json#/cancelled"
+      },
       "movementHistoryUpdatedHousehold": {
         "$ref": "./movement-history/movement-history.examples.json#/updatedHousehold"
       },

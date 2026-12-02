@@ -4,13 +4,19 @@ import { test as routeTest } from '#test/helpers/route-fixtures.js'
 import { breakNextResponse } from '#test/helpers/break-next-response.js'
 import { forwardedHeaders } from '#test/data/organisation-headers.js'
 import { hazardousWasteItem } from '../schemas/test-helpers.js'
-import { movementPayload, storeMovements } from '../data/test-helpers.js'
+import {
+  movementPayload,
+  storeCancelledMovement,
+  storeMovements
+} from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
 
 const movementService = version.movements
 
+// Not in HTTP_STATUS
+const HTTP_STATUS_GONE = 410
 const traceId = 'get-trace-id-123'
 const goodMovementId = '25HRA0B2'
 const otherOrganisationId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
@@ -55,6 +61,9 @@ const test = routeTest.extend({
 describe(`get movement Route Tests version: ${apiVersion}`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('movements')).deleteMany({})
+    await server.db
+      .collection(collectionName('movement-history'))
+      .deleteMany({})
   })
 
   describe('Feature: Retrieving a Movement', () => {
@@ -125,6 +134,26 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
             createdAt: original.createdAt.toISOString(),
             updatedAt: updatedAt.toISOString()
           }
+        })
+      })
+    })
+
+    describe("Scenario: A cancelled Movement isn't returned", () => {
+      test('returns a 410, saying the Movement has been cancelled', async ({
+        server,
+        getMovement
+      }) => {
+        await storeCancelledMovement(server, goodMovementId)
+
+        const { statusCode, result } = await getMovement()
+
+        expect(statusCode).toEqual(HTTP_STATUS_GONE)
+        expect(result).toEqual({
+          type: `${expectedTypeBase}gone`,
+          title: 'Gone',
+          detail: `Movement ${goodMovementId} has been cancelled`,
+          instance: `/${apiVersion}/movements/${goodMovementId}`,
+          requestId: traceId
         })
       })
     })

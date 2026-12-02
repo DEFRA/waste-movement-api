@@ -9,6 +9,7 @@ import { collectionData } from './data/collections.js'
 import { deliveryData } from './data/deliveries.js'
 import { movementData } from './data/movements.js'
 import { receiptData } from './data/receipts.js'
+import { cancelMovement } from './routes/cancel-movement.js'
 import { createMovement } from './routes/create-movement.js'
 import { getMovement } from './routes/get-movement.js'
 import { recordCollection } from './routes/record-collection.js'
@@ -55,6 +56,7 @@ const routes = [
   createMovement,
   getMovement,
   updateMovement,
+  cancelMovement,
   recordCollection,
   recordDelivery,
   recordReceipt,

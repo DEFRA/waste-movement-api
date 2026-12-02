@@ -32,7 +32,7 @@ export const getMovement = (version) => ({
   options: {
     description: 'Get a Movement',
     notes:
-      'Returns the latest version of a Movement the organisation created, as it was last sent, with which version it is and when it was last changed. Another organisation’s Movement is a 404, as for an ID that has not been issued.',
+      'Returns the latest version of a Movement the organisation created, as it was last sent, with which version it is and when it was last changed. Another organisation’s Movement is a 404, as for an ID that has not been issued, and a cancelled one is a 410.',
     validate: {
       params: version.validators.request('common/movement-id-params')
     },
@@ -50,7 +50,8 @@ export const getMovement = (version) => ({
       const orgId = getOrganisationId(request)
       const movement = await findOwnMovement(version, request.db, {
         movementId,
-        orgId
+        orgId,
+        cancelledMessage: `Movement ${movementId} has been cancelled`
       })
 
       return h

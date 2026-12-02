@@ -1,19 +1,21 @@
-import { notFound } from '@hapi/boom'
+import { notFound, resourceGone } from '@hapi/boom'
 
 /**
  * The stored Movement a request is for. Another organisation's Movement is
  * reported exactly as an ID that has never been issued, a 404, so no one can
- * learn which IDs exist.
+ * learn which IDs exist. A cancelled Movement is a 410: it can't be read,
+ * updated or cancelled again.
  *
  * @param {object} version
  * @param {import('mongodb').Db} db
- * @param {{ movementId: string, orgId: string }} lookup
+ * @param {{ movementId: string, orgId: string, cancelledMessage: string }} lookup -
+ * `cancelledMessage` is the 410's detail
  * @returns {Promise<object>} the stored document
  */
 export const findOwnMovement = async (
   { logger, movements },
   db,
-  { movementId, orgId }
+  { movementId, orgId, cancelledMessage }
 ) => {
   const movement = await movements.getMovementRecord(db, movementId)
 
@@ -25,6 +27,10 @@ export const findOwnMovement = async (
       )
     }
     throw notFound(`Movement ID not recognised: ${movementId}`)
+  }
+
+  if (movement.isCancelled) {
+    throw resourceGone(cancelledMessage)
   }
 
   return movement

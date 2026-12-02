@@ -142,7 +142,23 @@ only when a classification changes.
 
 ## Another organisation's Movement is a 404, the same as an unknown ID
 
-Reading or updating a Movement another organisation created gets the same `404` as an ID that was
-never issued, word for word.
+Reading, updating or cancelling a Movement another organisation created gets the same `404` as an ID
+that was never issued, word for word.
 
 **Why:** a different answer would let anyone find out which Movement IDs exist.
+
+## A Movement is cancelled with `DELETE` and an `x-reason`, and can't be read once cancelled
+
+`DELETE /movements/{movementId}` cancels a Movement. The reason goes in an `x-reason` header, which
+is required, not blank and at most 5,000 characters. Cancelling is a new revision like an update:
+`isCancelled` is true, `reasonForChange` is the reason, the envelope is the cancelling request's, and
+the revision it replaced goes to the history. Nothing is deleted. Once cancelled, the Movement's
+`GET` and `PUT` are `410 Gone`, and so is a second `DELETE`. A cancellation can't be undone.
+
+**Why:** these are DWTC-322's acceptance scenarios. They depart from the
+[API docs' decision log](../../digital-waste-tracking-api-docs/docs/collections/decisions.md)
+D-009, which cancels through the `PUT` with a `cancellation` block, returns a cancelled event from
+its `GET`, and lets `isCancelled: false` restore it. `410` tells a cancelled Movement apart from an
+ID that was never issued, which stays `404`.
+
+**Risk accepted:** the API docs and this service disagree until one of them is changed to match.

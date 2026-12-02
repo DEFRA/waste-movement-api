@@ -82,6 +82,18 @@
           "maxLength": 5000
         },
         "example": "Weighed at the weighbridge: 2.4 tonnes, not 2"
+      },
+      "requiredReasonHeader": {
+        "name": "x-reason",
+        "in": "header",
+        "required": true,
+        "description": "Why the Movement is being cancelled: free text, not blank, of up to 5000 characters.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 5000
+        },
+        "example": "Created twice by mistake"
       }
     },
     "headers": {
@@ -179,6 +191,9 @@
       },
       "updateMovementResponse": {
         "$ref": "./movement/update-movement-response.schema.json"
+      },
+      "cancelMovementResponse": {
+        "$ref": "./movement/cancel-movement-response.schema.json"
       }
     },
     "responses": {
@@ -294,7 +309,7 @@
               },
               "GetMovement": {
                 "operationId": "getMovement",
-                "description": "The returned `movementId` identifies the Movement to read or update.",
+                "description": "The returned `movementId` identifies the Movement to read, update or cancel.",
                 "parameters": {
                   "movementId": "$response.body#/data/movementId"
                 }
@@ -322,7 +337,7 @@
       "get": {
         "tags": ["Movement"],
         "summary": "Get a Movement",
-        "description": "Returns the latest version of a Movement your organisation created, exactly as you last sent it, with which version it is and when it was last changed. Another organisation's Movement is reported as not recognised, the same as an ID that has not been issued.",
+        "description": "Returns the latest version of a Movement your organisation created, exactly as you last sent it, with which version it is and when it was last changed. Another organisation's Movement is reported as not recognised, the same as an ID that has not been issued, and a cancelled Movement is a 410.",
         "operationId": "getMovement",
         "responses": {
           "200": {
@@ -376,6 +391,28 @@
               }
             }
           },
+          "410": {
+            "description": "The Movement has been cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "example": {
+                  "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/gone",
+                  "title": "Gone",
+                  "detail": "Movement 25HRA0B2 has been cancelled",
+                  "instance": "/movements/25HRA0B2",
+                  "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
+          },
           "500": {
             "$ref": "#/components/responses/500"
           }
@@ -384,7 +421,7 @@
       "put": {
         "tags": ["Movement"],
         "summary": "Update a Movement",
-        "description": "Replaces the whole Movement with a new version, validated as `POST /movements` is. Only the organisation that created it can update it; another organisation's Movement is reported as not recognised. A change to any waste item's `classification` or `physicalDetails` (including adding or removing a waste item), or to `supportingReferences`, `specialHandlingRequirements` or `brokerOrDealer`, needs an `x-reason` header; without one, each part changed is reported. Sending the same data again changes nothing.",
+        "description": "Replaces the whole Movement with a new version, validated as `POST /movements` is. Only the organisation that created it can update it; another organisation's Movement is reported as not recognised. A change to any waste item's `classification` or `physicalDetails` (including adding or removing a waste item), or to `supportingReferences`, `specialHandlingRequirements` or `brokerOrDealer`, needs an `x-reason` header; without one, each part changed is reported. Sending the same data again changes nothing. A cancelled Movement can't be updated.",
         "operationId": "updateMovement",
         "parameters": [
           {
@@ -477,6 +514,136 @@
                   "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/conflict",
                   "title": "Conflict",
                   "detail": "Movement 25HRA0B2 was changed by another request at the same time. Request it again before resending the change",
+                  "instance": "/movements/25HRA0B2",
+                  "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Movement has been cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "example": {
+                  "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/gone",
+                  "title": "Gone",
+                  "detail": "Movement 25HRA0B2 has been cancelled, so it can't be updated",
+                  "instance": "/movements/25HRA0B2",
+                  "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Movement"],
+        "summary": "Cancel a Movement",
+        "description": "Cancels a Movement your organisation created, giving the reason in an `x-reason` header. Nothing is deleted: the Movement is kept with every version of it, but it can no longer be read or updated, and cancelling it again is a 410. Another organisation's Movement is reported as not recognised.",
+        "operationId": "cancelMovement",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/requiredReasonHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Movement cancelled. Body carries its version as cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cancelMovementResponse"
+                },
+                "examples": {
+                  "cancelled": {
+                    "$ref": "./movement/cancel-movement-response.examples.json#/cancelled"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not recognised: its ID has not been issued, or another organisation created it. The two are reported alike.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "example": {
+                  "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/not-found",
+                  "title": "Not Found",
+                  "detail": "Movement ID not recognised: 25HRA0B2",
+                  "instance": "/movements/25HRA0B2",
+                  "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another request changed the Movement at the same time. Nothing was stored: request it again before resending the change.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "example": {
+                  "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/conflict",
+                  "title": "Conflict",
+                  "detail": "Movement 25HRA0B2 was changed by another request at the same time. Request it again before resending the change",
+                  "instance": "/movements/25HRA0B2",
+                  "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Movement has been cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "example": {
+                  "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/gone",
+                  "title": "Gone",
+                  "detail": "Movement 25HRA0B2 has already been cancelled",
                   "instance": "/movements/25HRA0B2",
                   "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                 }

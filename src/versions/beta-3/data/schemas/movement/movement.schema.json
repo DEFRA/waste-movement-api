@@ -1,6 +1,6 @@
 {
   "title": "Movement",
-  "description": "A Movement, as stored in `beta-3-g<N>-movements`: created by `POST /movements`, and replaced by its next revision by each `PUT /movements/{movementId}` that changes it. Each revision replaced is kept in `beta-3-g<N>-movement-history`.",
+  "description": "A Movement, as stored in `beta-3-g<N>-movements`: created by `POST /movements`, and replaced by its next revision by each `PUT /movements/{movementId}` that changes it, and by the `DELETE /movements/{movementId}` that cancels it. Each revision replaced is kept in `beta-3-g<N>-movement-history`.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -16,6 +16,7 @@
     "payloadHash",
     "movementId",
     "isHazardous",
+    "isCancelled",
     "reasonForChange"
   ],
   "properties": {
@@ -63,9 +64,13 @@
       "type": "boolean",
       "description": "Whether any of its waste items declares hazardous properties, which decides how `POST /deliveries` groups it. Worked out again from each update."
     },
+    "isCancelled": {
+      "type": "boolean",
+      "description": "Whether `DELETE /movements/{movementId}` has cancelled it. A cancelled Movement can't be read, updated or cancelled again, and is never uncancelled; it's kept, with its history."
+    },
     "reasonForChange": {
       "type": ["string", "null"],
-      "description": "The `x-reason` header sent with the update that made this revision: always there when it changed a waste item's classification or physical details, supporting references, special handling requirements or brokers or dealers. Null for revision 0, and for an update that didn't send one."
+      "description": "The `x-reason` header sent with the update or cancellation that made this revision: always there for a cancellation, and for an update that changed a waste item's classification or physical details, supporting references, special handling requirements or brokers or dealers. Null for revision 0, and for an update that didn't send one."
     }
   }
 }

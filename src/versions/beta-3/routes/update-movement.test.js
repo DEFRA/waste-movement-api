@@ -17,7 +17,11 @@ import {
   supportingReference,
   wasteItem
 } from '../schemas/test-helpers.js'
-import { movementPayload, storeMovements } from '../data/test-helpers.js'
+import {
+  movementPayload,
+  storeCancelledMovement,
+  storeMovements
+} from '../data/test-helpers.js'
 import { ConcurrentChangeError } from '../data/movements.js'
 import { collectionName, version } from '../index.js'
 
@@ -25,6 +29,8 @@ const { apiVersion } = version
 
 const movementService = version.movements
 
+// Not in HTTP_STATUS
+const HTTP_STATUS_GONE = 410
 const traceId = 'update-trace-id-123'
 const goodMovementId = '25HRA0B2'
 const otherOrganisationId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
@@ -360,6 +366,28 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
           )
         }
       )
+    })
+
+    describe("Scenario: A cancelled Movement isn't updated", () => {
+      test('returns a 410, saying the Movement has been cancelled', async ({
+        server,
+        updateMovement,
+        readBack
+      }) => {
+        const cancelled = await storeCancelledMovement(server, goodMovementId)
+
+        const { statusCode, result } = await updateMovement(correctedPayload)
+
+        expect(statusCode).toEqual(HTTP_STATUS_GONE)
+        expect(result).toEqual({
+          type: `${expectedTypeBase}gone`,
+          title: 'Gone',
+          detail: `Movement ${goodMovementId} has been cancelled, so it can't be updated`,
+          instance: `/${apiVersion}/movements/${goodMovementId}`,
+          requestId: traceId
+        })
+        expect(await readBack()).toEqual(cancelled)
+      })
     })
   })
 

@@ -63,7 +63,8 @@ export const updateMovement = (version) => ({
       const reason = request.headers[REASON_HEADER] ?? null
       const current = await findOwnMovement(version, request.db, {
         movementId,
-        orgId
+        orgId,
+        cancelledMessage: `Movement ${movementId} has been cancelled, so it can't be updated`
       })
 
       // A retry of an update already made, or nothing changed: nothing

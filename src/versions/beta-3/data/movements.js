@@ -24,6 +24,60 @@ export class ConcurrentChangeError extends Error {
 }
 
 /**
+ * Replaces a Movement with its next revision, made of `changes` (always the
+ * envelope of the request making it and its `reasonForChange`), and keeps the
+ * revision it replaced, as it was and under an _id of its own, in the
+ * history: both in one transaction. Fails with a ConcurrentChangeError,
+ * storing nothing, when `current` is no longer the stored revision.
+ */
+const revise = async (
+  store,
+  historyStore,
+  db,
+  mongoClient,
+  current,
+  changes
+) => {
+  const { orgId, clientId, clientName, requestId, reasonForChange, ...fields } =
+    changes
+  const next = {
+    ...current,
+    orgId,
+    clientId,
+    clientName,
+    requestId,
+    ...fields,
+    revision: current.revision + 1,
+    updatedAt: new Date(),
+    reasonForChange
+  }
+  const superseded = { ...current, _id: new ObjectId() }
+
+  try {
+    await withTransaction(mongoClient, async (session) => {
+      await historyStore.insertOne(db, superseded, { session })
+      const { matchedCount } = await store.replaceOne(
+        db,
+        { _id: current._id, revision: current.revision },
+        next,
+        { session }
+      )
+      // Thrown inside, so the history entry is rolled back too
+      if (matchedCount === 0) {
+        throw new ConcurrentChangeError(current.movementId)
+      }
+    })
+
+    return next
+  } catch (error) {
+    // Another request already kept this revision in the history
+    throw isDuplicateKeyError(error)
+      ? new ConcurrentChangeError(current.movementId)
+      : error
+  }
+}
+
+/**
  * The movement data access for one collection, e.g. `beta-3-g3-movements`,
  * and its history, e.g. `beta-3-g3-movement-history`. Their schemas and
  * indexes are in schemas/movement/ and schemas/movement-history/:
@@ -102,6 +156,7 @@ export const movementData = (store, historyStore) => ({
           ...storedPayload(payload),
           movementId,
           isHazardous: isHazardous(payload),
+          isCancelled: false,
           reasonForChange: null
         })
       )
@@ -114,10 +169,10 @@ export const movementData = (store, historyStore) => ({
   },
 
   /**
-   * Updates a Movement: replaces it with its next revision, written by the
-   * update's request, and keeps the revision it replaced in the history, in
-   * one transaction. Fails with a ConcurrentChangeError, storing nothing,
-   * when `current` is no longer the stored revision.
+   * Updates a Movement: replaces it with its next revision, holding the new
+   * request body and written by the update's request, and keeps the revision
+   * it replaced in the history. Fails with a ConcurrentChangeError, storing
+   * nothing, when `current` is no longer the stored revision.
    *
    * @param {import('mongodb').Db} db
    * @param {import('mongodb').MongoClient} mongoClient - for the transaction
@@ -131,45 +186,43 @@ export const movementData = (store, historyStore) => ({
     db,
     mongoClient,
     current,
-    { payload, reasonForChange, orgId, clientId, clientName, requestId }
+    { payload, ...change }
   ) => {
-    const next = {
-      ...current,
-      orgId,
-      clientId,
-      clientName,
-      requestId,
-      ...storedPayload(payload),
-      isHazardous: isHazardous(payload),
-      revision: current.revision + 1,
-      updatedAt: new Date(),
-      reasonForChange
-    }
-    // The revision replaced, as it was, under an _id of its own
-    const superseded = { ...current, _id: new ObjectId() }
-
     try {
-      await withTransaction(mongoClient, async (session) => {
-        await historyStore.insertOne(db, superseded, { session })
-        const { matchedCount } = await store.replaceOne(
-          db,
-          { _id: current._id, revision: current.revision },
-          next,
-          { session }
-        )
-        // Thrown inside, so the history entry is rolled back too
-        if (matchedCount === 0) {
-          throw new ConcurrentChangeError(current.movementId)
-        }
+      return await revise(store, historyStore, db, mongoClient, current, {
+        ...change,
+        ...storedPayload(payload),
+        isHazardous: isHazardous(payload)
       })
-
-      return next
     } catch (error) {
       logger.error({ error }, 'Failed to update movement')
-      // Another request already kept this revision in the history
-      throw isDuplicateKeyError(error)
-        ? new ConcurrentChangeError(current.movementId)
-        : error
+      throw error
+    }
+  },
+
+  /**
+   * Cancels a Movement: replaces it with its next revision, the same request
+   * marked cancelled and written by the cancelling request, and keeps the
+   * revision it replaced in the history. Fails with a ConcurrentChangeError,
+   * storing nothing, when `current` is no longer the stored revision.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {import('mongodb').MongoClient} mongoClient - for the transaction
+   * @param {object} current - the stored document, as read
+   * @param {{ reasonForChange: string } & import('#/common/data/entity-store.js').Envelope} cancellation -
+   * `reasonForChange` is the `DELETE /movements/{movementId}` request's
+   * `x-reason` header
+   * @returns {Promise<object>} the stored document's new revision
+   */
+  cancelMovementRecord: async (db, mongoClient, current, cancellation) => {
+    try {
+      return await revise(store, historyStore, db, mongoClient, current, {
+        ...cancellation,
+        isCancelled: true
+      })
+    } catch (error) {
+      logger.error({ error }, 'Failed to cancel movement')
+      throw error
     }
   }
 })

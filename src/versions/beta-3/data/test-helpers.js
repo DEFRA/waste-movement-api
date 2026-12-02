@@ -57,6 +57,28 @@ export const storeMovements = (
   )
 
 /**
+ * Stores a Movement and cancels it, as `DELETE /movements/{movementId}`
+ * would.
+ *
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
+ * @param {string} movementId
+ * @returns {Promise<object>} the cancelled Movement, as stored
+ */
+export const storeCancelledMovement = async (
+  { db, mongoClient },
+  movementId
+) => {
+  await storeMovements(db, [movementId], { payload: movementPayload })
+  const current = await version.movements.getMovementRecord(db, movementId)
+  return version.movements.cancelMovementRecord(db, mongoClient, current, {
+    orgId: current.orgId,
+    ...forwardedClient,
+    requestId: seededRequestId,
+    reasonForChange: 'Created twice by mistake'
+  })
+}
+
+/**
  * Stores a Delivery: of the given Movements, as `POST /deliveries` would, or
  * of none, as for an undocumented Receipt.
  *

@@ -3,8 +3,8 @@ import Boom from '@hapi/boom'
 import { ERROR_TYPE } from '@defra/waste-movement-utils'
 
 /**
- * The header a client gives its reason in, for changing what a Movement
- * says about the waste.
+ * The header a client gives its reason in, for cancelling a Movement or
+ * changing what it says about the waste.
  */
 export const REASON_HEADER = 'x-reason'
 

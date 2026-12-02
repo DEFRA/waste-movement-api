@@ -25,6 +25,7 @@
       "payloadHash": "244a47523e5d4e98613345948fa01d9ddf95454f9557f72e3fcc037b93776aac",
       "movementId": "25HRA0B4",
       "isHazardous": false,
+      "isCancelled": false,
       "reasonForChange": null
     }
   }

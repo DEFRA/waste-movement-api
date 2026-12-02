@@ -19,6 +19,7 @@ describe('#router', () => {
       .sort()
 
     expect(routes).toEqual([
+      'DELETE /beta-3/movements/{movementId}',
       'GET /beta-3/movements/{movementId}',
       'GET /health',
       'POST /beta-3/deliveries',

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cancel movement response",
+  "description": "Response returned when a Movement is cancelled by `DELETE /movements/{movementId}`.",
+  "type": "object",
+  "required": ["data", "validation"],
+  "properties": {
+    "data": {
+      "type": "object",
+      "description": "The cancelled Movement.",
+      "required": ["movementId", "revision"],
+      "properties": {
+        "movementId": {
+          "$ref": "../common/movement-id.schema.json",
+          "description": "The Movement's ID."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The Movement's version as cancelled: one more than its last."
+        }
+      },
+      "additionalProperties": false
+    },
+    "validation": {
+      "$ref": "../common/validation.schema.json",
+      "description": "Data-quality feedback on the request."
+    }
+  },
+  "additionalProperties": false
+}
