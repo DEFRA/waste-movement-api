@@ -61,7 +61,6 @@ OpenAPI spec and storage. It has no Phase 1 (Receipt of Waste) endpoints and no 
 
 Not done yet:
 
-- `waste-movement-external-api` doesn't route any traffic here yet.
 - The bundled OpenAPI spec isn't served (`GET /beta-3/openapi.json`); the spec is in
   [src/versions/beta-3/schemas/openapi.json](src/versions/beta-3/schemas/openapi.json).
 - No Schemathesis or cross-repo UAT coverage for `beta-3`.
@@ -69,6 +68,11 @@ Not done yet:
 ### Where it fits
 
 It works the way `waste-movement-backend` serves the earlier versions:
+
+- **Reached through the external API.**
+  [waste-movement-external-api](https://github.com/DEFRA/waste-movement-external-api) proxies its
+  `/beta-3/*` routes here unchanged (`WASTE_MOVEMENT_API_SERVICE_URL`, by default this service in the same
+  CDP environment), once `beta-3` is in that service's `API_VERSIONS_ENABLED`.
 
 - **Internal, not internet-facing.** Called by
   [waste-movement-external-api](https://github.com/DEFRA/waste-movement-external-api), which authenticates
