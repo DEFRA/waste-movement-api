@@ -53,7 +53,7 @@
   },
   "devDependencies": {
     "@vitest/coverage-v8": "5.1.0",
-    "eslint": "10.14.0",
+    "eslint": "10.15.0",
     "husky": "9.1.7",
     "mongodb-memory-server": "10.4.2",
     "neostandard": "0.14.1",
