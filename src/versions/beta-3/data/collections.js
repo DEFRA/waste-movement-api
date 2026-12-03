@@ -5,7 +5,7 @@ const logger = createLogger()
 
 /**
  * The collection data access for one MongoDB collection, e.g.
- * `beta-3-g2-collections`. Its schema and indexes are in schemas/collection/.
+ * `beta-3-g3-collections`. Its schema and indexes are in schemas/collection/.
  *
  * @param {ReturnType<typeof import('#/common/data/entity-store.js').entityStore>} store
  */

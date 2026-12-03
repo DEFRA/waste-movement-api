@@ -685,7 +685,9 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
       payload: expect.anything(),
       payloadHash: hashPayload(payload),
       movementId: '26CLS001',
-      isHazardous: true
+      isHazardous: true,
+      isCancelled: false,
+      reasonForChange: null
     })
     expect(fromPayload(recordInDb.payload)).toEqual(payload)
   })

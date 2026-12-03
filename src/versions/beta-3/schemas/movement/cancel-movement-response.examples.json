@@ -1,0 +1,14 @@
+{
+  "cancelled": {
+    "summary": "A Movement cancelled before it was updated",
+    "value": {
+      "data": {
+        "movementId": "25HRA0B2",
+        "revision": 1
+      },
+      "validation": {
+        "warnings": []
+      }
+    }
+  }
+}

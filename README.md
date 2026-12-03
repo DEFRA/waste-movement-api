@@ -148,7 +148,7 @@ collections (`<version>-g<N>-*`) are left in MongoDB; drop them by hand once not
 ### Stored data and DATA_GENERATION
 
 Each version stores its data in its own collections, named `<version>-g<DATA_GENERATION>-<name>`,
-e.g. `beta-3-g2-movements`, `-collections`, `-deliveries` and `-receipts`. What each holds is
+e.g. `beta-3-g3-movements`, `-movement-history`, `-collections`, `-deliveries` and `-receipts`. What each holds is
 specified in the version's `data/schemas/`, and enforced: each collection has its schema as a
 MongoDB validator, and every write is checked against it with ajv first. A document keeps the
 request body (`payload`), an envelope (`orgId`, `requestId`, `revision`, `createdAt`,
@@ -302,6 +302,9 @@ name in `x-dwt-client-name`), which waste-movement-external-api sets. A missing 
 | :------------------------------------------------ | :----------------------------------------- |
 | `GET: /health`                                    | Health (no auth)                           |
 | `POST: /beta-3/movements`                         | Create a Movement                          |
+| `GET: /beta-3/movements/{movementId}`             | Get a Movement                             |
+| `PUT: /beta-3/movements/{movementId}`             | Update a Movement                          |
+| `DELETE: /beta-3/movements/{movementId}`          | Cancel a Movement (needs `x-reason`)       |
 | `POST: /beta-3/movements/{movementId}/collection` | Record the Collection for a Movement       |
 | `POST: /beta-3/deliveries`                        | Record a Delivery of one or more Movements |
 | `POST: /beta-3/deliveries/{deliveryId}/receipt`   | Record receipt of waste against a Delivery |

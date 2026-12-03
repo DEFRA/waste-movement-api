@@ -9,16 +9,19 @@ import { collectionData } from './data/collections.js'
 import { deliveryData } from './data/deliveries.js'
 import { movementData } from './data/movements.js'
 import { receiptData } from './data/receipts.js'
+import { cancelMovement } from './routes/cancel-movement.js'
 import { createMovement } from './routes/create-movement.js'
+import { getMovement } from './routes/get-movement.js'
 import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
 import { recordReceiptUndocumented } from './routes/record-receipt-undocumented.js'
+import { updateMovement } from './routes/update-movement.js'
 import { validators } from './schemas/validators.js'
 
 const apiVersion = 'beta-3'
 // Names this version's collections, e.g. collectionName('movements') is
-// `beta-3-g2-movements`.
+// `beta-3-g3-movements`.
 export const collectionName = versionedCollections(apiVersion, DATA_GENERATION)
 
 // The stored shape of each entity: see data/schemas/README.md
@@ -40,7 +43,10 @@ export const version = {
   apiVersion,
   logger,
   validators,
-  movements: movementData(store('movements', dataSchemas.movement)),
+  movements: movementData(
+    store('movements', dataSchemas.movement),
+    store('movement-history', dataSchemas['movement-history'])
+  ),
   collections: collectionData(store('collections', dataSchemas.collection)),
   deliveries: deliveryData(store('deliveries', dataSchemas.delivery)),
   receipts: receiptData(store('receipts', dataSchemas.receipt))
@@ -48,6 +54,9 @@ export const version = {
 
 const routes = [
   createMovement,
+  getMovement,
+  updateMovement,
+  cancelMovement,
   recordCollection,
   recordDelivery,
   recordReceipt,
@@ -68,6 +77,7 @@ export const beta3 = {
         server.db,
         [
           version.movements,
+          version.movements.history,
           version.collections,
           version.deliveries,
           version.receipts

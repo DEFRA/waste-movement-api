@@ -1649,4 +1649,273 @@ describe(apiVersion, () => {
       expect(body.data).toHaveProperty('movementId')
     })
   })
+
+  describe(`GET /${apiVersion}/movements/{movementId}`, () => {
+    // As the external API calls it, with a request ID for its problem responses
+    const traced =
+      (api) =>
+      (path, options = {}) =>
+        api(path, { requestId: randomUUID(), ...options })
+
+    test('returns the Movement as it was created', async ({
+      api,
+      movementId
+    }) => {
+      const { status, body, headers } = await traced(api)(
+        `/${apiVersion}/movements/${movementId}`
+      )
+
+      expect(status).toEqual(HTTP_STATUS.OK)
+      expectStandardHeaders(headers)
+      expect(body).toEqual({
+        data: minimalMovement,
+        meta: {
+          movementId,
+          revision: 0,
+          createdAt: expect.any(String),
+          updatedAt: body.meta.createdAt
+        }
+      })
+    })
+
+    test("treats another organisation's Movement as not recognised", async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, {
+        headers: {
+          'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+        }
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+      expect(response.body.detail).toEqual(
+        `Movement ID not recognised: ${movementId}`
+      )
+    })
+
+    test('returns 404 for a Movement ID that has not been issued', async ({
+      api
+    }) => {
+      const endpoint = `/${apiVersion}/movements/25ZZZZZ0`
+
+      expectProblemResponse(await traced(api)(endpoint), {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+    })
+  })
+
+  describe(`PUT /${apiVersion}/movements/{movementId}`, () => {
+    // As the external API calls it, with a request ID for its problem responses
+    const traced =
+      (api) =>
+      (path, options = {}) =>
+        api(path, { requestId: randomUUID(), ...options })
+    const update = {
+      ...minimalMovement,
+      specialHandlingRequirements: 'Keep upright'
+    }
+
+    test('updates a Movement, which is then returned as updated', async ({
+      api,
+      service,
+      movementId
+    }) => {
+      const call = traced(api)
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const created = await call(endpoint)
+
+      const { status, body, headers } = await call(endpoint, {
+        method: 'PUT',
+        body: update,
+        headers: { 'x-reason': 'Driver asked for it' }
+      })
+
+      expect(status).toEqual(HTTP_STATUS.OK)
+      expectStandardHeaders(headers)
+      expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
+      expect(body).toEqual({
+        data: { movementId, revision: 1 },
+        validation: { warnings: [] }
+      })
+
+      const updated = await call(endpoint)
+      expect(updated.body.data).toEqual(update)
+      expect(updated.body.meta).toMatchObject({
+        revision: 1,
+        createdAt: created.body.meta.createdAt
+      })
+      expect(Date.parse(updated.body.meta.updatedAt)).toBeGreaterThanOrEqual(
+        Date.parse(created.body.meta.createdAt)
+      )
+
+      // The version it replaced is kept
+      const history = await service.db
+        .collection(collectionName('movement-history'))
+        .find({ movementId })
+        .toArray()
+      expect(history).toHaveLength(1)
+      expect(history[0]).toMatchObject({ revision: 0 })
+      expect(fromPayload(history[0].payload)).toEqual(minimalMovement)
+    })
+
+    test('rejects an update needing a reason without one', async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, {
+        method: 'PUT',
+        body: update
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.BAD_REQUEST,
+        type: 'bad-request',
+        instance: endpoint,
+        shape: 'VALIDATION-ERROR'
+      })
+      expect(response.body.errors).toEqual([
+        {
+          errorType: 'NotProvided',
+          message: "'x-reason' is required for a change to this item",
+          pointer: '/specialHandlingRequirements'
+        }
+      ])
+    })
+
+    test("treats another organisation's Movement as not recognised", async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, {
+        method: 'PUT',
+        body: minimalMovement,
+        headers: {
+          'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+        }
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+    })
+  })
+
+  describe(`DELETE /${apiVersion}/movements/{movementId}`, () => {
+    // As the external API calls it, with a request ID for its problem responses
+    const traced =
+      (api) =>
+      (path, options = {}) =>
+        api(path, { requestId: randomUUID(), ...options })
+
+    test('cancels a Movement, which then cannot be read, updated or cancelled again', async ({
+      api,
+      service,
+      movementId
+    }) => {
+      const call = traced(api)
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+
+      const { status, body, headers } = await call(endpoint, {
+        method: 'DELETE',
+        headers: { 'x-reason': 'Created twice by mistake' }
+      })
+
+      expect(status).toEqual(HTTP_STATUS.OK)
+      expectStandardHeaders(headers)
+      expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
+      expect(body).toEqual({
+        data: { movementId, revision: 1 },
+        validation: { warnings: [] }
+      })
+
+      for (const [options, detail] of [
+        [{}, `Movement ${movementId} has been cancelled`],
+        [
+          { method: 'PUT', body: minimalMovement },
+          `Movement ${movementId} has been cancelled, so it can't be updated`
+        ],
+        [
+          { method: 'DELETE', headers: { 'x-reason': 'Again' } },
+          `Movement ${movementId} has already been cancelled`
+        ]
+      ]) {
+        const response = await call(endpoint, options)
+        expectProblemResponse(response, {
+          status: 410,
+          type: 'gone',
+          instance: endpoint
+        })
+        expect(response.body.detail).toEqual(detail)
+      }
+
+      // Nothing is deleted: the Movement is kept, cancelled, with its history
+      const stored = await service.db
+        .collection(collectionName('movements'))
+        .findOne({ movementId })
+      expect(stored).toMatchObject({
+        revision: 1,
+        isCancelled: true,
+        reasonForChange: 'Created twice by mistake'
+      })
+      expect(
+        await service.db
+          .collection(collectionName('movement-history'))
+          .countDocuments({ movementId })
+      ).toBe(1)
+    })
+
+    test('rejects a cancellation without an x-reason', async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, { method: 'DELETE' })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.BAD_REQUEST,
+        type: 'bad-request',
+        instance: endpoint,
+        shape: 'VALIDATION-ERROR'
+      })
+      expect(response.body.errors).toEqual([
+        {
+          errorType: 'NotProvided',
+          message: "'x-reason' is required",
+          pointer: '/x-reason'
+        }
+      ])
+    })
+
+    test("treats another organisation's Movement as not recognised", async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}`
+      const response = await traced(api)(endpoint, {
+        method: 'DELETE',
+        headers: {
+          'x-reason': 'Not ours',
+          'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+        }
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+    })
+  })
 })

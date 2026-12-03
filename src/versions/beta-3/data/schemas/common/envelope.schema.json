@@ -22,11 +22,11 @@
     },
     "requestId": {
       "type": "string",
-      "description": "The `x-request-id` the API returned to the request that created the document. Never changed, so it links the documents one request created."
+      "description": "The `x-request-id` the API returned to the request that wrote the document: the one that created it, unless it's been replaced by a new revision since. It links the documents one request wrote, e.g. the Deliveries one `POST /deliveries` recorded."
     },
     "revision": {
       "bsonType": "int",
-      "description": "The document's revision: 0 when it's created. It will be driven by a history collection once documents can be updated."
+      "description": "The document's revision: 0 when it's created, and one more each time it's replaced by a new version. Only Movements are replaced so far, and each revision replaced is kept in `movement-history`."
     },
     "createdAt": {
       "bsonType": "date",

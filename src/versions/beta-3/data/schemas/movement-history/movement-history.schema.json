@@ -1,0 +1,5 @@
+{
+  "$ref": "../movement/movement.schema.json",
+  "title": "Movement history",
+  "description": "Every earlier revision of a Movement, as stored in `beta-3-g<N>-movement-history`: each is a movement document exactly as it was before an update replaced it, so it has the movement schema. Its `_id` is its own, not the Movement document's, and it's unique by `movementId` and `revision`. With the Movement's current document, it's every version sent. Only ever inserted."
+}

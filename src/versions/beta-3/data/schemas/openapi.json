@@ -14,6 +14,9 @@
       "movement": {
         "$ref": "./movement/movement.schema.json"
       },
+      "movementHistory": {
+        "$ref": "./movement-history/movement-history.schema.json"
+      },
       "collection": {
         "$ref": "./collection/collection.schema.json"
       },
@@ -30,6 +33,15 @@
       },
       "movementCommercial": {
         "$ref": "./movement/movement.examples.json#/commercial"
+      },
+      "movementUpdated": {
+        "$ref": "./movement/movement.examples.json#/updated"
+      },
+      "movementCancelled": {
+        "$ref": "./movement/movement.examples.json#/cancelled"
+      },
+      "movementHistoryUpdatedHousehold": {
+        "$ref": "./movement-history/movement-history.examples.json#/updatedHousehold"
       },
       "collectionWithBrokerAndReferences": {
         "$ref": "./collection/collection.examples.json#/withBrokerAndReferences"

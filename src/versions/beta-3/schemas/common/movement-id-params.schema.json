@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Movement ID params",
-  "description": "Path params for `POST /movements/{movementId}/collection`.",
+  "description": "Path params for `/movements/{movementId}` and `POST /movements/{movementId}/collection`.",
   "examples": [
     {
       "movementId": "25HRA0B2"
@@ -10,7 +10,7 @@
   "type": "object",
   "properties": {
     "movementId": {
-      "$ref": "../common/movement-id.schema.json",
+      "$ref": "./movement-id.schema.json",
       "description": "Movement ID minted by `POST /movements`."
     }
   },

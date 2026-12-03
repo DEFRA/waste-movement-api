@@ -7,7 +7,7 @@ import { createLogger } from '#/common/helpers/logging/logger.js'
 const logger = createLogger()
 
 /**
- * The delivery data access for one collection, e.g. `beta-3-g2-deliveries`.
+ * The delivery data access for one collection, e.g. `beta-3-g3-deliveries`.
  * Its schema and indexes are in schemas/delivery/: syncDataSchemas creates
  * the collection with them. Deliveries are looked up by `deliveryId`, which
  * isn't unique: a resubmitted hazardous Movement has a record per

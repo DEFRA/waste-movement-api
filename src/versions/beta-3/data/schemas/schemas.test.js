@@ -71,6 +71,7 @@ describe('DB schemas', () => {
       'collection',
       'delivery',
       'movement',
+      'movement-history',
       'receipt'
     ])
   })
@@ -128,7 +129,14 @@ describe('DB schemas', () => {
   )
 
   describe.each(entityNames(schemaRoot))('%s', (name) => {
-    const { properties } = readSchema(name)
+    // An entity sharing another's schema refers to it whole, e.g.
+    // movement-history to movement, so the fields are checked there
+    const schema = readSchema(name)
+    const { properties } = schema.$ref
+      ? JSON.parse(
+          readFileSync(path.resolve(schemaRoot, name, schema.$ref), 'utf-8')
+        )
+      : schema
 
     test("refers to every one of the envelope's fields", () => {
       expect(envelopeFields.map((field) => properties[field]?.$ref)).toEqual(
@@ -137,6 +145,14 @@ describe('DB schemas', () => {
         )
       )
     })
+  })
+
+  test('movement history has the movement schema, under its own title and description', () => {
+    const withoutDocs = ({ title, description, ...shape }) => shape
+
+    expect(withoutDocs(dataSchemas['movement-history'].schema)).toEqual(
+      withoutDocs(dataSchemas.movement.schema)
+    )
   })
 
   describe.each(Object.keys(dataSchemas))('%s indexes', (name) => {

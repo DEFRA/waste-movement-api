@@ -4,7 +4,7 @@ import { createLogger } from '#/common/helpers/logging/logger.js'
 const logger = createLogger()
 
 /**
- * The receipt data access for one collection, e.g. `beta-3-g2-receipts`. Its
+ * The receipt data access for one collection, e.g. `beta-3-g3-receipts`. Its
  * schema and indexes are in schemas/receipt/.
  *
  * @param {ReturnType<typeof import('#/common/data/entity-store.js').entityStore>} store
