@@ -78,7 +78,7 @@ describe('request data', () => {
       ])
     })
 
-    it('is rejected before the write when it does not match the DB schema', async () => {
+    it('is rejected by MongoDB when it does not match the DB schema', async () => {
       await expect(
         createRequestRecord(db, { ...request, clientId: undefined })
       ).rejects.toBeInstanceOf(DocumentValidationError)

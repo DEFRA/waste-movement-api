@@ -86,7 +86,7 @@ describe('receipt data', () => {
       expect(await db.collection(collectionName).countDocuments()).toBe(0)
     })
 
-    it('is rejected before the write when it does not match the DB schema', async () => {
+    it('is rejected by MongoDB when it does not match the DB schema', async () => {
       await expect(
         createReceiptRecord(db, { ...record, orgId: undefined })
       ).rejects.toBeInstanceOf(DocumentValidationError)

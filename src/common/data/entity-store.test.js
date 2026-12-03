@@ -3,12 +3,13 @@ import { Binary, MongoClient, ObjectId } from 'mongodb'
 import { loadDataSchemas } from './data-schemas.js'
 import { DocumentValidationError } from './document-store.js'
 import { entityStore } from './entity-store.js'
+import { syncDataSchemas } from './sync-data-schemas.js'
 
 const { widget } = loadDataSchemas(
   path.join(import.meta.dirname, 'test-fixtures')
 )
 
-const logger = { error: vi.fn() }
+const logger = { error: vi.fn(), info: vi.fn(), warn: vi.fn() }
 
 // A widget's fields, besides its _id
 const fields = {
@@ -57,7 +58,11 @@ describe('entityStore', () => {
     const client = new MongoClient(process.env.MONGO_URI)
     const db = client.db('entity-store-test')
 
-    beforeAll(() => db.dropDatabase())
+    beforeAll(async () => {
+      await db.dropDatabase()
+      // MongoDB checks every write against the collection's validator
+      await syncDataSchemas(db, [store], logger)
+    })
 
     afterAll(async () => {
       await db.dropDatabase()
@@ -78,20 +83,47 @@ describe('entityStore', () => {
       ).toEqual(document)
     })
 
-    test('rejects one that does not before writing anything, saying where', async () => {
+    test('is a DocumentValidationError naming the field, never its value, when MongoDB rejects one', async () => {
       const error = await store
-        .insertMany(db, [widgetDocument(), { ...widgetDocument(), count: 'x' }])
+        .insertOne(db, { ...widgetDocument(), count: 'secret' })
         .catch((e) => e)
 
       expect(error).toBeInstanceOf(DocumentValidationError)
-      expect(error.errors).toContainEqual(
-        expect.objectContaining({ instancePath: '/count', keyword: 'bsonType' })
-      )
+      expect(JSON.stringify(error.details)).toContain('"propertyName":"count"')
+      expect(JSON.stringify(error.details)).not.toContain('secret')
       expect(logger.error).toHaveBeenCalledWith(
-        { collection: 'entity-store-test', errors: error.errors },
+        { collection: 'entity-store-test', details: error.details },
         error.message
       )
       expect(await db.collection('entity-store-test').countDocuments()).toBe(0)
+    })
+
+    test('stores none of an insertMany in a transaction when MongoDB rejects one', async () => {
+      const session = client.startSession()
+
+      const error = await session
+        .withTransaction(() =>
+          store.insertMany(
+            db,
+            [widgetDocument(), { ...widgetDocument(), count: 'secret' }],
+            { session }
+          )
+        )
+        .catch((e) => e)
+        .finally(() => session.endSession())
+
+      expect(error).toBeInstanceOf(DocumentValidationError)
+      expect(JSON.stringify(error.details)).toContain('"propertyName":"count"')
+      expect(await db.collection('entity-store-test').countDocuments()).toBe(0)
+    })
+
+    test('passes any other error through', async () => {
+      const document = widgetDocument()
+      await store.insertOne(db, document)
+
+      await expect(store.insertOne(db, document)).rejects.toMatchObject({
+        code: 11000
+      })
     })
   })
 })

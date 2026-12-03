@@ -180,11 +180,6 @@ describe('DB schemas', () => {
         expect(examples.length).toBeGreaterThan(0)
       })
 
-      test.each(examples)('%s matches the schema', (_, { value }) => {
-        const { validate } = dataSchemas[name]
-        expect(validate(value), JSON.stringify(validate.errors)).toBe(true)
-      })
-
       test('MongoDB stores every one under the schema as its validator', async () => {
         await syncDataSchemas(
           db,

@@ -104,7 +104,8 @@ src/
     http/              waste-tracking-id-backend client: createMovementId, createDeliveryId
     data/              versionedCollections, loadDataSchemas, syncDataSchemas (collections
                        created from, and checked against, their DB schemas at boot),
-                       documentStore (checks a document with ajv, writes it), entityStore
+                       documentStore (writes a document, mapping MongoDB rejecting it to a
+                       DocumentValidationError), entityStore
                        (stamps the envelope, writes through documentStore), requestStore (a
                        request's body, its hash and who sent it), recordRequest
                        (a request and what it created, in one transaction), storedPayload
@@ -154,7 +155,7 @@ collections (`<version>-g<N>-*`) are left in MongoDB; drop them by hand once not
 Each version stores its data in its own collections, named `<version>-g<DATA_GENERATION>-<name>`,
 e.g. `beta-3-g<N>-requests`, `-movements`, `-collections`, `-deliveries` and `-receipts`. What each
 holds is specified in the version's `data/schemas/`, and enforced: each collection has its schema as
-a MongoDB validator, and every write is checked against it with ajv first. Each accepted request is
+a MongoDB validator, which alone checks every write. Each accepted request is
 stored once in `requests`: its body (`payload`), `payloadHash`, and who sent it (`orgId`,
 `clientId`, `clientName`). The entities it created keep an envelope (`orgId`, `requestId`,
 `revision`, `createdAt`, `updatedAt`) and only the fields the business logic reads, e.g. a

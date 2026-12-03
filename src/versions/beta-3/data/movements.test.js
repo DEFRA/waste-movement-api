@@ -122,7 +122,7 @@ describe('movement data', () => {
       ).rejects.toMatchObject({ code: 11000 })
     })
 
-    it('is rejected before the write when it does not match the DB schema', async () => {
+    it('is rejected by MongoDB when it does not match the DB schema', async () => {
       await expect(
         createMovementRecord(db, { ...movement('25HRA0B2'), requestId: 1 })
       ).rejects.toBeInstanceOf(DocumentValidationError)

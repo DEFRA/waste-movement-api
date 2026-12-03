@@ -1,22 +1,43 @@
+// MongoDB's code for a document its collection's validator rejected
+const DOCUMENT_FAILED_VALIDATION = 121
+
+// MongoDB's details name the value it rejected (`consideredValue`), which can
+// be personal data: kept out of the error, and so out of the logs
+const withoutValues = (details) => {
+  if (Array.isArray(details)) {
+    return details.map(withoutValues)
+  }
+  if (typeof details !== 'object' || details === null) {
+    return details
+  }
+  return Object.fromEntries(
+    Object.entries(details)
+      .filter(
+        ([key]) => !key.startsWith('considered') || key === 'consideredType'
+      )
+      .map(([key, value]) => [key, withoutValues(value)])
+  )
+}
+
 /**
- * A document that doesn't match its DB schema: our bug, never the caller's,
- * so it's a 500. Thrown before the write, so nothing is stored.
+ * A document MongoDB rejected as not matching its collection's DB schema: our
+ * bug, never the caller's, so it's a 500. Nothing of a failed insertOne is
+ * stored; an insertMany is all or nothing only in a transaction, as every
+ * route's writes are (see record-request.js).
  */
 export class DocumentValidationError extends Error {
-  constructor(collectionName, errors) {
+  constructor(collectionName, errInfo) {
     super(`Document does not match the schema of ${collectionName}`)
     this.name = 'DocumentValidationError'
-    // Only what locates the mismatch, never the document's values
-    this.errors = errors.map(
-      ({ instancePath, schemaPath, keyword, params }) => ({
-        instancePath,
-        schemaPath,
-        keyword,
-        params
-      })
-    )
+    // Which rules it broke and where, never the document's values
+    this.details = withoutValues(errInfo?.details)
   }
 }
+
+// An insertOne's error has the errInfo; an insertMany's has it on the
+// first write error, as an ordered insert stops there
+const errInfoOf = (error) =>
+  error.errInfo ?? [error.writeErrors].flat()[0]?.errInfo
 
 /**
  * What every entity's document carries about the request that created it.
@@ -29,26 +50,28 @@ export class DocumentValidationError extends Error {
  */
 
 /**
- * The writes every stored document goes through: each is checked against its
- * DB schema, then inserted.
+ * The writes every stored document goes through. Each collection has its DB
+ * schema as its validator (see sync-data-schemas.js), so MongoDB checks every
+ * document; a rejected one is a DocumentValidationError.
  *
  * @param {string} collectionName - e.g. `beta-3-g<N>-movements`
  * @param {import('./data-schemas.js').DataSchema} dataSchema
  * @param {object} logger
  */
 export const documentStore = (collectionName, dataSchema, logger) => {
-  const assertValid = (document) => {
-    if (!dataSchema.validate(document)) {
-      const error = new DocumentValidationError(
-        collectionName,
-        dataSchema.validate.errors
-      )
-      logger.error(
-        { collection: collectionName, errors: error.errors },
-        error.message
-      )
-      throw error
+  const rejected = (error) => {
+    if (error.code !== DOCUMENT_FAILED_VALIDATION) {
+      return error
     }
+    const rejection = new DocumentValidationError(
+      collectionName,
+      errInfoOf(error)
+    )
+    logger.error(
+      { collection: collectionName, details: rejection.details },
+      rejection.message
+    )
+    return rejection
   }
 
   return {
@@ -62,8 +85,11 @@ export const documentStore = (collectionName, dataSchema, logger) => {
      * @param {import('mongodb').InsertOneOptions} [options] - e.g. a session
      */
     insertOne: async (db, document, options) => {
-      assertValid(document)
-      await db.collection(collectionName).insertOne(document, options)
+      try {
+        await db.collection(collectionName).insertOne(document, options)
+      } catch (error) {
+        throw rejected(error)
+      }
     },
 
     /**
@@ -72,8 +98,11 @@ export const documentStore = (collectionName, dataSchema, logger) => {
      * @param {import('mongodb').BulkWriteOptions} [options]
      */
     insertMany: async (db, documents, options) => {
-      documents.forEach(assertValid)
-      await db.collection(collectionName).insertMany(documents, options)
+      try {
+        await db.collection(collectionName).insertMany(documents, options)
+      } catch (error) {
+        throw rejected(error)
+      }
     }
   }
 }

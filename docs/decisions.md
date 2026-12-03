@@ -49,6 +49,20 @@ from any client. Checking only collection metadata keeps boot fast however much 
 needs only the `readWrite` role; never changing an existing collection means there's no deciding
 which changes are safe.
 
+## MongoDB alone validates writes
+
+Writes aren't checked against the DB schema in the code first: MongoDB's validator is the only
+check. `documentStore` turns MongoDB rejecting a document (code 121) into a
+`DocumentValidationError`, a 500, keeping which rules it broke and where, and dropping the values
+MongoDB quotes back (`consideredValue`), which can be personal data. An `insertMany` stops at the
+first rejected document, so it's all or nothing only in a transaction, as every route's writes are.
+
+**Why:** one validator, not two that could disagree. Checking in the code as well (with ajv) needed
+its own reading of `bsonType`, and caught nothing MongoDB doesn't.
+
+**Risk accepted:** a rejected write costs a round trip to MongoDB, and a test writing to a collection
+without its validator isn't checked: data tests create theirs with `syncDataSchemas`.
+
 ## A request is stored once; the entities it created refer to it
 
 Every request that stored something is kept once, in its version's `requests` collection: the

@@ -82,9 +82,9 @@ look one up by the `x-request-id` a client quotes, and its limitations are in
 
 ## Format
 
-- **MongoDB's `$jsonSchema` dialect**, as close to plain JSON Schema as it allows. The same
-  schema is checked by ajv before every write, and is each collection's validator in MongoDB
-  (`strict`, `error`), so a badly shaped write is rejected from any client.
+- **MongoDB's `$jsonSchema` dialect**, as close to plain JSON Schema as it allows. It is each
+  collection's validator in MongoDB (`strict`, `error`), which alone checks every write, so a
+  badly shaped write is rejected from any client.
 - **A JSON type goes in `type`** (`string`, `boolean`, `number`, `object`, `array`, or a list of
   them such as `["string", "null"]`), which JSON Schema and OpenAPI tools understand. **Only what `type` can't say goes in `bsonType`**:
   `objectId` (`_id`), `date` (`createdAt`, `updatedAt`), `binData` (`payload`) and `int`
@@ -97,8 +97,8 @@ look one up by the `x-request-id` a client quotes, and its limitations are in
   refers to the envelope's fields one by one; a request, which isn't an entity, only to its `_id`.
 - **Closed objects**: nothing undocumented is stored, so every object has
   `"additionalProperties": false`, including the top level, which lists `_id`.
-- **Every field has a `description`**, and **every entity has examples**, which ajv and MongoDB
-  must both accept.
+- **Every field has a `description`**, and **every entity has examples**, which MongoDB must
+  accept.
 - **Indexes** are a JSON array beside the schema, `{ "name", "key", "unique"? }`, named as MongoDB
   names them (`deliveryId_1`).
 
