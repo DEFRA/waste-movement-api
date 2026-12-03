@@ -46,7 +46,15 @@ vi.mock('@defra/waste-movement-utils', async () => {
 
   return {
     ...originalModule,
-    backoffOptions: () => backoffOptionsConfig
+    // The real options, so insertWithRetry's retry callback runs, with
+    // fewer, faster attempts
+    backoffOptions: (logger) => ({
+      ...originalModule.backoffOptions(
+        logger,
+        backoffOptionsConfig.numOfAttempts
+      ),
+      startingDelay: backoffOptionsConfig.startingDelay
+    })
   }
 })
 
@@ -118,6 +126,8 @@ describe(`POST /${apiVersion}/receipts`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('deliveries')).deleteMany({})
     await server.db.collection(collectionName('receipts')).deleteMany({})
+
+    await server.db.collection(collectionName('requests')).deleteMany({})
   })
 
   test('mints an empty delivery, acknowledges receipt against it and returns 201 with the envelope shape', async ({
@@ -153,12 +163,8 @@ describe(`POST /${apiVersion}/receipts`, () => {
       deliveryId: '25KMT4Z9',
       movementIds: [],
       wasteType: 'NON_HAZARDOUS',
-      orgId: forwardedOrganisationId,
-      ...forwardedClient,
-      requestId: traceId
+      orgId: forwardedOrganisationId
     })
-    // The empty Delivery keeps the request, as its Receipt does
-    expect(fromPayload(deliveryInDb.payload)).toEqual(payload)
 
     const receiptInDb = await server.db
       .collection(collectionName('receipts'))
@@ -166,10 +172,23 @@ describe(`POST /${apiVersion}/receipts`, () => {
 
     expect(receiptInDb).toMatchObject({
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
-      requestId: traceId
+      requestId: deliveryInDb.requestId
     })
-    expect(fromPayload(receiptInDb.payload)).toEqual(payload)
+
+    // The empty Delivery and its Receipt refer to the one request stored
+    const requests = await server.db
+      .collection(collectionName('requests'))
+      .find({})
+      .toArray()
+    expect(requests).toEqual([
+      expect.objectContaining({
+        requestId: deliveryInDb.requestId,
+        orgId: forwardedOrganisationId,
+        ...forwardedClient
+      })
+    ])
+    const [storedRequest] = requests
+    expect(fromPayload(storedRequest.payload)).toEqual(payload)
   })
 
   test('stores neither the delivery nor the receipt when the receipt fails', async ({
@@ -194,6 +213,9 @@ describe(`POST /${apiVersion}/receipts`, () => {
       await server.db.collection(collectionName('deliveries')).countDocuments()
     ).toBe(0)
     expect(await storedReceipts()).toBe(0)
+    expect(
+      await server.db.collection(collectionName('requests')).countDocuments()
+    ).toBe(0)
   })
 
   // Scenario: A Receipt is created when more than one treatment is declared.

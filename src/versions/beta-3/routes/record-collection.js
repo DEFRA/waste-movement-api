@@ -3,9 +3,40 @@ import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { getTraceId } from '@defra/hapi-tracing'
 import { notFound } from '@hapi/boom'
 import { insertOnce } from '#/common/data/insert-once.js'
+import { recordRequest } from '#/common/data/record-request.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
+
+// Stores the request and the Movement's Collection, once: the same request
+// again succeeds without storing anything, a different one is a 409
+const storeCollection = (
+  version,
+  request,
+  { requestId, orgId, client, movementId }
+) =>
+  insertOnce(version.logger, {
+    insert: () =>
+      recordRequest(
+        request.mongoClient,
+        request.db,
+        version.requests,
+        { requestId, orgId, ...client, payload: request.payload },
+        (session) =>
+          version.collections.createCollectionRecord(
+            request.db,
+            { movementId, orgId, requestId },
+            { session }
+          )
+      ),
+    findStored: () =>
+      version.collections.findCollectionRecord(request.db, movementId),
+    findRequest: (storedRequestId) =>
+      version.requests.findRequestRecord(request.db, storedRequestId),
+    request: { orgId, payload: request.payload },
+    conflictMessage: `A collection has already been recorded for movement ID: ${movementId}`,
+    context: { movementId }
+  })
 
 export const recordCollection = (version) => ({
   method: 'POST',
@@ -33,6 +64,8 @@ export const recordCollection = (version) => ({
     const { movementId } = request.params
 
     try {
+      // The trace ID, returned as x-request-id: it links what this request
+      // stores to the logs and to what the client sees
       const requestId = getTraceId() || randomUUID()
       const orgId = getOrganisationId(request)
       const client = getClient(request)
@@ -45,22 +78,11 @@ export const recordCollection = (version) => ({
         return notFound('movementId not found')
       }
 
-      // A Movement's Collection is recorded once: the same request again
-      // succeeds without storing anything, a different one is a 409
-      await insertOnce(version.logger, {
-        insert: () =>
-          version.collections.createCollectionRecord(request.db, {
-            movementId,
-            orgId,
-            ...client,
-            requestId,
-            payload: request.payload
-          }),
-        findStored: () =>
-          version.collections.findCollectionRecord(request.db, movementId),
-        request: { orgId, payload: request.payload },
-        conflictMessage: `A collection has already been recorded for movement ID: ${movementId}`,
-        context: { movementId }
+      await storeCollection(version, request, {
+        requestId,
+        orgId,
+        client,
+        movementId
       })
 
       version.logger.info(

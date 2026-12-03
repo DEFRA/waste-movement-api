@@ -9,6 +9,7 @@ import {
   loadDataExamples
 } from '#/common/data/data-schemas.js'
 import { fromPayload } from '#/common/data/payload.js'
+import { recordRequest } from '#/common/data/record-request.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
 import { bundle } from '#/common/openapi/bundle.js'
 import { collectFiles } from '#/common/validation/schema-registry.js'
@@ -71,7 +72,8 @@ describe('DB schemas', () => {
       'collection',
       'delivery',
       'movement',
-      'receipt'
+      'receipt',
+      'request'
     ])
   })
 
@@ -127,7 +129,10 @@ describe('DB schemas', () => {
     }
   )
 
-  describe.each(entityNames(schemaRoot))('%s', (name) => {
+  // A request isn't an entity: it's what created one, and never changes
+  const entities = entityNames(schemaRoot).filter((name) => name !== 'request')
+
+  describe.each(entities)('%s', (name) => {
     const { properties } = readSchema(name)
 
     test("refers to every one of the envelope's fields", () => {
@@ -173,11 +178,6 @@ describe('DB schemas', () => {
 
       test('has at least one', () => {
         expect(examples.length).toBeGreaterThan(0)
-      })
-
-      test.each(examples)('%s matches the schema', (_, { value }) => {
-        const { validate } = dataSchemas[name]
-        expect(validate(value), JSON.stringify(validate.errors)).toBe(true)
       })
 
       test('MongoDB stores every one under the schema as its validator', async () => {
@@ -234,12 +234,11 @@ describe('openapi.json', () => {
 describe('every API request example, stored through its data module', () => {
   const client = new MongoClient(process.env.MONGO_URI)
   const db = client.db('beta-3-data-round-trip-test')
-  const { movements, collections, deliveries, receipts } = version
-  const envelope = {
+  const { requests, movements, collections, deliveries, receipts } = version
+  const sender = {
     orgId: 'org',
     clientId: 'client',
-    clientName: null,
-    requestId: 'request'
+    clientName: null
   }
 
   const apiExamples = (name) =>
@@ -249,15 +248,31 @@ describe('every API request example, stored through its data module', () => {
       )
     )
 
-  // Each example is stored under its own ID, as the unique indexes need
-  const findStored = (data, filter) =>
-    db.collection(data.collectionName).findOne(filter)
+  // Stores the request, and what `work` writes, as a route would. Each
+  // example is stored under its own IDs, as the unique indexes need.
+  const store = (requestId, payload, work) =>
+    recordRequest(
+      client,
+      db,
+      requests,
+      { ...sender, requestId, payload },
+      (session) => work({ orgId: sender.orgId, requestId }, { session })
+    )
+
+  // The body of the request an entity's document refers to
+  const storedPayload = async (data, filter) => {
+    const { requestId } = await db
+      .collection(data.collectionName)
+      .findOne(filter)
+    const request = await requests.findRequestRecord(db, requestId)
+    return fromPayload(request.payload)
+  }
 
   beforeAll(async () => {
     await db.dropDatabase()
     await syncDataSchemas(
       db,
-      [movements, collections, deliveries, receipts],
+      [requests, movements, collections, deliveries, receipts],
       version.logger
     )
   })
@@ -273,14 +288,15 @@ describe('every API request example, stored through its data module', () => {
       test('is stored as sent', async () => {
         const movementId = `movement-${name}`
 
-        await movements.createMovementRecord(db, {
-          ...envelope,
-          movementId,
-          payload: value
-        })
+        await store(movementId, value, (envelope, options) =>
+          movements.createMovementRecord(
+            db,
+            { ...envelope, movementId, payload: value },
+            options
+          )
+        )
 
-        const stored = await findStored(movements, { movementId })
-        expect(fromPayload(stored.payload)).toEqual(value)
+        expect(await storedPayload(movements, { movementId })).toEqual(value)
       })
     }
   )
@@ -291,14 +307,15 @@ describe('every API request example, stored through its data module', () => {
       test('is stored as sent', async () => {
         const movementId = `collection-${name}`
 
-        await collections.createCollectionRecord(db, {
-          ...envelope,
-          movementId,
-          payload: value
-        })
+        await store(movementId, value, (envelope, options) =>
+          collections.createCollectionRecord(
+            db,
+            { ...envelope, movementId },
+            options
+          )
+        )
 
-        const stored = await findStored(collections, { movementId })
-        expect(fromPayload(stored.payload)).toEqual(value)
+        expect(await storedPayload(collections, { movementId })).toEqual(value)
       })
     }
   )
@@ -306,36 +323,38 @@ describe('every API request example, stored through its data module', () => {
   describe.each(apiExamples('delivery/record-delivery-request'))(
     'delivery: %s',
     (name, { value }) => {
-      test('is stored as sent by every Delivery it records', async () => {
+      test('is stored once, as sent, for every Delivery it records', async () => {
         const requestId = `delivery-${name}`
         const [first, ...rest] = value.movementIds
 
-        await deliveries.createDeliveryRecords(
-          db,
-          client,
-          { ...envelope, requestId, payload: value },
-          [
-            {
-              deliveryId: requestId,
-              movementIds: [first],
-              wasteType: 'NON_HAZARDOUS'
-            },
-            ...rest.map((movementId) => ({
-              deliveryId: movementId,
-              movementIds: [movementId],
-              wasteType: 'HAZARDOUS'
-            }))
-          ]
+        await store(requestId, value, (envelope, options) =>
+          deliveries.createDeliveryRecords(
+            db,
+            envelope,
+            [
+              {
+                deliveryId: requestId,
+                movementIds: [first],
+                wasteType: 'NON_HAZARDOUS'
+              },
+              ...rest.map((movementId) => ({
+                deliveryId: movementId,
+                movementIds: [movementId],
+                wasteType: 'HAZARDOUS'
+              }))
+            ],
+            options
+          )
         )
 
-        const stored = await db
-          .collection(deliveries.collectionName)
-          .find({ requestId })
-          .toArray()
-        expect(stored).toHaveLength(value.movementIds.length)
-        stored.forEach((document) =>
-          expect(fromPayload(document.payload)).toEqual(value)
-        )
+        expect(
+          await db
+            .collection(deliveries.collectionName)
+            .countDocuments({ requestId })
+        ).toBe(value.movementIds.length)
+        expect(
+          await storedPayload(deliveries, { deliveryId: requestId })
+        ).toEqual(value)
       })
     }
   )
@@ -349,14 +368,11 @@ describe('every API request example, stored through its data module', () => {
     test('is stored as sent', async () => {
       const deliveryId = `receipt-${name}`
 
-      await receipts.createReceiptRecord(db, {
-        ...envelope,
-        deliveryId,
-        payload: value
-      })
+      await store(deliveryId, value, (envelope, options) =>
+        receipts.createReceiptRecord(db, { ...envelope, deliveryId }, options)
+      )
 
-      const stored = await findStored(receipts, { deliveryId })
-      expect(fromPayload(stored.payload)).toEqual(value)
+      expect(await storedPayload(receipts, { deliveryId })).toEqual(value)
     })
   })
 })

@@ -1,10 +1,9 @@
-import { storedPayload } from '#/common/data/payload.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 
 const logger = createLogger()
 
 /**
- * The receipt data access for one collection, e.g. `beta-3-g2-receipts`. Its
+ * The receipt data access for one collection, e.g. `beta-3-g<N>-receipts`. Its
  * schema and indexes are in schemas/receipt/.
  *
  * @param {ReturnType<typeof import('#/common/data/entity-store.js').entityStore>} store
@@ -29,21 +28,14 @@ export const receiptData = (store) => ({
    * stored is a duplicate key error.
    *
    * @param {import('mongodb').Db} db
-   * @param {{ deliveryId: string, payload: object } & import('#/common/data/entity-store.js').Envelope} receipt -
-   * `payload` is the request body
+   * @param {{ deliveryId: string } & import('#/common/data/entity-store.js').Envelope} receipt -
+   * its request is stored apart (see recordRequest)
    * @param {import('mongodb').InsertOneOptions} [options] - e.g. a session
    * @returns {Promise<object>} the stored document
    */
-  createReceiptRecord: async (
-    db,
-    { deliveryId, payload, ...envelope },
-    options
-  ) => {
+  createReceiptRecord: async (db, { deliveryId, ...envelope }, options) => {
     try {
-      const document = store.newDocument(envelope, {
-        ...storedPayload(payload),
-        deliveryId
-      })
+      const document = store.newDocument(envelope, { deliveryId })
       await store.insertOne(db, document, options)
 
       return document

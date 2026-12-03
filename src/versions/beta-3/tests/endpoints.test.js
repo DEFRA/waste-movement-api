@@ -50,6 +50,20 @@ const minimalMovement = {
 }
 const isDutyOfCareConfirmed = true
 
+// The body of the request an entity's document refers to, checking the
+// request records who sent it
+const sentPayload = async (service, { requestId }) => {
+  const request = await version.requests.findRequestRecord(
+    service.db,
+    requestId
+  )
+  expect(request).toMatchObject({
+    orgId: forwardedOrganisationId,
+    ...forwardedClient
+  })
+  return fromPayload(request.payload)
+}
+
 const test = integrationTest.extend({
   // Creates a movement, e.g. createMovement({ wasteItems }), returning its ID
   createMovement: async ({ api }, use) => {
@@ -110,12 +124,11 @@ describe(apiVersion, () => {
         _id: expect.any(ObjectId),
         movementId,
         orgId: forwardedOrganisationId,
-        ...forwardedClient,
         revision: 0,
         isHazardous: false,
         createdAt: expect.any(Date)
       })
-      expect(fromPayload(movement.payload)).toMatchObject({
+      expect(await sentPayload(service, movement)).toMatchObject({
         producer,
         wasteItems
       })
@@ -155,7 +168,6 @@ describe(apiVersion, () => {
         _id: expect.any(ObjectId),
         movementId,
         orgId: forwardedOrganisationId,
-        ...forwardedClient,
         createdAt: expect.any(Date)
       })
     })
@@ -206,7 +218,6 @@ describe(apiVersion, () => {
         _id: expect.any(ObjectId),
         movementId,
         orgId: forwardedOrganisationId,
-        ...forwardedClient,
         createdAt: expect.any(Date)
       })
     })
@@ -251,11 +262,10 @@ describe(apiVersion, () => {
       _id: expect.any(ObjectId),
       movementId,
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
       requestId: headers.get('x-request-id'),
       createdAt: expect.any(Date)
     })
-    expect(fromPayload(collection.payload)).toEqual({
+    expect(await sentPayload(service, collection)).toEqual({
       carrier,
       collectionDateTime,
       collectionSite,
@@ -322,13 +332,12 @@ describe(apiVersion, () => {
       _id: expect.any(ObjectId),
       deliveryId,
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
       requestId: headers.get('x-request-id'),
       movementIds: [movementId],
       wasteType: 'NON_HAZARDOUS',
       createdAt: expect.any(Date)
     })
-    expect(fromPayload(delivery.payload)).toMatchObject({
+    expect(await sentPayload(service, delivery)).toMatchObject({
       movementIds: [movementId]
     })
   })
@@ -351,7 +360,7 @@ describe(apiVersion, () => {
       .findOne({ movementId })
 
     expect(movement).toMatchObject({ movementId, isHazardous: true })
-    expect(fromPayload(movement.payload).wasteItems).toEqual([
+    expect((await sentPayload(service, movement)).wasteItems).toEqual([
       hazardousWasteItem
     ])
     expect(movement).not.toHaveProperty('wasteItems')
@@ -398,6 +407,7 @@ describe(apiVersion, () => {
       })
       .toArray()
 
+    const requestId = headers.get('x-request-id')
     expect(deliveries).toHaveLength(2)
     expect(deliveries).toEqual(
       expect.arrayContaining(
@@ -405,9 +415,8 @@ describe(apiVersion, () => {
           expect.objectContaining({
             ...delivery,
             orgId: forwardedOrganisationId,
-            ...forwardedClient,
             // Both were recorded by the one request
-            requestId: headers.get('x-request-id')
+            requestId
           })
         )
       )
@@ -460,11 +469,10 @@ describe(apiVersion, () => {
       _id: expect.any(ObjectId),
       deliveryId,
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
       requestId: headers.get('x-request-id'),
       createdAt: expect.any(Date)
     })
-    expect(fromPayload(receipt.payload)).toEqual({
+    expect(await sentPayload(service, receipt)).toEqual({
       receiptDateTime,
       carrier,
       receiver,
@@ -506,7 +514,6 @@ describe(apiVersion, () => {
       _id: expect.any(ObjectId),
       deliveryId,
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
       movementIds: [],
       wasteType: 'NON_HAZARDOUS',
       createdAt: expect.any(Date)
@@ -515,14 +522,12 @@ describe(apiVersion, () => {
       .collection(collectionName('receipts'))
       .findOne({ deliveryId })
 
-    // The empty Delivery keeps the same request as its Receipt
+    // The empty Delivery refers to the same request as its Receipt
     expect(receipt).toMatchObject({
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
-      requestId: delivery.requestId,
-      payloadHash: delivery.payloadHash
+      requestId: delivery.requestId
     })
-    expect(fromPayload(receipt.payload)).toMatchObject({
+    expect(await sentPayload(service, receipt)).toMatchObject({
       reasonForNoDeliveryId
     })
   })

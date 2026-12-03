@@ -1,8 +1,6 @@
 import { MongoClient, ObjectId } from 'mongodb'
-import { DocumentValidationError } from '#/common/data/entity-store.js'
-import { fromPayload, hashPayload } from '#/common/data/payload.js'
+import { DocumentValidationError } from '#/common/data/document-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
-import { forwardedClient } from '#test/data/organisation-headers.js'
 import { withTransaction } from '#/common/data/with-transaction.js'
 import { collectionName as versionCollectionName, version } from '../index.js'
 
@@ -13,9 +11,7 @@ const { createReceiptRecord } = version.receipts
 const record = {
   deliveryId: '25KMT4Z9',
   orgId: '57aed195-325e-45d5-b1fb-5f201e0324cf',
-  ...forwardedClient,
-  requestId: 'a6b7c8d9-a4b5-4c6d-8f70-8b9c0d1e2f3a',
-  payload: { receiptDateTime: '2026-01-16T07:30:00Z' }
+  requestId: 'a6b7c8d9-a4b5-4c6d-8f70-8b9c0d1e2f3a'
 }
 
 describe('receipt data', () => {
@@ -39,7 +35,7 @@ describe('receipt data', () => {
   beforeEach(() => db.collection(collectionName).deleteMany({}))
 
   describe('createReceiptRecord', () => {
-    it('stores the request as sent, with its envelope, against its deliveryId', async () => {
+    it('stores its envelope against its deliveryId, not the request', async () => {
       const now = new Date()
 
       const result = await createReceiptRecord(db, record)
@@ -51,17 +47,12 @@ describe('receipt data', () => {
       expect(recordInDb).toEqual({
         _id: expect.any(ObjectId),
         orgId: record.orgId,
-        clientId: record.clientId,
-        clientName: record.clientName,
         requestId: record.requestId,
         revision: 0,
         createdAt: now,
         updatedAt: now,
-        payload: expect.anything(),
-        payloadHash: hashPayload(record.payload),
         deliveryId: record.deliveryId
       })
-      expect(fromPayload(recordInDb.payload)).toEqual(record.payload)
     })
 
     it('finds the receipt stored for a delivery', async () => {
@@ -95,7 +86,7 @@ describe('receipt data', () => {
       expect(await db.collection(collectionName).countDocuments()).toBe(0)
     })
 
-    it('is rejected before the write when it does not match the DB schema', async () => {
+    it('is rejected by MongoDB when it does not match the DB schema', async () => {
       await expect(
         createReceiptRecord(db, { ...record, orgId: undefined })
       ).rejects.toBeInstanceOf(DocumentValidationError)

@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { loadDataSchemas } from '#/common/data/data-schemas.js'
 import { entityStore } from '#/common/data/entity-store.js'
+import { requestStore } from '#/common/data/request-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
 import { versionedCollections } from '#/common/data/versioned-collections.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
@@ -9,6 +10,7 @@ import { collectionData } from './data/collections.js'
 import { deliveryData } from './data/deliveries.js'
 import { movementData } from './data/movements.js'
 import { receiptData } from './data/receipts.js'
+import { requestData } from './data/requests.js'
 import { createMovement } from './routes/create-movement.js'
 import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
@@ -18,7 +20,7 @@ import { validators } from './schemas/validators.js'
 
 const apiVersion = 'beta-3'
 // Names this version's collections, e.g. collectionName('movements') is
-// `beta-3-g2-movements`.
+// `beta-3-g<N>-movements`.
 export const collectionName = versionedCollections(apiVersion, DATA_GENERATION)
 
 // The stored shape of each entity: see data/schemas/README.md
@@ -28,7 +30,7 @@ export const dataSchemas = loadDataSchemas(
 
 const logger = createLogger({ apiVersion })
 
-// Every write goes through one of these: see entityStore
+// Every write goes through one of these: see entityStore and requestStore
 const store = (name, dataSchema) =>
   entityStore(collectionName(name), dataSchema, logger)
 
@@ -40,6 +42,9 @@ export const version = {
   apiVersion,
   logger,
   validators,
+  requests: requestData(
+    requestStore(collectionName('requests'), dataSchemas.request, logger)
+  ),
   movements: movementData(store('movements', dataSchemas.movement)),
   collections: collectionData(store('collections', dataSchemas.collection)),
   deliveries: deliveryData(store('deliveries', dataSchemas.delivery)),
@@ -67,6 +72,7 @@ export const beta3 = {
       await syncDataSchemas(
         server.db,
         [
+          version.requests,
           version.movements,
           version.collections,
           version.deliveries,

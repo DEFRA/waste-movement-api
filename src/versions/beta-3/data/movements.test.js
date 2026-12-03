@@ -1,8 +1,6 @@
 import { MongoClient, ObjectId } from 'mongodb'
-import { DocumentValidationError } from '#/common/data/entity-store.js'
-import { fromPayload, hashPayload } from '#/common/data/payload.js'
+import { DocumentValidationError } from '#/common/data/document-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
-import { forwardedClient } from '#test/data/organisation-headers.js'
 import { collectionName as versionCollectionName, version } from '../index.js'
 import { hazardousWasteItem, wasteItem } from '../schemas/test-helpers.js'
 
@@ -17,7 +15,6 @@ const requestId = 'a8f2c3e1-4b5d-4c6e-9f70-1a2b3c4d5e6f'
 const movement = (movementId, wasteItems = [wasteItem]) => ({
   movementId,
   orgId,
-  ...forwardedClient,
   requestId,
   payload: { wasteItems }
 })
@@ -97,11 +94,9 @@ describe('movement data', () => {
   })
 
   describe('createMovementRecord', () => {
-    it('stores the envelope, the request as sent and whether it is hazardous', async () => {
+    it('stores the envelope and whether it is hazardous, not the request', async () => {
       const now = new Date()
-      const input = movement('25HRA0B2')
-
-      const result = await createMovementRecord(db, input)
+      const result = await createMovementRecord(db, movement('25HRA0B2'))
       const recordInDb = await movementsCollection.findOne({
         movementId: '25HRA0B2'
       })
@@ -110,17 +105,13 @@ describe('movement data', () => {
       expect(recordInDb).toEqual({
         _id: expect.any(ObjectId),
         orgId,
-        ...forwardedClient,
         requestId,
         revision: 0,
         createdAt: now,
         updatedAt: now,
-        payload: expect.anything(),
-        payloadHash: hashPayload(input.payload),
         movementId: '25HRA0B2',
         isHazardous: false
       })
-      expect(fromPayload(recordInDb.payload)).toEqual(input.payload)
     })
 
     it('rejects a movementId that is already stored', async () => {
@@ -131,7 +122,7 @@ describe('movement data', () => {
       ).rejects.toMatchObject({ code: 11000 })
     })
 
-    it('is rejected before the write when it does not match the DB schema', async () => {
+    it('is rejected by MongoDB when it does not match the DB schema', async () => {
       await expect(
         createMovementRecord(db, { ...movement('25HRA0B2'), requestId: 1 })
       ).rejects.toBeInstanceOf(DocumentValidationError)
