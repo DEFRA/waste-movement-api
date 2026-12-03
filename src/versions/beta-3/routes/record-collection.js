@@ -8,6 +8,36 @@ import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
 
+// Stores the request and the Movement's Collection, once: the same request
+// again succeeds without storing anything, a different one is a 409
+const storeCollection = (
+  version,
+  request,
+  { requestId, orgId, client, movementId }
+) =>
+  insertOnce(version.logger, {
+    insert: () =>
+      recordRequest(
+        request.mongoClient,
+        request.db,
+        version.requests,
+        { requestId, orgId, ...client, payload: request.payload },
+        (session) =>
+          version.collections.createCollectionRecord(
+            request.db,
+            { movementId, orgId, requestId },
+            { session }
+          )
+      ),
+    findStored: () =>
+      version.collections.findCollectionRecord(request.db, movementId),
+    findRequest: (storedRequestId) =>
+      version.requests.findRequestRecord(request.db, storedRequestId),
+    request: { orgId, payload: request.payload },
+    conflictMessage: `A collection has already been recorded for movement ID: ${movementId}`,
+    context: { movementId }
+  })
+
 export const recordCollection = (version) => ({
   method: 'POST',
   path: '/movements/{movementId}/collection',
@@ -48,34 +78,11 @@ export const recordCollection = (version) => ({
         return notFound('movementId not found')
       }
 
-      // A Movement's Collection is recorded once: the same request again
-      // succeeds without storing anything, a different one is a 409
-      await insertOnce(version.logger, {
-        insert: () =>
-          recordRequest(
-            request.mongoClient,
-            request.db,
-            version.requests,
-            {
-              requestId,
-              orgId,
-              ...client,
-              payload: request.payload
-            },
-            (session) =>
-              version.collections.createCollectionRecord(
-                request.db,
-                { movementId, orgId, requestId },
-                { session }
-              )
-          ),
-        findStored: () =>
-          version.collections.findCollectionRecord(request.db, movementId),
-        findRequest: (storedRequestId) =>
-          version.requests.findRequestRecord(request.db, storedRequestId),
-        request: { orgId, payload: request.payload },
-        conflictMessage: `A collection has already been recorded for movement ID: ${movementId}`,
-        context: { movementId }
+      await storeCollection(version, request, {
+        requestId,
+        orgId,
+        client,
+        movementId
       })
 
       version.logger.info(
