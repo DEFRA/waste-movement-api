@@ -71,6 +71,7 @@ describe('DB schemas', () => {
     expect(entityNames(schemaRoot)).toEqual([
       'collection',
       'delivery',
+      'history',
       'movement',
       'receipt',
       'request'
@@ -129,8 +130,11 @@ describe('DB schemas', () => {
     }
   )
 
-  // A request isn't an entity: it's what created one, and never changes
-  const entities = entityNames(schemaRoot).filter((name) => name !== 'request')
+  // A request isn't an entity: it's what created one, and never changes. A
+  // history entry isn't either: it's a change to one, and never changes.
+  const entities = entityNames(schemaRoot).filter(
+    (name) => !['request', 'history'].includes(name)
+  )
 
   describe.each(entities)('%s', (name) => {
     const { properties } = readSchema(name)
@@ -234,7 +238,8 @@ describe('openapi.json', () => {
 describe('every API request example, stored through its data module', () => {
   const client = new MongoClient(process.env.MONGO_URI)
   const db = client.db('beta-3-data-round-trip-test')
-  const { requests, movements, collections, deliveries, receipts } = version
+  const { requests, history, movements, collections, deliveries, receipts } =
+    version
   const sender = {
     orgId: 'org',
     clientId: 'client',
@@ -248,14 +253,15 @@ describe('every API request example, stored through its data module', () => {
       )
     )
 
-  // Stores the request, and what `work` writes, as a route would. Each
-  // example is stored under its own IDs, as the unique indexes need.
-  const store = (requestId, payload, work) =>
+  // Stores the request, sent to `path` with `params`, and what `work`
+  // writes, as a route would. Each example is stored under its own IDs, as
+  // the unique indexes need.
+  const store = (requestId, { path, params = {} }, payload, work) =>
     recordRequest(
       client,
       db,
       requests,
-      { ...sender, requestId, payload },
+      { ...sender, requestId, method: 'POST', path, params, payload },
       (session) => work({ orgId: sender.orgId, requestId }, { session })
     )
 
@@ -268,11 +274,47 @@ describe('every API request example, stored through its data module', () => {
     return fromPayload(request.payload)
   }
 
+  // A document's only history entry is its creation, at its revision,
+  // referring to a stored request
+  const expectCreatedEntry = async (entityType, document) => {
+    const [entry, ...more] = await history.findEntityHistory(
+      db,
+      entityType,
+      document._id
+    )
+
+    expect(more).toEqual([])
+    expect(entry).toMatchObject({
+      entityType,
+      entityId: document._id,
+      revision: document.revision,
+      action: 'created',
+      requestId: document.requestId,
+      reason: 'Created',
+      createdAt: document.updatedAt
+    })
+    expect(await requests.findRequestRecord(db, entry.requestId)).not.toBeNull()
+  }
+
+  // Every document matching `filter`, of which there's at least one, has only
+  // its created entry
+  const expectCreatedHistory = async (data, entityType, filter) => {
+    const documents = await db
+      .collection(data.collectionName)
+      .find(filter)
+      .toArray()
+
+    expect(documents.length).toBeGreaterThan(0)
+    await Promise.all(
+      documents.map((document) => expectCreatedEntry(entityType, document))
+    )
+  }
+
   beforeAll(async () => {
     await db.dropDatabase()
     await syncDataSchemas(
       db,
-      [requests, movements, collections, deliveries, receipts],
+      [requests, history, movements, collections, deliveries, receipts],
       version.logger
     )
   })
@@ -288,15 +330,20 @@ describe('every API request example, stored through its data module', () => {
       test('is stored as sent', async () => {
         const movementId = `movement-${name}`
 
-        await store(movementId, value, (envelope, options) =>
-          movements.createMovementRecord(
-            db,
-            { ...envelope, movementId, payload: value },
-            options
-          )
+        await store(
+          movementId,
+          { path: '/beta-3/movements' },
+          value,
+          (envelope, options) =>
+            movements.createMovementRecord(
+              db,
+              { ...envelope, movementId, payload: value },
+              options
+            )
         )
 
         expect(await storedPayload(movements, { movementId })).toEqual(value)
+        await expectCreatedHistory(movements, 'movement', { movementId })
       })
     }
   )
@@ -307,15 +354,23 @@ describe('every API request example, stored through its data module', () => {
       test('is stored as sent', async () => {
         const movementId = `collection-${name}`
 
-        await store(movementId, value, (envelope, options) =>
-          collections.createCollectionRecord(
-            db,
-            { ...envelope, movementId },
-            options
-          )
+        await store(
+          movementId,
+          {
+            path: '/beta-3/movements/{movementId}/collection',
+            params: { movementId }
+          },
+          value,
+          (envelope, options) =>
+            collections.createCollectionRecord(
+              db,
+              { ...envelope, movementId },
+              options
+            )
         )
 
         expect(await storedPayload(collections, { movementId })).toEqual(value)
+        await expectCreatedHistory(collections, 'collection', { movementId })
       })
     }
   )
@@ -326,25 +381,25 @@ describe('every API request example, stored through its data module', () => {
       test('is stored once, as sent, for every Delivery it records', async () => {
         const requestId = `delivery-${name}`
         const [first, ...rest] = value.movementIds
+        const groupings = [
+          {
+            deliveryId: requestId,
+            movementIds: [first],
+            wasteType: 'NON_HAZARDOUS'
+          },
+          ...rest.map((movementId) => ({
+            deliveryId: movementId,
+            movementIds: [movementId],
+            wasteType: 'HAZARDOUS'
+          }))
+        ]
 
-        await store(requestId, value, (envelope, options) =>
-          deliveries.createDeliveryRecords(
-            db,
-            envelope,
-            [
-              {
-                deliveryId: requestId,
-                movementIds: [first],
-                wasteType: 'NON_HAZARDOUS'
-              },
-              ...rest.map((movementId) => ({
-                deliveryId: movementId,
-                movementIds: [movementId],
-                wasteType: 'HAZARDOUS'
-              }))
-            ],
-            options
-          )
+        await store(
+          requestId,
+          { path: '/beta-3/deliveries' },
+          value,
+          (envelope, options) =>
+            deliveries.createDeliveryRecords(db, envelope, groupings, options)
         )
 
         expect(
@@ -355,6 +410,7 @@ describe('every API request example, stored through its data module', () => {
         expect(
           await storedPayload(deliveries, { deliveryId: requestId })
         ).toEqual(value)
+        await expectCreatedHistory(deliveries, 'delivery', { requestId })
       })
     }
   )
@@ -368,11 +424,19 @@ describe('every API request example, stored through its data module', () => {
     test('is stored as sent', async () => {
       const deliveryId = `receipt-${name}`
 
-      await store(deliveryId, value, (envelope, options) =>
+      const route = name.startsWith('undocumented')
+        ? { path: '/beta-3/receipts' }
+        : {
+            path: '/beta-3/deliveries/{deliveryId}/receipt',
+            params: { deliveryId }
+          }
+
+      await store(deliveryId, route, value, (envelope, options) =>
         receipts.createReceiptRecord(db, { ...envelope, deliveryId }, options)
       )
 
       expect(await storedPayload(receipts, { deliveryId })).toEqual(value)
+      await expectCreatedHistory(receipts, 'receipt', { deliveryId })
     })
   })
 })

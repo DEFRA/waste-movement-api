@@ -1,6 +1,6 @@
 # The requests collection
 
-`beta-3-g<N>-requests` holds every accepted request, once: who sent it and its body. Its stored shape
+`beta-3-g<N>-requests` holds every accepted request, once: who sent it, where to, and its body. Its stored shape
 is [request.schema.json](request.schema.json), its indexes [request.indexes.json](request.indexes.json)
 and stored examples [request.examples.json](request.examples.json). What the other collections hold,
 and the conventions every DB schema follows, are in [the DB schemas README](../README.md).
@@ -19,8 +19,8 @@ document the request creates:
 - **One place to trace a request.** `requestId` is the trace ID: the `x-request-id` the API returns,
   the ID in the logs, and the `requestId` in an error response. Whatever a client or a log quotes
   finds the request, and from it everything it created.
-- **History.** Once documents can be updated, a history entry will refer to the request behind each
-  change the same way.
+- **History.** Every history entry refers to the request behind its change the same way (see
+  [the history README](../history/README.md)).
 
 A request is only kept if it stored something: it's written in the same transaction as its
 entities, so a `409`, or a resubmission answered from what's stored, keeps nothing.
@@ -29,8 +29,10 @@ entities, so a `409`, or a resubmission answered from what's stored, keeps nothi
 
 A route that stores something wraps its entity writes in
 [recordRequest](../../../../../common/data/record-request.js), which inserts the request first and then
-runs the writes it's given with the transaction's session. Entities get only `orgId` and
-`requestId`; the body goes to the request:
+runs the writes it's given with the transaction's session. The stored request comes from
+[storedRequestOf](../../../../../common/stored-request.js), which takes the route's `method`, `path`
+and validated `params` and the body from the Hapi request, so a target sent in the URL is kept too.
+Entities get only `orgId` and `requestId`; the body goes to the request:
 
 ```js
 const requestId = getTraceId() || randomUUID()
@@ -39,7 +41,7 @@ await recordRequest(
   request.mongoClient,
   request.db,
   version.requests,
-  { requestId, orgId, ...getClient(request), payload: request.payload },
+  storedRequestOf(request, { requestId, orgId, client: getClient(request) }),
   (session) =>
     version.movements.createMovementRecord(
       request.db,
@@ -52,8 +54,9 @@ await recordRequest(
 - Pass `{ session }` to every write inside it, or that write isn't part of the transaction.
 - A data module may read `payload` to work out a business field (e.g. `isHazardous`), but must not
   store it.
-- Wrap it in `insertWithRetry` to retry a failed write, or in `insertOnce` for an entity that's
-  recorded once (see the existing routes).
+- Wrap it in `insertOnce` for an entity that's recorded once (see the existing routes). Don't add a
+  retry around it: the driver already re-runs the transaction on a transient error and retries a
+  commit whose result is unknown.
 - To read a request back, `version.requests.findRequestRecord(db, requestId)`, and
   [fromPayload](../../../../../common/data/payload.js) turns its `payload` back into the body.
 

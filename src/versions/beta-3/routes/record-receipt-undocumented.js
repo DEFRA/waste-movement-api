@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { getTraceId } from '@defra/hapi-tracing'
-import { insertWithRetry } from '#/common/data/insert-with-retry.js'
 import { recordRequest } from '#/common/data/record-request.js'
+import { storedRequestOf } from '#/common/stored-request.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
@@ -17,36 +17,30 @@ import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.
 const receiptDateTime = ['receiptDateTime']
 
 // The request, its empty Delivery and its Receipt are stored together or not
-// at all, so a retry can't leave a Delivery without its Receipt. Both refer to
-// the request. A retry finding the request stored is an earlier attempt that
-// committed.
+// at all, so a failure can't leave a Delivery without its Receipt. Both refer to
+// the request. Finding the request already stored is a 500.
 const storeUndocumentedReceipt = (
   version,
   request,
   { deliveryId, orgId, client, requestId }
 ) =>
-  insertWithRetry(
-    version.logger,
-    () =>
-      recordRequest(
-        request.mongoClient,
+  recordRequest(
+    request.mongoClient,
+    request.db,
+    version.requests,
+    storedRequestOf(request, { requestId, orgId, client }),
+    async (session) => {
+      await version.deliveries.createUndocumentedDeliveryRecord(
         request.db,
-        version.requests,
-        { requestId, orgId, ...client, payload: request.payload },
-        async (session) => {
-          await version.deliveries.createUndocumentedDeliveryRecord(
-            request.db,
-            { deliveryId, orgId, requestId, payload: request.payload },
-            { session }
-          )
-          await version.receipts.createReceiptRecord(
-            request.db,
-            { deliveryId, orgId, requestId },
-            { session }
-          )
-        }
-      ),
-    { deliveryId }
+        { deliveryId, orgId, requestId, payload: request.payload },
+        { session }
+      )
+      await version.receipts.createReceiptRecord(
+        request.db,
+        { deliveryId, orgId, requestId },
+        { session }
+      )
+    }
   )
 
 export const recordReceiptUndocumented = (version) => ({

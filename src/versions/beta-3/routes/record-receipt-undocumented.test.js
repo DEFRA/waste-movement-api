@@ -32,31 +32,10 @@ const { apiVersion } = version
 
 const delivery = version.deliveries
 
-const backoffOptionsConfig = vi.hoisted(() => ({
-  numOfAttempts: 3,
-  startingDelay: 1
-}))
 // A receipt needs at least one treatment on every waste item.
 const wasteItems = [{ ...wasteItem, treatments: [treatment] }]
 const reasonForNoDeliveryId =
   'No delivery was recorded prior to receipt; waste received directly from the producer.'
-
-vi.mock('@defra/waste-movement-utils', async () => {
-  const originalModule = await vi.importActual('@defra/waste-movement-utils')
-
-  return {
-    ...originalModule,
-    // The real options, so insertWithRetry's retry callback runs, with
-    // fewer, faster attempts
-    backoffOptions: (logger) => ({
-      ...originalModule.backoffOptions(
-        logger,
-        backoffOptionsConfig.numOfAttempts
-      ),
-      startingDelay: backoffOptionsConfig.startingDelay
-    })
-  }
-})
 
 vi.mock('#/common/http/waste-tracking.js', () => ({
   createMovementId: vi.fn().mockResolvedValue('25KMT4Z9'),
@@ -122,12 +101,19 @@ const test = routeTest.extend({
   }
 })
 
+// The entries a request wrote to the history, as what and which document
+const historyOf = async (db, requestId) =>
+  (await version.history.findRequestHistory(db, requestId)).map(
+    ({ entityType, entityId, action }) => ({ entityType, entityId, action })
+  )
+
 describe(`POST /${apiVersion}/receipts`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('deliveries')).deleteMany({})
     await server.db.collection(collectionName('receipts')).deleteMany({})
 
     await server.db.collection(collectionName('requests')).deleteMany({})
+    await server.db.collection(collectionName('history')).deleteMany({})
   })
 
   test('mints an empty delivery, acknowledges receipt against it and returns 201 with the envelope shape', async ({
@@ -189,6 +175,19 @@ describe(`POST /${apiVersion}/receipts`, () => {
     ])
     const [storedRequest] = requests
     expect(fromPayload(storedRequest.payload)).toEqual(payload)
+    // The empty Delivery is recorded under the user's request too
+    const written = await historyOf(server.db, storedRequest.requestId)
+    expect(written).toHaveLength(2)
+    expect(written).toEqual(
+      expect.arrayContaining([
+        {
+          entityType: 'delivery',
+          entityId: deliveryInDb._id,
+          action: 'created'
+        },
+        { entityType: 'receipt', entityId: receiptInDb._id, action: 'created' }
+      ])
+    )
   })
 
   test('stores neither the delivery nor the receipt when the receipt fails', async ({

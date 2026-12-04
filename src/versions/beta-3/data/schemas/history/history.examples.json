@@ -1,0 +1,173 @@
+{
+  "movementHousehold": {
+    "summary": "The household Movement created by its `POST /movements`",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a30"
+      },
+      "entityType": "movement",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a10"
+      },
+      "revision": 0,
+      "action": "created",
+      "requestId": "a8f2c3e1-4b5d-4c6e-9f70-1a2b3c4d5e6f",
+      "reason": "Created",
+      "createdAt": {
+        "$date": "2026-01-15T09:31:02Z"
+      }
+    }
+  },
+  "movementCommercial": {
+    "summary": "The commercial Movement created by its `POST /movements`",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a31"
+      },
+      "entityType": "movement",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a11"
+      },
+      "revision": 0,
+      "action": "created",
+      "requestId": "b1c2d3e4-5f60-4718-9a2b-3c4d5e6f7a8b",
+      "reason": "Created",
+      "createdAt": {
+        "$date": "2026-01-15T09:40:00Z"
+      }
+    }
+  },
+  "collectionWithBrokerAndReferences": {
+    "summary": "A Collection created by `POST /movements/{movementId}/collection`; its Movement is untouched, so has no entry",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a32"
+      },
+      "entityType": "collection",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a12"
+      },
+      "revision": 0,
+      "action": "created",
+      "requestId": "c2d3e4f5-6071-4829-8b3c-4d5e6f7a8b9c",
+      "reason": "Created",
+      "createdAt": {
+        "$date": "2026-01-15T10:05:00Z"
+      }
+    }
+  },
+  "collectionMinimal": {
+    "summary": "A Collection created by `POST /movements/{movementId}/collection` with an empty body",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a33"
+      },
+      "entityType": "collection",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a13"
+      },
+      "revision": 0,
+      "action": "created",
+      "requestId": "d3e4f5a6-7182-493a-9c4d-5e6f7a8b9c0d",
+      "reason": "Created",
+      "createdAt": {
+        "$date": "2026-01-15T10:06:00Z"
+      }
+    }
+  },
+  "deliveryNonHazardous": {
+    "summary": "The non-hazardous Delivery one `POST /deliveries` recorded: the first of its entries",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a34"
+      },
+      "entityType": "delivery",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a14"
+      },
+      "revision": 0,
+      "action": "created",
+      "requestId": "e4f5a6b7-8293-4a4b-8d5e-6f7a8b9c0d1e",
+      "reason": "Created",
+      "createdAt": {
+        "$date": "2026-01-15T14:02:11Z"
+      }
+    }
+  },
+  "deliveryHazardous": {
+    "summary": "A hazardous Movement's Delivery recorded by the same `POST /deliveries`, sharing its `requestId`",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a35"
+      },
+      "entityType": "delivery",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a15"
+      },
+      "revision": 0,
+      "action": "created",
+      "requestId": "e4f5a6b7-8293-4a4b-8d5e-6f7a8b9c0d1e",
+      "reason": "Created",
+      "createdAt": {
+        "$date": "2026-01-15T14:02:11Z"
+      }
+    }
+  },
+  "deliveryUndocumentedReceipt": {
+    "summary": "The empty Delivery `POST /receipts` created, recorded under the user's request",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a36"
+      },
+      "entityType": "delivery",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a16"
+      },
+      "revision": 0,
+      "action": "created",
+      "requestId": "f5a6b7c8-93a4-4b5c-9e6f-7a8b9c0d1e2f",
+      "reason": "Created",
+      "createdAt": {
+        "$date": "2026-01-16T08:45:00Z"
+      }
+    }
+  },
+  "receiptWithBrokerAndReferences": {
+    "summary": "A Receipt created by `POST /deliveries/{deliveryId}/receipt`; its Delivery is untouched, so has no entry",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a37"
+      },
+      "entityType": "receipt",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a17"
+      },
+      "revision": 0,
+      "action": "created",
+      "requestId": "a6b7c8d9-a4b5-4c6d-8f70-8b9c0d1e2f3a",
+      "reason": "Created",
+      "createdAt": {
+        "$date": "2026-01-16T07:30:00Z"
+      }
+    }
+  },
+  "receiptUndocumented": {
+    "summary": "The undocumented Receipt created by the same `POST /receipts` as its empty Delivery",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a38"
+      },
+      "entityType": "receipt",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a18"
+      },
+      "revision": 0,
+      "action": "created",
+      "requestId": "f5a6b7c8-93a4-4b5c-9e6f-7a8b9c0d1e2f",
+      "reason": "Created",
+      "createdAt": {
+        "$date": "2026-01-16T08:45:00Z"
+      }
+    }
+  }
+}

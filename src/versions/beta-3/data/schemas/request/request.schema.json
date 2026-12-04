@@ -1,6 +1,6 @@
 {
   "title": "Request",
-  "description": "A request that created something, as stored in `beta-3-g<N>-requests`: who sent it and its body, kept once and apart from the entities it created, which refer to it by `requestId`. Only a request that stored something is kept: one answered with a 409, or a resubmission that stored nothing again, is not. Never changed once stored.",
+  "description": "A request that created something, as stored in `beta-3-g<N>-requests`: who sent it, where to, and its body, kept once and apart from the entities it created, which refer to it by `requestId`. Only a request that stored something is kept: one answered with a 409, or a resubmission that stored nothing again, is not. Never changed once stored.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -9,6 +9,9 @@
     "orgId",
     "clientId",
     "clientName",
+    "method",
+    "path",
+    "params",
     "createdAt",
     "payload",
     "payloadHash"
@@ -32,6 +35,30 @@
     "clientName": {
       "type": ["string", "null"],
       "description": "The software provider's name when the request was sent, as the external API looked it up for `clientId`; null when it couldn't. A snapshot, to debug with: the name can change, `clientId` doesn't."
+    },
+    "method": {
+      "type": "string",
+      "enum": ["POST", "PUT", "DELETE"],
+      "description": "The HTTP method it was sent with: `POST` creates, and `PUT` (an update, sending the whole document) and `DELETE` are there for when documents can change. Only `POST` routes exist for now."
+    },
+    "path": {
+      "type": "string",
+      "description": "The route it matched, as declared, with the version prefix: e.g. `/beta-3/movements/{movementId}/collection`. With `params`, it's where the request was sent: the target of a route like that one is in the URL, not the body."
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "movementId": {
+          "type": "string",
+          "description": "The Movement a `POST /movements/{movementId}/collection` was for."
+        },
+        "deliveryId": {
+          "type": "string",
+          "description": "The Delivery a `POST /deliveries/{deliveryId}/receipt` was for."
+        }
+      },
+      "description": "The path parameters that filled `path` in, as the route validated them, e.g. `{ \"movementId\": \"26ABC123\" }`. Empty for a route without any."
     },
     "createdAt": {
       "bsonType": "date",
