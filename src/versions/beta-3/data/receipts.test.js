@@ -21,7 +21,11 @@ describe('receipt data', () => {
 
   beforeAll(async () => {
     await db.dropDatabase()
-    await syncDataSchemas(db, [version.receipts], version.logger)
+    await syncDataSchemas(
+      db,
+      [version.receipts, version.history],
+      version.logger
+    )
 
     vi.useFakeTimers({ toFake: ['Date'] })
   })
@@ -32,13 +36,22 @@ describe('receipt data', () => {
     vi.useRealTimers()
   })
 
-  beforeEach(() => db.collection(collectionName).deleteMany({}))
+  beforeEach(async () => {
+    await db.collection(collectionName).deleteMany({})
+    await db.collection(version.history.collectionName).deleteMany({})
+  })
+
+  // Entities are written in a transaction, as recordRequest's
+  const createIn = (database, toStore) =>
+    withTransaction(client, (session) =>
+      createReceiptRecord(database, toStore, { session })
+    )
 
   describe('createReceiptRecord', () => {
     it('stores its envelope against its deliveryId, not the request', async () => {
       const now = new Date()
 
-      const result = await createReceiptRecord(db, record)
+      const result = await createIn(db, record)
 
       const recordInDb = await db
         .collection(collectionName)
@@ -56,7 +69,7 @@ describe('receipt data', () => {
     })
 
     it('finds the receipt stored for a delivery', async () => {
-      const stored = await createReceiptRecord(db, record)
+      const stored = await createIn(db, record)
 
       expect(
         await version.receipts.findReceiptRecord(db, record.deliveryId)
@@ -64,10 +77,10 @@ describe('receipt data', () => {
     })
 
     it('rejects a second receipt for the same delivery, keeping the first', async () => {
-      const first = await createReceiptRecord(db, record)
+      const first = await createIn(db, record)
 
       await expect(
-        createReceiptRecord(db, { ...record, requestId: 'another-request' })
+        createIn(db, { ...record, requestId: 'another-request' })
       ).rejects.toMatchObject({ code: 11000 })
 
       expect(await db.collection(collectionName).find({}).toArray()).toEqual([
@@ -88,7 +101,7 @@ describe('receipt data', () => {
 
     it('is rejected by MongoDB when it does not match the DB schema', async () => {
       await expect(
-        createReceiptRecord(db, { ...record, orgId: undefined })
+        createIn(db, { ...record, orgId: undefined })
       ).rejects.toBeInstanceOf(DocumentValidationError)
 
       expect(await db.collection(collectionName).countDocuments()).toBe(0)
@@ -102,7 +115,7 @@ describe('receipt data', () => {
         })
       }
 
-      await expect(createReceiptRecord(failingDb, record)).rejects.toThrow(
+      await expect(createIn(failingDb, record)).rejects.toThrow(
         mockError.message
       )
     })

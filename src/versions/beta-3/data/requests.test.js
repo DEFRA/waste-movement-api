@@ -13,6 +13,9 @@ const request = {
   requestId: 'a8f2c3e1-4b5d-4c6e-9f70-1a2b3c4d5e6f',
   orgId: '57aed195-325e-45d5-b1fb-5f201e0324cf',
   ...forwardedClient,
+  method: 'POST',
+  path: '/beta-3/movements/{movementId}/collection',
+  params: { movementId: '26ABC123' },
   payload: { b: [2, 1], a: { $odd: 'key.name' } }
 }
 
@@ -37,7 +40,7 @@ describe('request data', () => {
   beforeEach(() => db.collection(collectionName).deleteMany({}))
 
   describe('createRequestRecord', () => {
-    it('stores who sent the request and its body as sent, with its hash', async () => {
+    it('stores who sent the request, where to, and its body as sent, with its hash', async () => {
       const now = new Date()
 
       const result = await createRequestRecord(db, request)
@@ -51,6 +54,9 @@ describe('request data', () => {
         requestId: request.requestId,
         orgId: request.orgId,
         ...forwardedClient,
+        method: 'POST',
+        path: '/beta-3/movements/{movementId}/collection',
+        params: { movementId: '26ABC123' },
         createdAt: now,
         payload: expect.anything(),
         payloadHash: hashPayload(request.payload)

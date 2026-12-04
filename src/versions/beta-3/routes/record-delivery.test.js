@@ -1,4 +1,5 @@
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
+import { MongoError } from 'mongodb'
 import { apiCode1 } from '#test/data/api-codes.js'
 import { requestBasicAuthTest1 } from '#test/data/basic-auth.js'
 import { test as routeTest } from '#test/helpers/route-fixtures.js'
@@ -18,44 +19,12 @@ import {
   wasteItem
 } from '../schemas/test-helpers.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
-import { withTransaction } from '#/common/data/with-transaction.js'
 import { storeMovements } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
 
 const delivery = version.deliveries
-
-const backoffOptionsConfig = vi.hoisted(() => ({
-  numOfAttempts: 3,
-  startingDelay: 1
-}))
-
-vi.mock('@defra/waste-movement-utils', async () => {
-  const originalModule = await vi.importActual('@defra/waste-movement-utils')
-
-  return {
-    ...originalModule,
-    // The real options, so insertWithRetry's retry callback runs, with
-    // fewer, faster attempts
-    backoffOptions: (logger) => ({
-      ...originalModule.backoffOptions(
-        logger,
-        backoffOptionsConfig.numOfAttempts
-      ),
-      startingDelay: backoffOptionsConfig.startingDelay
-    })
-  }
-})
-
-// The real one, so a test can make it fail after it has committed
-vi.mock('#/common/data/with-transaction.js', async (importOriginal) => {
-  const { withTransaction } = await importOriginal()
-  return { withTransaction: vi.fn(withTransaction) }
-})
-const { withTransaction: realWithTransaction } = await vi.importActual(
-  '#/common/data/with-transaction.js'
-)
 
 vi.mock('#/common/http/waste-tracking.js', () => ({
   createMovementId: vi.fn().mockResolvedValue('25KMT4Z9'),
@@ -126,12 +95,19 @@ const test = routeTest.extend({
   }
 })
 
+// The entries a request wrote to the history, as what and which document
+const historyOf = async (db, requestId) =>
+  (await version.history.findRequestHistory(db, requestId)).map(
+    ({ entityType, entityId, action }) => ({ entityType, entityId, action })
+  )
+
 describe(`POST /${apiVersion}/deliveries`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('movements')).deleteMany({})
     await server.db.collection(collectionName('deliveries')).deleteMany({})
 
     await server.db.collection(collectionName('requests')).deleteMany({})
+    await server.db.collection(collectionName('history')).deleteMany({})
   })
 
   test('records a delivery and returns 201 with the envelope shape', async ({
@@ -209,12 +185,15 @@ describe(`POST /${apiVersion}/deliveries`, () => {
         .countDocuments({ requestId: traceId })
     })
 
-    test('retries, storing the request and its Deliveries once', async ({
+    test('stores the request and its Deliveries once when the driver re-runs the transaction after a transient error', async ({
       server
     }) => {
       await storeMovements(server, [movementId1])
+      // e.g. a network drop or a primary election
+      const transientError = new MongoError('connection reset')
+      transientError.addErrorLabel('TransientTransactionError')
       vi.spyOn(delivery, 'createDeliveryRecords').mockRejectedValueOnce(
-        new Error('connection reset')
+        transientError
       )
 
       const { statusCode } = await submit(server)
@@ -223,27 +202,32 @@ describe(`POST /${apiVersion}/deliveries`, () => {
       expect(await stored(server)).toEqual({ deliveries: 1, requests: 1 })
     })
 
-    test('counts a retry finding its request as the earlier attempt having committed', async ({
+    test('is a 500, storing nothing, when a write fails with an error that is not transient', async ({
       server
     }) => {
       await storeMovements(server, [movementId1])
-      // The first attempt's transaction commits, but its acknowledgement is
-      // lost
-      vi.mocked(withTransaction).mockImplementationOnce(async (...args) => {
-        await realWithTransaction(...args)
-        throw new Error('connection reset')
-      })
+      vi.spyOn(delivery, 'createDeliveryRecords').mockRejectedValueOnce(
+        new Error('Unexpected')
+      )
 
-      const { statusCode, result } = await submit(server)
+      const { statusCode } = await submit(server)
 
-      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-      expect(result.data.deliveries).toEqual([
-        {
-          deliveryId: '25KMT4Z9',
-          movementIds: [movementId1],
-          wasteType: 'NON_HAZARDOUS'
-        }
-      ])
+      expect(statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+      expect(await stored(server)).toEqual({ deliveries: 0, requests: 0 })
+    })
+
+    test('is a 500, storing nothing more, when the same trace ID is sent again (an accepted risk)', async ({
+      server
+    }) => {
+      await storeMovements(server, [movementId1])
+      vi.mocked(createDeliveryId)
+        .mockResolvedValueOnce('26DLV001')
+        .mockResolvedValueOnce('26DLV002')
+      expect((await submit(server)).statusCode).toEqual(HTTP_STATUS.CREATED)
+
+      const { statusCode } = await submit(server)
+
+      expect(statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
       expect(await stored(server)).toEqual({ deliveries: 1, requests: 1 })
     })
   })
@@ -805,6 +789,22 @@ describe(`POST /${apiVersion}/deliveries`, () => {
             .collection(collectionName('requests'))
             .countDocuments({ requestId: traceId })
         ).toBe(1)
+        // Each Delivery has its own created entry, under the user's request
+        const stored = await server.db
+          .collection(collectionName('deliveries'))
+          .find({ requestId })
+          .toArray()
+        const written = await historyOf(server.db, requestId)
+        expect(written).toHaveLength(stored.length)
+        expect(written).toEqual(
+          expect.arrayContaining(
+            stored.map(({ _id }) => ({
+              entityType: 'delivery',
+              entityId: _id,
+              action: 'created'
+            }))
+          )
+        )
       }
     )
 

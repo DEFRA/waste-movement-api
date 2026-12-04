@@ -1,0 +1,52 @@
+{
+  "title": "History entry",
+  "description": "One change to one entity's document, as stored in `beta-3-g<N>-history`: what happened, to which document, at which revision, because of which request, and why (`reason`). Every entry is a user's action: it refers to the request the user sent, in `beta-3-g<N>-requests`, where its body and who sent it are. It holds no entity state: the business fields at any revision are worked out again from the requests (their payloads, and a Collection's or Receipt's target from the URL, in `params`), and the IDs the service works out (a minted `deliveryId`, the Movements grouped into a Delivery) from the live document, as IDs never change. Written in the same transaction as the change, one per revision of each document, and never changed once stored.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "_id",
+    "entityType",
+    "entityId",
+    "revision",
+    "action",
+    "requestId",
+    "reason",
+    "createdAt"
+  ],
+  "properties": {
+    "_id": {
+      "bsonType": "objectId",
+      "description": "Internal to MongoDB and never exposed."
+    },
+    "entityType": {
+      "type": "string",
+      "enum": ["movement", "collection", "delivery", "receipt"],
+      "description": "Which entity's collection the changed document is in."
+    },
+    "entityId": {
+      "bsonType": "objectId",
+      "description": "The `_id` of the changed document, not its public ID: a `deliveryId` isn't unique, as a resubmitted hazardous Movement repeats it."
+    },
+    "revision": {
+      "bsonType": "int",
+      "description": "The document's `revision` after this change: 0 when it's created. Unique per document, so every revision has exactly one entry."
+    },
+    "action": {
+      "type": "string",
+      "enum": ["created", "updated", "cancelled"],
+      "description": "What the change was. Only `created` is written for now. `cancelled` is the same whether the document is kept and marked cancelled (a Movement or Delivery) or removed (a Collection or Receipt)."
+    },
+    "requestId": {
+      "type": "string",
+      "description": "The `requestId` of the request the user sent that made this change, in `beta-3-g<N>-requests`, where its body and who sent it (`orgId`, `clientId`, `clientName`) are: its trace ID, which the API returned as `x-request-id`. The entries one request wrote share it."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the user made the change: the `x-reason` header every `PUT` and `DELETE` sends, as given. `Created` for a `created` entry, as a `POST` sends none."
+    },
+    "createdAt": {
+      "bsonType": "date",
+      "description": "When the change happened: the changed document's `updatedAt`, so the two never disagree."
+    }
+  }
+}

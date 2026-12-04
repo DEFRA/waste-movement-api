@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { getTraceId } from '@defra/hapi-tracing'
 import { badRequest } from '@hapi/boom'
-import { insertWithRetry } from '#/common/data/insert-with-retry.js'
 import { recordRequest } from '#/common/data/record-request.js'
+import { storedRequestOf } from '#/common/stored-request.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
@@ -136,25 +136,20 @@ export const recordDelivery = (version) => ({
         movementsById
       )
 
-      // The request and its Deliveries are stored together. A retry finding
-      // the request stored is an earlier attempt that committed.
-      await insertWithRetry(
-        logger,
-        () =>
-          recordRequest(
-            request.mongoClient,
+      // The request and its Deliveries are stored together. Finding the
+      // request already stored is a 500.
+      await recordRequest(
+        request.mongoClient,
+        request.db,
+        version.requests,
+        storedRequestOf(request, { requestId, orgId, client }),
+        (session) =>
+          deliveries.createDeliveryRecords(
             request.db,
-            version.requests,
-            { requestId, orgId, ...client, payload: request.payload },
-            (session) =>
-              deliveries.createDeliveryRecords(
-                request.db,
-                { orgId, requestId },
-                recordedDeliveries,
-                { session }
-              )
-          ),
-        { requestId }
+            { orgId, requestId },
+            recordedDeliveries,
+            { session }
+          )
       )
 
       const deliveryIds = recordedDeliveries.map(({ deliveryId }) => deliveryId)

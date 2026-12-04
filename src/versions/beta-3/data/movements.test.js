@@ -1,6 +1,7 @@
 import { MongoClient, ObjectId } from 'mongodb'
 import { DocumentValidationError } from '#/common/data/document-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
+import { withTransaction } from '#/common/data/with-transaction.js'
 import { collectionName as versionCollectionName, version } from '../index.js'
 import { hazardousWasteItem, wasteItem } from '../schemas/test-helpers.js'
 
@@ -33,7 +34,7 @@ describe('movement data', () => {
 
   beforeAll(async () => {
     await db.dropDatabase()
-    await syncDataSchemas(db, [movements], version.logger)
+    await syncDataSchemas(db, [movements, version.history], version.logger)
 
     vi.useFakeTimers({ toFake: ['Date'] })
   })
@@ -44,11 +45,20 @@ describe('movement data', () => {
     vi.useRealTimers()
   })
 
-  beforeEach(() => movementsCollection.deleteMany({}))
+  beforeEach(async () => {
+    await movementsCollection.deleteMany({})
+    await db.collection(version.history.collectionName).deleteMany({})
+  })
+
+  // Entities are written in a transaction, as recordRequest's
+  const createIn = (database, toStore) =>
+    withTransaction(client, (session) =>
+      createMovementRecord(database, toStore, { session })
+    )
 
   describe('getMovementRecord', () => {
     it('gets the movement with the given movementId', async () => {
-      await createMovementRecord(db, movement('25HRA0B2'))
+      await createIn(db, movement('25HRA0B2'))
 
       expect(await getMovementRecord(db, '25HRA0B2')).toMatchObject({
         movementId: '25HRA0B2'
@@ -70,8 +80,8 @@ describe('movement data', () => {
 
   describe('findMovements', () => {
     it('returns the movements that exist, with only whether each is hazardous', async () => {
-      await createMovementRecord(db, movement('25HRA0B1', [hazardousWasteItem]))
-      await createMovementRecord(db, movement('25HRA0B2'))
+      await createIn(db, movement('25HRA0B1', [hazardousWasteItem]))
+      await createIn(db, movement('25HRA0B2'))
 
       const result = await findMovements(db, [
         '25HRA0B1',
@@ -96,7 +106,7 @@ describe('movement data', () => {
   describe('createMovementRecord', () => {
     it('stores the envelope and whether it is hazardous, not the request', async () => {
       const now = new Date()
-      const result = await createMovementRecord(db, movement('25HRA0B2'))
+      const result = await createIn(db, movement('25HRA0B2'))
       const recordInDb = await movementsCollection.findOne({
         movementId: '25HRA0B2'
       })
@@ -115,16 +125,16 @@ describe('movement data', () => {
     })
 
     it('rejects a movementId that is already stored', async () => {
-      await createMovementRecord(db, movement('25HRA0B2'))
+      await createIn(db, movement('25HRA0B2'))
 
-      await expect(
-        createMovementRecord(db, movement('25HRA0B2'))
-      ).rejects.toMatchObject({ code: 11000 })
+      await expect(createIn(db, movement('25HRA0B2'))).rejects.toMatchObject({
+        code: 11000
+      })
     })
 
     it('is rejected by MongoDB when it does not match the DB schema', async () => {
       await expect(
-        createMovementRecord(db, { ...movement('25HRA0B2'), requestId: 1 })
+        createIn(db, { ...movement('25HRA0B2'), requestId: 1 })
       ).rejects.toBeInstanceOf(DocumentValidationError)
 
       expect(await movementsCollection.countDocuments()).toBe(0)
@@ -134,7 +144,7 @@ describe('movement data', () => {
       const mockError = new Error('Database error')
 
       await expect(
-        createMovementRecord(failingDb(mockError), movement('25HRA0B2'))
+        createIn(failingDb(mockError), movement('25HRA0B2'))
       ).rejects.toThrow(mockError.message)
     })
   })
