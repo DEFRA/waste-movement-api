@@ -15,7 +15,8 @@
           },
           "address": {
             "fullAddress": "2 Broker Yard, Test City",
-            "postcode": "TE1 1ST"
+            "postcode": "TE1 1ST",
+            "countryCode": "GBR"
           }
         }
       ]

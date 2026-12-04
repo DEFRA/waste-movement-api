@@ -13,14 +13,16 @@
         },
         "address": {
           "fullAddress": "4 Carrier Lane, Test City",
-          "postcode": "TE1 4CR"
+          "postcode": "TE1 4CR",
+          "countryCode": "GBR"
         }
       },
       "collectionDateTime": "2026-01-15T09:30:00Z",
       "collectionSite": {
         "address": {
           "fullAddress": "10 Industrial Way, Test City",
-          "postcode": "TE1 2PQ"
+          "postcode": "TE1 2PQ",
+          "countryCode": "GBR"
         },
         "contactDetails": {
           "emailAddress": "site@example.com",
@@ -40,7 +42,8 @@
             },
             "address": {
               "fullAddress": "2 Broker Yard, Test City",
-              "postcode": "TE1 1ST"
+              "postcode": "TE1 1ST",
+              "countryCode": "GBR"
             }
           }
         ]
@@ -72,14 +75,16 @@
         },
         "address": {
           "fullAddress": "4 Carrier Lane, Test City",
-          "postcode": "TE1 4CR"
+          "postcode": "TE1 4CR",
+          "countryCode": "GBR"
         }
       },
       "collectionDateTime": "2026-01-15T09:30:00Z",
       "collectionSite": {
         "address": {
           "fullAddress": "10 Industrial Way, Test City",
-          "postcode": "TE1 2PQ"
+          "postcode": "TE1 2PQ",
+          "countryCode": "GBR"
         },
         "contactDetails": {
           "emailAddress": "site@example.com",

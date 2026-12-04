@@ -9,7 +9,8 @@
       "reasonForNoAuthorisationNumber": "TBC",
       "address": {
         "fullAddress": "Council Depot, Test City",
-        "postcode": "TE1 5CD"
+        "postcode": "TE1 5CD",
+        "countryCode": "GBR"
       },
       "contactDetails": {
         "emailAddress": "waste.services@example.gov.uk",

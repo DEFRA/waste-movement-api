@@ -18,7 +18,8 @@ export const emailAddressMaxLength = 254
 
 export const address = {
   fullAddress: '10 Industrial Way, Test City',
-  postcode: 'TE1 2PQ'
+  postcode: 'TE1 2PQ',
+  countryCode: 'GBR'
 }
 
 export const contactDetails = {
@@ -45,7 +46,8 @@ export const municipalProducer = {
   reasonForNoAuthorisationNumber: 'TBC',
   address: {
     fullAddress: 'Council Depot, Test City',
-    postcode: 'TE1 5CD'
+    postcode: 'TE1 5CD',
+    countryCode: 'GBR'
   },
   contactDetails: {
     emailAddress: 'waste.services@example.gov.uk',
@@ -62,7 +64,8 @@ export const brokerOrDealerEntry = {
   },
   address: {
     fullAddress: '2 Broker Yard, Test City',
-    postcode: 'TE1 1ST'
+    postcode: 'TE1 1ST',
+    countryCode: 'GBR'
   }
 }
 
@@ -71,7 +74,8 @@ export const receiver = {
   authorisationNumber: 'EAS/P/123456',
   receiptAddress: {
     fullAddress: '3 Receiver Road, Test City',
-    postcode: 'TE1 3RC'
+    postcode: 'TE1 3RC',
+    countryCode: 'GBR'
   },
   contactDetails: {
     emailAddress: 'receiver@example.com',
@@ -90,7 +94,8 @@ export const carrier = {
   },
   address: {
     fullAddress: '4 Carrier Lane, Test City',
-    postcode: 'TE1 4CR'
+    postcode: 'TE1 4CR',
+    countryCode: 'GBR'
   }
 }
 
@@ -101,7 +106,8 @@ export const receiptDateTime = '2026-01-15T14:45:00Z'
 export const collectionSite = {
   address: {
     fullAddress: '10 Industrial Way, Test City',
-    postcode: 'TE1 2PQ'
+    postcode: 'TE1 2PQ',
+    countryCode: 'GBR'
   },
   contactDetails: {
     emailAddress: 'site@example.com',
@@ -115,7 +121,8 @@ export const deliverySite = {
   organisationName: 'Hazardous Waste Delivery Site',
   address: {
     fullAddress: '3 Receiver Road, Test City',
-    postcode: 'TE1 3RC'
+    postcode: 'TE1 3RC',
+    countryCode: 'GBR'
   },
   rpsNumbers: [123]
 }

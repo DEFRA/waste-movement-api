@@ -10,7 +10,8 @@
       "sicCode": "38110",
       "address": {
         "fullAddress": "10 Industrial Way, Test City",
-        "postcode": "TE1 2PQ"
+        "postcode": "TE1 2PQ",
+        "countryCode": "GBR"
       },
       "contactDetails": {
         "emailAddress": "producer@example.com",
@@ -23,7 +24,8 @@
       "reasonForNoAuthorisationNumber": "TBC",
       "address": {
         "fullAddress": "Council Depot, Test City",
-        "postcode": "TE1 5CD"
+        "postcode": "TE1 5CD",
+        "countryCode": "GBR"
       },
       "contactDetails": {
         "emailAddress": "waste.services@example.gov.uk",

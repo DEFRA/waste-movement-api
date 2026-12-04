@@ -7,7 +7,8 @@
       "organisationName": "Hazardous Waste Delivery Site",
       "address": {
         "fullAddress": "3 Receiver Road, Test City",
-        "postcode": "TE1 3RC"
+        "postcode": "TE1 3RC",
+        "countryCode": "GBR"
       },
       "rpsNumbers": [123, 456]
     }

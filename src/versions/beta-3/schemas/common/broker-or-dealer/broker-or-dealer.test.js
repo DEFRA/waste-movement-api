@@ -140,7 +140,11 @@ describe('Feature: Declaring any brokers or dealers involved when creating a was
     test("the Movement is rejected when the postcode isn't a valid UK postcode or Irish Eircode", () => {
       const payload = involving({
         ...brokerOrDealer,
-        address: { fullAddress: '2 Broker Yard, Test City', postcode: 'ZZ' }
+        address: {
+          fullAddress: '2 Broker Yard, Test City',
+          postcode: 'ZZ',
+          countryCode: 'GBR'
+        }
       })
 
       expect(validateAjv(payload).valid).toBe(false)

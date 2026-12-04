@@ -35,7 +35,7 @@ describe('collection-site schema', () => {
   test('rejects an invalid address', () => {
     const payload = {
       ...collectionSite,
-      address: { postcode: 'not-a-postcode' }
+      address: { postcode: 'not-a-postcode', countryCode: 'GBR' }
     }
     const { valid, errors } = validateAjv(payload)
 
