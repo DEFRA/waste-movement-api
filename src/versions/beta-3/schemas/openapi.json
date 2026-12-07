@@ -559,7 +559,7 @@
       "delete": {
         "tags": ["Movement"],
         "summary": "Cancel a Movement",
-        "description": "Cancels the Movement. It can't be corrected or restored, and its `GET`, `PUT` and `DELETE` return 410 from then on. Nothing that refers to it is changed: its Collection, Deliveries and Receipts stay as they are, and its Movement ID can still be used to record them. Not charge-gated: an event recorded in error can always be withdrawn.",
+        "description": "Cancels the Movement. It can't be corrected or restored, and its `GET`, `PUT` and `DELETE` return 410 from then on. Nothing that refers to it is changed: its Collection, Deliveries and Receipts stay as they are, and its Movement ID can still be used to record them. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
         "operationId": "cancelMovement",
         "parameters": [
           {

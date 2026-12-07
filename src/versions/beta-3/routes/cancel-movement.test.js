@@ -39,7 +39,8 @@ const test = routeTest.extend({
       ({
         movementId = goodMovementId,
         reason: sentReason = xReason,
-        headers = forwardedHeaders
+        headers = forwardedHeaders,
+        payload
       } = {}) =>
         server.inject({
           method: 'DELETE',
@@ -49,7 +50,8 @@ const test = routeTest.extend({
             Authorization: `Basic ${requestBasicAuthTest1}`,
             ...headers,
             ...(sentReason === null ? {} : { 'x-reason': sentReason })
-          }
+          },
+          ...(payload === undefined ? {} : { payload })
         })
     )
   },
@@ -163,6 +165,33 @@ describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
           await expectNotCancelled({ reason: sentReason }, [
             expect.objectContaining({ errorType, pointer: '/x-reason' })
           ])
+        }
+      )
+    })
+
+    describe("Scenario: A Movement isn't cancelled when the request has a body", () => {
+      test.for([
+        ['a JSON object', { reason: 'Booked twice' }],
+        ['an empty JSON object', {}]
+      ])(
+        'returns a 400 Bad Request, cancelling nothing, for %s',
+        async ([, payload], { server, storedMovement, cancelMovement }) => {
+          const cancelSpy = vi.spyOn(movementService, 'cancelMovementRecord')
+
+          const { statusCode, result } = await cancelMovement({ payload })
+
+          expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
+          expect(result).toEqual({
+            type: `${expectedTypeBase}bad-request`,
+            title: 'Bad Request',
+            detail: 'The request must not have a body',
+            instance: `/${apiVersion}/movements/${goodMovementId}`,
+            requestId: traceId
+          })
+          expect(cancelSpy).toHaveBeenCalledTimes(0)
+          expect(await readMovement(server, goodMovementId)).toEqual(
+            storedMovement
+          )
         }
       )
     })

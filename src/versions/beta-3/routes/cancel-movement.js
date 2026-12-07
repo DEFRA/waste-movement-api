@@ -6,6 +6,7 @@ import { storedRequestOf } from '#/common/stored-request.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
+import { validateNoPayload } from '#/common/validation/no-payload.js'
 import { reasonOf, validateReasonHeader } from '#/common/validation/reason.js'
 import { findOwnMovement } from './find-own-movement.js'
 
@@ -19,7 +20,8 @@ export const cancelMovement = (version) => ({
     app: { journeyStep: 'movement-cancelled' },
     validate: {
       headers: validateReasonHeader(version.validators),
-      params: version.validators.request('collection/movement-id-params')
+      params: version.validators.request('collection/movement-id-params'),
+      payload: validateNoPayload
     }
   },
   handler: async (request, h) => {
