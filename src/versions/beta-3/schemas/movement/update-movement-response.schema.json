@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Update movement response",
+  "description": "Response returned when a Movement is corrected with `PUT /movements/{movementId}`.",
+  "type": "object",
+  "required": ["data", "validation"],
+  "properties": {
+    "data": {
+      "type": "null",
+      "description": "Nothing is returned for a correction; always null.",
+      "examples": [null]
+    },
+    "validation": {
+      "$ref": "../common/validation.schema.json",
+      "description": "Data-quality feedback on the request."
+    }
+  },
+  "additionalProperties": false
+}

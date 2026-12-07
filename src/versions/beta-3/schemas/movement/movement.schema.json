@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Create movement request",
-  "description": "Payload for `POST /movements`. A consignmentNote is required when any waste item declares hazardous properties; the service checks that, as the rule spans the waste items and the consignment note.",
+  "title": "Movement",
+  "description": "A Movement: the body of `POST /movements` and `PUT /movements/{movementId}`, and the `data` `GET /movements/{movementId}` returns. A consignmentNote is required when any waste item declares hazardous properties; the service checks that, as the rule spans the waste items and the consignment note.",
   "type": "object",
   "properties": {
     "producer": {

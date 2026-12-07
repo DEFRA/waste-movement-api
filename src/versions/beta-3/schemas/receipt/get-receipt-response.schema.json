@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Get receipt response",
+  "description": "Response returned by `GET /deliveries/{deliveryId}/receipt`.",
+  "type": "object",
+  "required": ["data", "meta"],
+  "properties": {
+    "data": {
+      "$ref": "receipt.schema.json",
+      "description": "The Receipt in the shape `PUT /deliveries/{deliveryId}/receipt` accepts: the body of the request that last recorded or corrected it."
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the Receipt's record."
+    }
+  },
+  "additionalProperties": false
+}

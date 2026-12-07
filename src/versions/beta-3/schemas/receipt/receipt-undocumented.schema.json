@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Record undocumented receipt request",
-  "description": "Payload for `POST /receipts`. A consignmentNote is required when any waste item declares hazardous properties; the service checks that, as the rule spans the waste items and the consignment note.",
+  "title": "Undocumented receipt",
+  "description": "A Receipt with no prior Delivery: the body of `POST /receipts` and `PUT /receipts/{deliveryId}`, and the `data` `GET /receipts/{deliveryId}` returns. A consignmentNote is required when any waste item declares hazardous properties; the service checks that, as the rule spans the waste items and the consignment note.",
   "type": "object",
   "properties": {
     "reasonForNoDeliveryId": {

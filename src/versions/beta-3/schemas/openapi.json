@@ -65,11 +65,21 @@
         "name": "deliveryId",
         "in": "path",
         "required": true,
-        "description": "Delivery ID returned by `POST /deliveries`.",
+        "description": "Delivery ID returned by `POST /deliveries`, or by `POST /receipts` for an undocumented Receipt.",
         "schema": {
           "$ref": "#/components/schemas/deliveryId"
         },
         "example": "25KMT4Z9"
+      },
+      "reasonHeader": {
+        "name": "x-reason",
+        "in": "header",
+        "required": true,
+        "description": "Why the event is being corrected or cancelled, recorded beside the change. Free text, sent as an RFC 9651 Display String: `%\"…\"`, with non-ASCII bytes, `%` and `\"` percent-encoded as lower-case UTF-8 hex. At most 280 characters once decoded. A missing or invalid reason is a 400.",
+        "schema": {
+          "$ref": "#/components/schemas/reason"
+        },
+        "example": "%\"Collection date corrected after call with producer, d%c5%b5r gwastraff\""
       }
     },
     "headers": {
@@ -89,20 +99,20 @@
       "deliveryId": {
         "$ref": "./common/delivery-id.schema.json"
       },
-      "createMovementRequest": {
-        "$ref": "./creation/create-movement-request.schema.json"
+      "movement": {
+        "$ref": "./movement/movement.schema.json"
       },
-      "recordCollectionRequest": {
-        "$ref": "./collection/record-collection-request.schema.json"
+      "collection": {
+        "$ref": "./collection/collection.schema.json"
       },
       "recordDeliveryRequest": {
         "$ref": "./delivery/record-delivery-request.schema.json"
       },
-      "recordReceiptRequest": {
-        "$ref": "./receipt/record-receipt-request.schema.json"
+      "receipt": {
+        "$ref": "./receipt/receipt.schema.json"
       },
-      "recordReceiptUndocumentedRequest": {
-        "$ref": "./receipt/record-receipt-undocumented-request.schema.json"
+      "receiptUndocumented": {
+        "$ref": "./receipt/receipt-undocumented.schema.json"
       },
       "issue": {
         "$ref": "./common/issue.schema.json"
@@ -148,7 +158,7 @@
         "additionalProperties": false
       },
       "createMovementResponse": {
-        "$ref": "./creation/create-movement-response.schema.json"
+        "$ref": "./movement/create-movement-response.schema.json"
       },
       "recordCollectionResponse": {
         "$ref": "./collection/record-collection-response.schema.json"
@@ -161,6 +171,33 @@
       },
       "recordReceiptUndocumentedResponse": {
         "$ref": "./receipt/record-receipt-undocumented-response.schema.json"
+      },
+      "reason": {
+        "$ref": "./common/reason.schema.json"
+      },
+      "getMovementResponse": {
+        "$ref": "./movement/get-movement-response.schema.json"
+      },
+      "updateMovementResponse": {
+        "$ref": "./movement/update-movement-response.schema.json"
+      },
+      "getCollectionResponse": {
+        "$ref": "./collection/get-collection-response.schema.json"
+      },
+      "updateCollectionResponse": {
+        "$ref": "./collection/update-collection-response.schema.json"
+      },
+      "getReceiptResponse": {
+        "$ref": "./receipt/get-receipt-response.schema.json"
+      },
+      "updateReceiptResponse": {
+        "$ref": "./receipt/update-receipt-response.schema.json"
+      },
+      "getReceiptUndocumentedResponse": {
+        "$ref": "./receipt/get-receipt-undocumented-response.schema.json"
+      },
+      "updateReceiptUndocumentedResponse": {
+        "$ref": "./receipt/update-receipt-undocumented-response.schema.json"
       }
     },
     "responses": {
@@ -223,14 +260,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/createMovementRequest"
+                "$ref": "#/components/schemas/movement"
               },
               "examples": {
                 "commercial": {
-                  "$ref": "./creation/create-movement-request.examples.json#/commercial"
+                  "$ref": "./movement/movement.examples.json#/commercial"
                 },
                 "household": {
-                  "$ref": "./creation/create-movement-request.examples.json#/household"
+                  "$ref": "./movement/movement.examples.json#/household"
                 }
               }
             }
@@ -251,10 +288,10 @@
                 },
                 "examples": {
                   "commercial": {
-                    "$ref": "./creation/create-movement-response.examples.json#/commercial"
+                    "$ref": "./movement/create-movement-response.examples.json#/commercial"
                   },
                   "household": {
-                    "$ref": "./creation/create-movement-response.examples.json#/household"
+                    "$ref": "./movement/create-movement-response.examples.json#/household"
                   }
                 }
               }
@@ -273,6 +310,13 @@
                 "requestBody": {
                   "movementIds": ["$response.body#/data/movementId"]
                 }
+              },
+              "GetMovement": {
+                "operationId": "getMovement",
+                "description": "The returned `movementId` identifies the Movement to read, correct or cancel.",
+                "parameters": {
+                  "movementId": "$response.body#/data/movementId"
+                }
               }
             }
           },
@@ -281,6 +325,315 @@
           },
           "401": {
             "$ref": "#/components/responses/401"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/movements/{movementId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/movementIdPath"
+        }
+      ],
+      "get": {
+        "tags": ["Movement"],
+        "summary": "Get a Movement",
+        "description": "Returns the Movement in the shape `PUT` accepts, with its revision and timestamps.",
+        "operationId": "getMovement",
+        "responses": {
+          "200": {
+            "description": "The Movement.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getMovementResponse"
+                },
+                "examples": {
+                  "commercial": {
+                    "$ref": "./movement/get-movement-response.examples.json#/commercial"
+                  },
+                  "household": {
+                    "$ref": "./movement/get-movement-response.examples.json#/household"
+                  }
+                }
+              }
+            },
+            "links": {
+              "UpdateMovement": {
+                "operationId": "updateMovement",
+                "description": "The `data` returned is a valid body for correcting the Movement.",
+                "requestBody": "$response.body#/data"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not found.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementNotFound": {
+                    "summary": "No Movement with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-not-found",
+                      "title": "Waste movement not found",
+                      "detail": "No waste movement exists with Movement ID 25HRA0B2.",
+                      "instance": "/movements/25HRA0B2",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Movement has been cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementCancelled": {
+                    "summary": "Cancelled Movement",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-cancelled",
+                      "title": "Waste movement cancelled",
+                      "detail": "Waste movement 25HRA0B2 has been cancelled.",
+                      "instance": "/movements/25HRA0B2",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "put": {
+        "tags": ["Movement"],
+        "summary": "Correct a Movement",
+        "description": "Replaces the whole Movement. The body is exactly that of `POST /movements`, validated the same way. There are no partial updates. `x-reason` says why, however many fields change.",
+        "operationId": "updateMovement",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reasonHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/movement"
+              },
+              "examples": {
+                "commercial": {
+                  "$ref": "./movement/movement.examples.json#/commercial"
+                },
+                "household": {
+                  "$ref": "./movement/movement.examples.json#/household"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Movement corrected. Body carries any validation warnings.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/updateMovementResponse"
+                },
+                "examples": {
+                  "commercial": {
+                    "$ref": "./movement/update-movement-response.examples.json#/commercial"
+                  },
+                  "household": {
+                    "$ref": "./movement/update-movement-response.examples.json#/household"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not found.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementNotFound": {
+                    "summary": "No Movement with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-not-found",
+                      "title": "Waste movement not found",
+                      "detail": "No waste movement exists with Movement ID 25HRA0B2.",
+                      "instance": "/movements/25HRA0B2",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Movement has been cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementCancelled": {
+                    "summary": "Cancelled Movement",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-cancelled",
+                      "title": "Waste movement cancelled",
+                      "detail": "Waste movement 25HRA0B2 has been cancelled.",
+                      "instance": "/movements/25HRA0B2",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Movement"],
+        "summary": "Cancel a Movement",
+        "description": "Cancels the Movement. It can't be corrected or restored, and its `GET`, `PUT` and `DELETE` return 410 from then on. Nothing that refers to it is changed: its Collection, Deliveries and Receipts stay as they are, and its Movement ID can still be used to record them. Not charge-gated: an event recorded in error can always be withdrawn.",
+        "operationId": "cancelMovement",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reasonHeader"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Movement cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not found.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementNotFound": {
+                    "summary": "No Movement with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-not-found",
+                      "title": "Waste movement not found",
+                      "detail": "No waste movement exists with Movement ID 25HRA0B2.",
+                      "instance": "/movements/25HRA0B2",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Movement has been cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementCancelled": {
+                    "summary": "Cancelled Movement",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-cancelled",
+                      "title": "Waste movement cancelled",
+                      "detail": "Waste movement 25HRA0B2 has been cancelled.",
+                      "instance": "/movements/25HRA0B2",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/500"
@@ -297,21 +650,21 @@
       "post": {
         "tags": ["Collection"],
         "summary": "Record the Collection for a Movement",
-        "description": "Records the Collection for the given Movement. A Movement is collected once: the same request again succeeds without storing anything, and a different second Collection is a 409.",
+        "description": "Records the Collection for the given Movement. A Movement has one Collection at a time: while it stands, the same request again succeeds without storing anything, and a different Collection is a 409. Once it has been cancelled, a new Collection can be recorded. A cancelled Movement can still be collected.",
         "operationId": "recordCollection",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/recordCollectionRequest"
+                "$ref": "#/components/schemas/collection"
               },
               "examples": {
                 "withBrokerAndReferences": {
-                  "$ref": "./collection/record-collection-request.examples.json#/withBrokerAndReferences"
+                  "$ref": "./collection/collection.examples.json#/withBrokerAndReferences"
                 },
                 "minimal": {
-                  "$ref": "./collection/record-collection-request.examples.json#/minimal"
+                  "$ref": "./collection/collection.examples.json#/minimal"
                 }
               }
             }
@@ -337,6 +690,15 @@
                   "minimal": {
                     "$ref": "./collection/record-collection-response.examples.json#/minimal"
                   }
+                }
+              }
+            },
+            "links": {
+              "GetCollection": {
+                "operationId": "getCollection",
+                "description": "The Collection recorded is read back at the same path.",
+                "parameters": {
+                  "movementId": "$request.path.movementId"
                 }
               }
             }
@@ -370,7 +732,7 @@
             }
           },
           "409": {
-            "description": "A different Collection has already been recorded for the Movement.",
+            "description": "A different Collection has already been recorded for the Movement, and not cancelled.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -387,6 +749,338 @@
                   "detail": "A collection has already been recorded for movement ID: 25HRA0B2",
                   "instance": "/movements/25HRA0B2/collection",
                   "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "get": {
+        "tags": ["Collection"],
+        "summary": "Get the Collection for a Movement",
+        "description": "Returns the Collection in the shape `PUT` accepts, with its revision and timestamps. A cancelled Movement still has its Collection.",
+        "operationId": "getCollection",
+        "responses": {
+          "200": {
+            "description": "The Collection.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getCollectionResponse"
+                },
+                "examples": {
+                  "withBrokerAndReferences": {
+                    "$ref": "./collection/get-collection-response.examples.json#/withBrokerAndReferences"
+                  },
+                  "minimal": {
+                    "$ref": "./collection/get-collection-response.examples.json#/minimal"
+                  }
+                }
+              }
+            },
+            "links": {
+              "UpdateCollection": {
+                "operationId": "updateCollection",
+                "description": "The `data` returned is a valid body for correcting the Collection.",
+                "requestBody": "$response.body#/data"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not found, or it has no Collection recorded.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementNotFound": {
+                    "summary": "No Movement with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-not-found",
+                      "title": "Waste movement not found",
+                      "detail": "No waste movement exists with Movement ID 25HRA0B2.",
+                      "instance": "/movements/25HRA0B2/collection",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  },
+                  "collectionNotRecorded": {
+                    "summary": "The Movement has no Collection",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-not-recorded",
+                      "title": "Collection not recorded",
+                      "detail": "No Collection has been recorded for Movement 25HRA0B2.",
+                      "instance": "/movements/25HRA0B2/collection",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Collection has been cancelled, and no new one has been recorded since.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "collectionCancelled": {
+                    "summary": "Cancelled Collection",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-cancelled",
+                      "title": "Collection cancelled",
+                      "detail": "The Collection for Movement 25HRA0B2 has been cancelled.",
+                      "instance": "/movements/25HRA0B2/collection",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "put": {
+        "tags": ["Collection"],
+        "summary": "Correct the Collection for a Movement",
+        "description": "Replaces the whole Collection. The body is exactly that of `POST /movements/{movementId}/collection`, validated the same way. There are no partial updates. `x-reason` says why, however many fields change.",
+        "operationId": "updateCollection",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reasonHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/collection"
+              },
+              "examples": {
+                "withBrokerAndReferences": {
+                  "$ref": "./collection/collection.examples.json#/withBrokerAndReferences"
+                },
+                "minimal": {
+                  "$ref": "./collection/collection.examples.json#/minimal"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Collection corrected. Body carries any validation warnings.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/updateCollectionResponse"
+                },
+                "examples": {
+                  "withBrokerAndReferences": {
+                    "$ref": "./collection/update-collection-response.examples.json#/withBrokerAndReferences"
+                  },
+                  "minimal": {
+                    "$ref": "./collection/update-collection-response.examples.json#/minimal"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not found, or it has no Collection recorded.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementNotFound": {
+                    "summary": "No Movement with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-not-found",
+                      "title": "Waste movement not found",
+                      "detail": "No waste movement exists with Movement ID 25HRA0B2.",
+                      "instance": "/movements/25HRA0B2/collection",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  },
+                  "collectionNotRecorded": {
+                    "summary": "The Movement has no Collection",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-not-recorded",
+                      "title": "Collection not recorded",
+                      "detail": "No Collection has been recorded for Movement 25HRA0B2.",
+                      "instance": "/movements/25HRA0B2/collection",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Collection has been cancelled, and no new one has been recorded since.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "collectionCancelled": {
+                    "summary": "Cancelled Collection",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-cancelled",
+                      "title": "Collection cancelled",
+                      "detail": "The Collection for Movement 25HRA0B2 has been cancelled.",
+                      "instance": "/movements/25HRA0B2/collection",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Collection"],
+        "summary": "Cancel the Collection for a Movement",
+        "description": "Cancels the Collection. It can't be corrected or restored: its `GET`, `PUT` and `DELETE` return 410 until a new Collection is recorded for the Movement with `POST /movements/{movementId}/collection`. Not charge-gated: an event recorded in error can always be withdrawn.",
+        "operationId": "cancelCollection",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reasonHeader"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Collection cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not found, or it has no Collection recorded.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementNotFound": {
+                    "summary": "No Movement with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-not-found",
+                      "title": "Waste movement not found",
+                      "detail": "No waste movement exists with Movement ID 25HRA0B2.",
+                      "instance": "/movements/25HRA0B2/collection",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  },
+                  "collectionNotRecorded": {
+                    "summary": "The Movement has no Collection",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-not-recorded",
+                      "title": "Collection not recorded",
+                      "detail": "No Collection has been recorded for Movement 25HRA0B2.",
+                      "instance": "/movements/25HRA0B2/collection",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Collection has been cancelled, and no new one has been recorded since.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "collectionCancelled": {
+                    "summary": "Cancelled Collection",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-cancelled",
+                      "title": "Collection cancelled",
+                      "detail": "The Collection for Movement 25HRA0B2 has been cancelled.",
+                      "instance": "/movements/25HRA0B2/collection",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
                 }
               }
             }
@@ -477,11 +1171,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/recordReceiptUndocumentedRequest"
+                "$ref": "#/components/schemas/receiptUndocumented"
               },
               "examples": {
                 "withReason": {
-                  "$ref": "./receipt/record-receipt-undocumented-request.examples.json#/withReason"
+                  "$ref": "./receipt/receipt-undocumented.examples.json#/withReason"
                 }
               }
             }
@@ -504,6 +1198,15 @@
                   "withReason": {
                     "$ref": "./receipt/record-receipt-undocumented-response.examples.json#/withReason"
                   }
+                }
+              }
+            },
+            "links": {
+              "GetReceiptUndocumented": {
+                "operationId": "getReceiptUndocumented",
+                "description": "The returned `deliveryId` identifies the undocumented Receipt to read, correct or cancel.",
+                "parameters": {
+                  "deliveryId": "$response.body#/data/deliveryId"
                 }
               }
             }
@@ -529,18 +1232,18 @@
       "post": {
         "tags": ["Receipt"],
         "summary": "Record receipt of waste against a Delivery",
-        "description": "Records receipt of the waste delivered under the given Delivery. A Delivery is received once: the same request again succeeds without storing anything, and a different second receipt is a 409.",
+        "description": "Records receipt of the waste delivered under the given Delivery. A Delivery has one Receipt at a time: while it stands, the same request again succeeds without storing anything, and a different Receipt is a 409. Once it has been cancelled, a new Receipt can be recorded.",
         "operationId": "recordReceipt",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/recordReceiptRequest"
+                "$ref": "#/components/schemas/receipt"
               },
               "examples": {
                 "withBrokerAndReferences": {
-                  "$ref": "./receipt/record-receipt-request.examples.json#/withBrokerAndReferences"
+                  "$ref": "./receipt/receipt.examples.json#/withBrokerAndReferences"
                 }
               }
             }
@@ -563,6 +1266,15 @@
                   "withBrokerAndReferences": {
                     "$ref": "./receipt/record-receipt-response.examples.json#/withBrokerAndReferences"
                   }
+                }
+              }
+            },
+            "links": {
+              "GetReceipt": {
+                "operationId": "getReceipt",
+                "description": "The Receipt recorded is read back at the same path.",
+                "parameters": {
+                  "deliveryId": "$response.body#/data/deliveryId"
                 }
               }
             }
@@ -596,7 +1308,7 @@
             }
           },
           "409": {
-            "description": "A different Receipt has already been recorded for the Delivery.",
+            "description": "A different Receipt has already been recorded for the Delivery, and not cancelled.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -613,6 +1325,629 @@
                   "detail": "A receipt has already been recorded for delivery ID: 25KMT4Z9",
                   "instance": "/deliveries/25KMT4Z9/receipt",
                   "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "get": {
+        "tags": ["Receipt"],
+        "summary": "Get the Receipt for a Delivery",
+        "description": "Returns the Receipt in the shape `PUT` accepts, with its revision and timestamps. Only a Receipt recorded against a Delivery; an undocumented one is at `GET /receipts/{deliveryId}`.",
+        "operationId": "getReceipt",
+        "responses": {
+          "200": {
+            "description": "The Receipt.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getReceiptResponse"
+                },
+                "examples": {
+                  "withBrokerAndReferences": {
+                    "$ref": "./receipt/get-receipt-response.examples.json#/withBrokerAndReferences"
+                  }
+                }
+              }
+            },
+            "links": {
+              "UpdateReceipt": {
+                "operationId": "updateReceipt",
+                "description": "The `data` returned is a valid body for correcting the Receipt.",
+                "requestBody": "$response.body#/data"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Delivery not found, or it has no Receipt recorded against it. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "deliveryNotFound": {
+                    "summary": "No Delivery with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/delivery-not-found",
+                      "title": "Delivery not found",
+                      "detail": "No Delivery exists with Delivery ID 25KMT4Z9.",
+                      "instance": "/deliveries/25KMT4Z9/receipt",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  },
+                  "receiptNotRecorded": {
+                    "summary": "The Delivery has no Receipt",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-recorded",
+                      "title": "Receipt not recorded",
+                      "detail": "No Receipt has been recorded for Delivery 25KMT4Z9.",
+                      "instance": "/deliveries/25KMT4Z9/receipt",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Receipt has been cancelled, and no new one has been recorded since.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "receiptCancelled": {
+                    "summary": "Cancelled Receipt",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
+                      "title": "Receipt cancelled",
+                      "detail": "The Receipt for Delivery 25KMT4Z9 has been cancelled.",
+                      "instance": "/deliveries/25KMT4Z9/receipt",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "put": {
+        "tags": ["Receipt"],
+        "summary": "Correct the Receipt for a Delivery",
+        "description": "Replaces the whole Receipt. The body is exactly that of `POST /deliveries/{deliveryId}/receipt`, validated the same way. There are no partial updates. `x-reason` says why, however many fields change.",
+        "operationId": "updateReceipt",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reasonHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/receipt"
+              },
+              "examples": {
+                "withBrokerAndReferences": {
+                  "$ref": "./receipt/receipt.examples.json#/withBrokerAndReferences"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Receipt corrected. Body carries any validation warnings.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/updateReceiptResponse"
+                },
+                "examples": {
+                  "withBrokerAndReferences": {
+                    "$ref": "./receipt/update-receipt-response.examples.json#/withBrokerAndReferences"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Delivery not found, or it has no Receipt recorded against it. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "deliveryNotFound": {
+                    "summary": "No Delivery with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/delivery-not-found",
+                      "title": "Delivery not found",
+                      "detail": "No Delivery exists with Delivery ID 25KMT4Z9.",
+                      "instance": "/deliveries/25KMT4Z9/receipt",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  },
+                  "receiptNotRecorded": {
+                    "summary": "The Delivery has no Receipt",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-recorded",
+                      "title": "Receipt not recorded",
+                      "detail": "No Receipt has been recorded for Delivery 25KMT4Z9.",
+                      "instance": "/deliveries/25KMT4Z9/receipt",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Receipt has been cancelled, and no new one has been recorded since.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "receiptCancelled": {
+                    "summary": "Cancelled Receipt",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
+                      "title": "Receipt cancelled",
+                      "detail": "The Receipt for Delivery 25KMT4Z9 has been cancelled.",
+                      "instance": "/deliveries/25KMT4Z9/receipt",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Receipt"],
+        "summary": "Cancel the Receipt for a Delivery",
+        "description": "Cancels the Receipt. It can't be corrected or restored: its `GET`, `PUT` and `DELETE` return 410 until a new Receipt is recorded for the Delivery with `POST /deliveries/{deliveryId}/receipt`. Not charge-gated: an event recorded in error can always be withdrawn.",
+        "operationId": "cancelReceipt",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reasonHeader"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Receipt cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Delivery not found, or it has no Receipt recorded against it. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "deliveryNotFound": {
+                    "summary": "No Delivery with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/delivery-not-found",
+                      "title": "Delivery not found",
+                      "detail": "No Delivery exists with Delivery ID 25KMT4Z9.",
+                      "instance": "/deliveries/25KMT4Z9/receipt",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  },
+                  "receiptNotRecorded": {
+                    "summary": "The Delivery has no Receipt",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-recorded",
+                      "title": "Receipt not recorded",
+                      "detail": "No Receipt has been recorded for Delivery 25KMT4Z9.",
+                      "instance": "/deliveries/25KMT4Z9/receipt",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The Receipt has been cancelled, and no new one has been recorded since.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "receiptCancelled": {
+                    "summary": "Cancelled Receipt",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
+                      "title": "Receipt cancelled",
+                      "detail": "The Receipt for Delivery 25KMT4Z9 has been cancelled.",
+                      "instance": "/deliveries/25KMT4Z9/receipt",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/receipts/{deliveryId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/deliveryIdPath"
+        }
+      ],
+      "get": {
+        "tags": ["Receipt"],
+        "summary": "Get an undocumented Receipt",
+        "description": "Returns a Receipt recorded with `POST /receipts`, by the Delivery ID it returned, in the shape `PUT` accepts, with its revision and timestamps.",
+        "operationId": "getReceiptUndocumented",
+        "responses": {
+          "200": {
+            "description": "The undocumented Receipt.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getReceiptUndocumentedResponse"
+                },
+                "examples": {
+                  "withReason": {
+                    "$ref": "./receipt/get-receipt-undocumented-response.examples.json#/withReason"
+                  }
+                }
+              }
+            },
+            "links": {
+              "UpdateReceiptUndocumented": {
+                "operationId": "updateReceiptUndocumented",
+                "description": "The `data` returned is a valid body for correcting the undocumented Receipt.",
+                "requestBody": "$response.body#/data"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "No undocumented Receipt has this Delivery ID. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "receiptNotFound": {
+                    "summary": "No undocumented Receipt with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-found",
+                      "title": "Receipt not found",
+                      "detail": "No undocumented Receipt exists with Delivery ID 25KMT4Z9.",
+                      "instance": "/receipts/25KMT4Z9",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The undocumented Receipt has been cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "receiptCancelled": {
+                    "summary": "Cancelled Receipt",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
+                      "title": "Receipt cancelled",
+                      "detail": "The undocumented Receipt with Delivery ID 25KMT4Z9 has been cancelled.",
+                      "instance": "/receipts/25KMT4Z9",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "put": {
+        "tags": ["Receipt"],
+        "summary": "Correct an undocumented Receipt",
+        "description": "Replaces the whole Receipt. The body is exactly that of `POST /receipts`, validated the same way. There are no partial updates. `x-reason` says why, however many fields change.",
+        "operationId": "updateReceiptUndocumented",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reasonHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/receiptUndocumented"
+              },
+              "examples": {
+                "withReason": {
+                  "$ref": "./receipt/receipt-undocumented.examples.json#/withReason"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Undocumented Receipt corrected. Body carries any validation warnings.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/updateReceiptUndocumentedResponse"
+                },
+                "examples": {
+                  "withReason": {
+                    "$ref": "./receipt/update-receipt-undocumented-response.examples.json#/withReason"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "No undocumented Receipt has this Delivery ID. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "receiptNotFound": {
+                    "summary": "No undocumented Receipt with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-found",
+                      "title": "Receipt not found",
+                      "detail": "No undocumented Receipt exists with Delivery ID 25KMT4Z9.",
+                      "instance": "/receipts/25KMT4Z9",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The undocumented Receipt has been cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "receiptCancelled": {
+                    "summary": "Cancelled Receipt",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
+                      "title": "Receipt cancelled",
+                      "detail": "The undocumented Receipt with Delivery ID 25KMT4Z9 has been cancelled.",
+                      "instance": "/receipts/25KMT4Z9",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Receipt"],
+        "summary": "Cancel an undocumented Receipt",
+        "description": "Cancels the Receipt. It can't be corrected or restored, and its `GET`, `PUT` and `DELETE` return 410 from then on. A new undocumented Receipt is recorded with `POST /receipts`, which returns a new Delivery ID. Not charge-gated: an event recorded in error can always be withdrawn.",
+        "operationId": "cancelReceiptUndocumented",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/reasonHeader"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Undocumented Receipt cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "No undocumented Receipt has this Delivery ID. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "receiptNotFound": {
+                    "summary": "No undocumented Receipt with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-found",
+                      "title": "Receipt not found",
+                      "detail": "No undocumented Receipt exists with Delivery ID 25KMT4Z9.",
+                      "instance": "/receipts/25KMT4Z9",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The undocumented Receipt has been cancelled.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "receiptCancelled": {
+                    "summary": "Cancelled Receipt",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
+                      "title": "Receipt cancelled",
+                      "detail": "The undocumented Receipt with Delivery ID 25KMT4Z9 has been cancelled.",
+                      "instance": "/receipts/25KMT4Z9",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
                 }
               }
             }

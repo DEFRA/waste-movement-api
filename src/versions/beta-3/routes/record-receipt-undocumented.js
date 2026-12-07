@@ -55,9 +55,7 @@ export const recordReceiptUndocumented = (version) => ({
     app: { journeyStep: 'undocumented-receipt-recorded' },
     validate: {
       payload: withPayloadChecks(
-        version.validators.request(
-          'receipt/record-receipt-undocumented-request'
-        ),
+        version.validators.request('receipt/receipt-undocumented'),
         wasteReferenceDataChecks,
         emptyIsNotProvided(receiptDateTime),
         notInFuture(receiptDateTime)

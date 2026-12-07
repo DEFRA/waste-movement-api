@@ -9,11 +9,9 @@ import {
   longText
 } from '../test-helpers.js'
 
-const validateAjv = validatorFor(
-  'collection/record-collection-request.schema.json'
-)
+const validateAjv = validatorFor('collection/collection.schema.json')
 
-describe('record-collection-request schema', () => {
+describe('collection schema', () => {
   const brokerOrDealer = { isPresent: true, items: [brokerOrDealerEntry] }
   const isDutyOfCareConfirmed = true
   const validCollection = {

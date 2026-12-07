@@ -1,7 +1,7 @@
 import { validatorFor } from '../test-helpers.js'
 
 const validateAjv = validatorFor(
-  'creation/create-movement-response.schema.json'
+  'movement/create-movement-response.schema.json'
 )
 
 describe('Feature: Create movement response', () => {
