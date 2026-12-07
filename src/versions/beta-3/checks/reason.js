@@ -14,6 +14,12 @@ const REASON_SCHEMA = 'common/reason.schema.json'
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })
 
+// A Display String's text, between `%"` and `"`
+const DISPLAY_STRING = /^%"(.*)"$/
+// One byte of it: percent-encoded, or a printable ASCII character as itself
+const ENCODED_CHARACTER = /%[0-9a-f]{2}|[^%]/g
+const HEX = 16
+
 /**
  * The text of an RFC 9651 Display String, `%"…"`: its percent-encoded bytes
  * decoded as UTF-8. Only for a value that matches the reason schema.
@@ -22,16 +28,14 @@ const utf8 = new TextDecoder('utf-8', { fatal: true })
  * @returns {string | null} null when the bytes aren't valid UTF-8
  */
 export const decodeReason = (displayString) => {
-  const encoded = displayString.slice(2, -1)
-  const bytes = []
-  for (let index = 0; index < encoded.length; index++) {
-    if (encoded[index] === '%') {
-      bytes.push(Number.parseInt(encoded.slice(index + 1, index + 3), 16))
-      index += 2
-    } else {
-      bytes.push(encoded.charCodeAt(index))
-    }
-  }
+  const [, encoded] = DISPLAY_STRING.exec(displayString)
+  const bytes = encoded
+    .match(ENCODED_CHARACTER)
+    .map((character) =>
+      character.startsWith('%')
+        ? Number.parseInt(character.slice(1), HEX)
+        : character.codePointAt(0)
+    )
   try {
     return utf8.decode(Uint8Array.from(bytes))
   } catch {

@@ -12,6 +12,23 @@ import { reasonOf, validateReasonHeader } from '../checks/reason.js'
 import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
 import { findCurrentRequest, findOwnMovement } from './find-own-movement.js'
 
+// Stores the request and the Movement's next revision, both or neither:
+// a 409, storing nothing, when another request changed it first
+const storeUpdate = (version, request, { requestId, orgId, client, current }) =>
+  recordRequest(
+    request.mongoClient,
+    request.db,
+    version.requests,
+    storedRequestOf(request, { requestId, orgId, client }),
+    (session) =>
+      version.movements.updateMovementRecord(
+        request.db,
+        current,
+        { requestId, payload: request.payload, reason: reasonOf(request) },
+        { session }
+      )
+  )
+
 export const updateMovement = (version) => ({
   method: 'PUT',
   path: '/movements/{movementId}',
@@ -36,7 +53,7 @@ export const updateMovement = (version) => ({
   },
   handler: async (request, h) => {
     const { movementId } = request.params
-    const { logger, movements } = version
+    const { logger } = version
 
     try {
       // The trace ID, returned as x-request-id: it links what this request
@@ -63,23 +80,12 @@ export const updateMovement = (version) => ({
           `Movement ${movementId} is unchanged, so not stored again`
         )
       } else {
-        const { revision } = await recordRequest(
-          request.mongoClient,
-          request.db,
-          version.requests,
-          storedRequestOf(request, { requestId, orgId, client }),
-          (session) =>
-            movements.updateMovementRecord(
-              request.db,
-              current,
-              {
-                requestId,
-                payload: request.payload,
-                reason: reasonOf(request)
-              },
-              { session }
-            )
-        )
+        const { revision } = await storeUpdate(version, request, {
+          requestId,
+          orgId,
+          client,
+          current
+        })
         logger.info(
           { movementId, revision },
           `Successfully updated waste movement ${movementId} to revision ${revision}`

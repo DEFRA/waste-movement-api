@@ -44,6 +44,56 @@ export class ConcurrentChangeError extends Error {
 }
 
 /**
+ * entityStore's reviseOne, for its `documents` and `history`: the update,
+ * locked on `current.revision`, then the entry for the revision it made.
+ *
+ * @param {{ documents: ReturnType<typeof documentStore>, history: ReturnType<typeof documentStore>, entityType: string }} store
+ * @param {import('mongodb').Db} db
+ * @param {{ current: { _id: ObjectId, revision: number }, fields: object, change: { action: string, requestId: string, reason: string } }} revision
+ * @param {import('mongodb').UpdateOptions & { session: import('mongodb').ClientSession }} options
+ * @returns {Promise<object>} the document as this change left it
+ */
+const revise = async (
+  { documents, history, entityType },
+  db,
+  { current, fields, change },
+  options
+) => {
+  const revised = {
+    ...current,
+    ...fields,
+    revision: current.revision + 1,
+    updatedAt: new Date()
+  }
+
+  const { matchedCount } = await documents.updateOne(
+    db,
+    { _id: current._id, revision: current.revision },
+    {
+      $set: { ...fields, updatedAt: revised.updatedAt },
+      $inc: { revision: 1 }
+    },
+    options
+  )
+  if (matchedCount === 0) {
+    throw new ConcurrentChangeError()
+  }
+
+  await history.insertOne(
+    db,
+    newEntry(
+      entityType,
+      { ...revised, requestId: change.requestId },
+      change.action,
+      change.reason
+    ),
+    { session: options.session }
+  )
+
+  return revised
+}
+
+/**
  * The one place an entity's documents are written: each is stamped with the
  * envelope every entity carries, then written through documentStore, with
  * its history entry in the same transaction. Every write must be in a
@@ -141,41 +191,13 @@ export const entityStore = (
      * recordRequest's transaction
      * @returns {Promise<object>} the document as this change left it
      */
-    reviseOne: async (db, current, fields, change, options) => {
-      const session = sessionFor(options)
-      const revised = {
-        ...current,
-        ...fields,
-        revision: current.revision + 1,
-        updatedAt: new Date()
-      }
-
-      const { matchedCount } = await documents.updateOne(
+    reviseOne: async (db, current, fields, change, options) =>
+      revise(
+        { documents, history, entityType },
         db,
-        { _id: current._id, revision: current.revision },
-        {
-          $set: { ...fields, updatedAt: revised.updatedAt },
-          $inc: { revision: 1 }
-        },
-        options
-      )
-      if (matchedCount === 0) {
-        throw new ConcurrentChangeError()
-      }
-
-      await history.insertOne(
-        db,
-        newEntry(
-          entityType,
-          { ...revised, requestId: change.requestId },
-          change.action,
-          change.reason
-        ),
-        { session }
-      )
-
-      return revised
-    },
+        { current, fields, change },
+        { ...options, session: sessionFor(options) }
+      ),
 
     /**
      * A new document: the envelope plus the entity's business fields. Its
