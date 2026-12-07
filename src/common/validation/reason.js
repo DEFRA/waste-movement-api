@@ -3,7 +3,8 @@ import { ERROR_TYPE } from '@defra/waste-movement-utils'
 
 /**
  * The header every `PUT` and `DELETE` gives its reason in: why the event is
- * being corrected or cancelled. See schemas/common/reason.schema.json.
+ * being corrected or cancelled. Each version that uses it defines the
+ * schema at common/reason.schema.json under its schemas folder.
  */
 export const REASON_HEADER = 'x-reason'
 

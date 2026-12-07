@@ -1,10 +1,15 @@
-import { validators } from '../schemas/validators.js'
+import path from 'node:path'
+import { createValidators } from './create-validators.js'
 import {
   decodeReason,
   reasonHeaderErrors,
   reasonOf,
   validateReasonHeader
 } from './reason.js'
+
+const validators = createValidators(
+  path.join(import.meta.dirname, 'test-fixtures')
+)
 
 const errorsFor = (reason) =>
   reasonHeaderErrors(

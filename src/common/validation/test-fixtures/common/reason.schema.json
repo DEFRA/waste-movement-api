@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reason",
+  "description": "Why an event was corrected or cancelled: the `x-reason` header every `PUT` and `DELETE` sends. An RFC 9651 Display String, `%\"…\"`, with non-ASCII bytes, `%` and `\"` percent-encoded as lower-case UTF-8 hex. At most 280 characters once decoded: the pattern can't count decoded characters, so the service checks that, and `maxLength` only bounds the encoded form (280 characters of 4 UTF-8 bytes each, plus `%\"\"`).",
+  "examples": [
+    "%\"Movement booked twice by mistake.\"",
+    "%\"Collection date corrected after call with producer, d%c5%b5r gwastraff\""
+  ],
+  "type": "string",
+  "pattern": "^%\"(?:[ !#$&-~]|%[0-9a-f]{2})+\"$",
+  "maxLength": 3363
+}

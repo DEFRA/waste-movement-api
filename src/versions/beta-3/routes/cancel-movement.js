@@ -6,7 +6,7 @@ import { storedRequestOf } from '#/common/stored-request.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
-import { reasonOf, validateReasonHeader } from '../checks/reason.js'
+import { reasonOf, validateReasonHeader } from '#/common/validation/reason.js'
 import { findOwnMovement } from './find-own-movement.js'
 
 export const cancelMovement = (version) => ({

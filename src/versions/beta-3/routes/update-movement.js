@@ -8,7 +8,7 @@ import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
 import { withPayloadChecks } from '#/common/validation/payload-checks.js'
-import { reasonOf, validateReasonHeader } from '../checks/reason.js'
+import { reasonOf, validateReasonHeader } from '#/common/validation/reason.js'
 import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
 import { findCurrentRequest, findOwnMovement } from './find-own-movement.js'
 
