@@ -6,14 +6,10 @@
   "required": [
     "_id",
     "orgId",
-    "clientId",
-    "clientName",
     "requestId",
     "revision",
     "createdAt",
     "updatedAt",
-    "payload",
-    "payloadHash",
     "deliveryId",
     "movementIds",
     "wasteType"
@@ -25,15 +21,9 @@
     "orgId": {
       "$ref": "../common/envelope.schema.json#/properties/orgId"
     },
-    "clientId": {
-      "$ref": "../common/envelope.schema.json#/properties/clientId"
-    },
-    "clientName": {
-      "$ref": "../common/envelope.schema.json#/properties/clientName"
-    },
     "requestId": {
       "$ref": "../common/envelope.schema.json#/properties/requestId",
-      "description": "The `x-request-id` the API returned to the request that created the Delivery. Every Delivery one `POST /deliveries` recorded has the same one."
+      "description": "The `requestId` (trace ID) of the request that created the Delivery. Every Delivery one `POST /deliveries` recorded has the same one."
     },
     "revision": {
       "$ref": "../common/envelope.schema.json#/properties/revision"
@@ -43,14 +33,6 @@
     },
     "updatedAt": {
       "$ref": "../common/envelope.schema.json#/properties/updatedAt"
-    },
-    "payload": {
-      "$ref": "../common/envelope.schema.json#/properties/payload",
-      "description": "The `POST /deliveries` request body, kept whole by every Delivery it recorded, or for the empty Delivery of an undocumented Receipt, the `POST /receipts` request body, which its Receipt keeps too."
-    },
-    "payloadHash": {
-      "$ref": "../common/envelope.schema.json#/properties/payloadHash",
-      "description": "The hash of its `payload`: shared by every Delivery one `POST /deliveries` recorded, and by an undocumented Receipt and its empty Delivery."
     },
     "deliveryId": {
       "type": "string",

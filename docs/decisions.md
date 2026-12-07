@@ -35,7 +35,11 @@ confused with a per-document revision.)
 
 **Risk accepted:** a rollback across a bump resumes the older generation, which is still there, so
 each generation holds its own stretches of the timeline, and what was stored on the newer one can't
-be found until it's deployed again. A rollback within a generation, as most are, isn't affected.
+be found until it's deployed again. A rollback within a generation, as most are, isn't affected. A
+rolling deployment across a bump runs both generations at once for a while: a write accepted by an
+old instance is in the old generation's collections, and a follow-up served by a new one won't find
+it (a `404`). Beta data is disposable, so that's accepted; a release that needs a clean cut pauses
+writes for the rollout.
 
 ## DB schemas enforced by MongoDB, checked at boot
 
@@ -49,54 +53,82 @@ from any client. Checking only collection metadata keeps boot fast however much 
 needs only the `readWrite` role; never changing an existing collection means there's no deciding
 which changes are safe.
 
-## A document keeps its request, plus only the fields the logic needs
+## MongoDB alone validates writes
 
-Every stored document holds the request body (`payload`, UTF-8 JSON bytes), an envelope, and
-only the business fields a lookup or rule reads: a Movement keeps `isHazardous`, not its waste items.
-Each data module picks those fields explicitly when it builds the document; there are no separate
-API ↔ DB mappers, as every response today holds only IDs and routes build them inline. Add a mapper
-when a read endpoint needs a response built from `payload`.
+Writes aren't checked against the DB schema in the code first: MongoDB's validator is the only
+check. `documentStore` turns MongoDB rejecting a document (code 121) into a
+`DocumentValidationError`, a 500, keeping which rules it broke and where, and dropping the values
+MongoDB quotes back (`consideredValue`), which can be personal data. An `insertMany` stops at the
+first rejected document, so it's all or nothing only in a transaction, as every route's writes are.
+
+**Why:** one validator, not two that could disagree. Checking in the code as well (with ajv) needed
+its own reading of `bsonType`, and caught nothing MongoDB doesn't.
+
+**Risk accepted:** a rejected write costs a round trip to MongoDB, and a test writing to a collection
+without its validator isn't checked: data tests create theirs with `syncDataSchemas`.
+
+## A request is stored once; the entities it created refer to it
+
+Every request that stored something is kept once, in its version's `requests` collection: the
+request body (`payload`, UTF-8 JSON bytes), its `payloadHash`, who sent it (`orgId`, `clientId`,
+`clientName`), and where to: `method`, the route's `path` as declared, and the `params` that filled
+it in. A Collection's `movementId` and a documented Receipt's `deliveryId` are only in the URL, so
+without `params` the request wouldn't say what it was for. The entities it created (Movements,
+Collections, Deliveries, Receipts) hold an envelope (`orgId`, `requestId`, `revision`, timestamps)
+and only the business fields a lookup or rule reads: a Movement keeps `isHazardous`, not its waste
+items. They find their request by `requestId`. Each data module picks those fields explicitly when it
+builds the document; there are no separate API ↔ DB mappers, as every response today holds only IDs
+and routes build them inline. Add a mapper when a read endpoint needs a response built from
+`payload`.
+
+A request and what it created are written in one transaction (`recordRequest`), so neither is ever
+stored without the other. A request that stored nothing, such as a 409 or a resubmission answered
+from what's already stored, aborts that transaction and isn't kept: `requests` holds only requests
+something refers to. Rejected requests are in the logs, not the database.
 
 `payload` is the parsed body serialised again, so it's the same data as sent but not necessarily the
 same bytes (see the schema README).
 
-**Why:** the stored request is always the data the client sent, and the business fields stay small
-and can change freely, since they can be worked out from the payload again.
+**Why:**
 
-## `_id` is internal; `requestId` links what one request wrote
+- **Personal data in one place.** A request body may hold personal data. Kept apart from the
+  entities, it can later be encrypted, given a retention period or restricted in access without
+  touching them.
+- **No copies.** One request can create several entities: a `POST /deliveries` records one
+  Delivery per hazardous Movement plus one for the rest, and a `POST /receipts` an empty Delivery
+  and its Receipt. Each used to keep a whole copy of the body.
+- **History.** Each history entry refers to the request behind its change in the same way (see
+  "Every history entry is a user's action").
+- The stored request is always the data the client sent. The business fields stay small and can
+  change freely, since they can be worked out from the payload again, through `requestId`.
+
+**Risk accepted:** `requestId` is the trace ID, unique in `requests`. When the external API sends a
+request again with the same trace ID, after its timeout fired or the response was lost though the
+first was stored, the second is a duplicate key: a `500` for `POST /movements`, `POST /deliveries` and
+`POST /receipts`, and nothing more is stored. (A Collection or Receipt sent again is answered `201`
+by its own unique key.) This only happens inside CDP, between the two services, so it's left
+unhandled.
+
+## `_id` is internal; `requestId` links what one request created
 
 Every document's `_id` is a generated ObjectId that's never exposed. Public IDs (`movementId`,
 `deliveryId`) are fields of their own, with their own indexes. A document has the `requestId` of the
-request that wrote it, which is the `x-request-id` the API returned: the one that created it, until an
-update replaces it.
+request that created it, which never changes: the request's trace ID, which the API returns as
+`x-request-id`. It's unique in `requests`.
 
 **Why:** the public IDs aren't always unique (a resubmitted hazardous Movement's Delivery ID repeats),
-and keeping them out of `_id` leaves room to change that. The `requestId` is what ties together the
-several Deliveries one `POST /deliveries` records, and a client can quote it from the response.
+and keeping them out of `_id` leaves room to change that. A `requestId` that never changes is what
+ties together the several Deliveries one `POST /deliveries` records. Being the trace ID, it maps what's
+stored to the logs and to the `x-request-id` a client quotes. The request behind a later change will
+be its history entry's `requestId`; a document's own `requestId` stays that of the request that
+created it.
 
-## An update writes a new revision, and keeps the one it replaced in history
+## A request records the software provider as well as the organisation
 
-`PUT /movements/{movementId}` replaces the Movement document with its next `revision`. The envelope
-describes the revision it's on, so the update's `orgId`, `clientId`, `clientName` and `requestId`
-replace the ones before; `createdAt` stays, and `updatedAt` is when the revision was written. The
-revision replaced is copied, as it was and under a new `_id`, to `<version>-g<N>-movement-history`,
-in the same transaction as the replace. The history holds the same documents, so its DB schema is a
-`$ref` to the movement schema, with only its own indexes (unique by `movementId` and `revision`). The current document plus its history is every version sent,
-each with who sent it and why.
-
-Of two concurrent updates, one is a `409` and stores nothing: the replace matches on the `revision`
-that was read, and the history's unique index on `movementId` and `revision` stops a second copy of
-the same one. A failure inside the transaction rolls the history entry back too.
-
-**Why:** a regulator needs what was sent before an update, and who sent it. Keeping the current
-revision in the movements collection leaves every lookup on it unchanged, so only an audit reads the
-history.
-
-## A document records the software provider as well as the organisation
-
-Beside `orgId`, every document has the `clientId` of the software provider that sent the request (its
+Beside `orgId`, every stored request has the `clientId` of the software provider that sent it (its
 Cognito token's `client_id`, forwarded by the external API) and its `clientName` at the time, or null
-when the external API couldn't look it up. A missing client ID is a 500, not a 400: the external API
+when the external API couldn't look it up. They're on the request, not the entities: they say who
+sent a request, and once entities can be updated, each change can come from a different provider. A missing client ID is a 500, not a 400: the external API
 rejects a token without one, so it's a fault between the two services, not the caller's.
 
 **Why:** an organisation can use more than one software provider, or switch, and what's sent can differ
@@ -108,7 +140,7 @@ conflict: the same organisation's same request through another provider is still
 
 A Collection's `movementId` and a Receipt's `deliveryId` each have a unique index. When a
 `POST /movements/{movementId}/collection` or `POST /deliveries/{deliveryId}/receipt` finds the key taken,
-the stored document's `orgId` and `payloadHash` decide (see `insertOnce`): the same organisation's same
+the `orgId` and `payloadHash` of the request that stored the document decide (see `insertOnce`): the same organisation's same
 request is answered `201` again and nothing more is stored; anything else is `409 Conflict`, and the
 first is kept. The index also stops two concurrent requests both storing one.
 
@@ -117,48 +149,158 @@ or spaces its keys differently is still the same request. An array's order is me
 
 **Why:** a client retrying a request whose response it lost must not be told it conflicts with itself,
 while a different second Collection or Receipt is a conflict with the stored state, not a malformed
-request, and `409` says so. This departs from the
+request, and `409` says so. A stored document whose request is missing can't happen, as the two
+are written together, so it's a 500. This departs from the
 [API standards](../../digital-waste-tracking-api-docs/docs/api/standards.md) §1, which hold off on
 `409` and keep `400` for every client error.
 
 **Risk accepted:** an undocumented receipt (`POST /receipts`) mints a new Delivery ID every time, so it
-has no key to find a resubmission by, and a retry records a second one.
+has no key of its own to find a resubmission by. One sent again as a new request records a second one,
+as do `POST /movements` and `POST /deliveries`.
 
-## An update's reason goes in an `x-reason` header
+## Every history entry is a user's action
 
-`PUT /movements/{movementId}` replaces the whole Movement. When it changes a waste item's
-`classification` or `physicalDetails` (adding or removing an item included), or
-`supportingReferences`, `specialHandlingRequirements` or `brokerOrDealer`, it needs an `x-reason`
-header: not blank, and at most 5,000 characters. Without one, a 400 reports each part changed. The
-reason is stored as the revision's `reasonForChange`.
+Every change to an entity's document has a history entry, in its version's `history` collection,
+referring by `requestId` to the request the user sent. The service never changes a document on its
+own: no derived status, cascade or background fix-up.
 
-An update sending the same data again (its `payloadHash` matches) stores nothing and keeps the
-revision, so a retry doesn't make a new one.
+- **Collecting, delivering or receiving a Movement leaves the Movement untouched.** Each creates its
+  own entity, so a Movement's journey is found from the entities that refer to it (its Collection by
+  `movementId`, its Deliveries by `movementIds`, and their Receipts by those Deliveries'
+  `deliveryId`s), not from its history. A future "Movement delivered" message can be built from the
+  `delivery / created` entry and the Delivery's `movementIds`.
+- **Documents created as a direct result of a request are recorded under it.** The Deliveries one
+  `POST /deliveries` splits a submission into, and the empty Delivery a `POST /receipts` creates,
+  each get an ordinary `created` entry with the user's `requestId`. They're the request's direct
+  result, in its transaction, not a later change of the service's own. Each keeps its own history, as
+  each can later be updated or cancelled on its own.
 
-**Why:** these are DWTC-322's acceptance scenarios. They depart from the
-[API docs' decision log](../../digital-waste-tracking-api-docs/docs/collections/decisions.md)
-D-009 and the target spec, which ask for a reason in the body (`reasonForClassificationChange`) and
-only when a classification changes.
+**Why:** regulators are shown history as the record of what each user did, and only that. Every
+change has to trace back to a request the user sent.
 
-## Another organisation's Movement is a 404, the same as an unknown ID
+**Rejected:**
+
+- **A Movement status** (`CREATED → COLLECTED → DELIVERED → RECEIVED`), updated by those requests:
+  it's a change the user never made to that Movement, it couldn't be worked out from the Movement's
+  own payloads, and one `POST /deliveries` would update many Movements under an optimistic lock, so
+  concurrent requests on one Movement would conflict.
+- **Extra Movement entries** (`delivered`, `received`) with no change of revision: they'd break the
+  unique `{ entityType, entityId, revision }` index, and give history two meanings.
+- **Marking by-products** (e.g. `cause: "undocumented-receipt"`): a field for one case, when the
+  request (`POST /receipts`) or `movementIds: []` already tells. **Not recording the empty Delivery**
+  would leave a revision with no entry.
+
+## History is event-only, in one collection
+
+A history entry says what happened (`action`), to which document (`entityType`, `entityId`, its
+`_id`), at which `revision`, because of which request (`requestId`), when (`createdAt`, the
+document's `updatedAt`), and why (`reason`: the `x-reason` header every `PUT` and `DELETE` sends,
+`Created` for a create). It holds no entity state and no actor, and is never changed once written.
+It's written by `entityStore`, the one place entity documents are written, in the same transaction
+as the change (`recordRequest`), so history and the current state can never disagree. `entityStore` refuses
+to write outside a transaction (`MissingTransactionError`), so a document is never stored without its
+entry, and a route's transaction is `recordRequest`'s, which stores the user's request first.
+
+**Why:**
+
+- **State comes from payloads.** Live documents hold only the few business fields lookups read; the
+  full data is the request payload. Business fields at any revision are worked out again from the
+  payloads, through the version's data module. The IDs that aren't in the body come from the live
+  document instead: a minted `deliveryId` (the non-hazardous Delivery of a `POST /deliveries`, an
+  undocumented Receipt's empty Delivery) and the Movements grouped into a Delivery. IDs are set when
+  a document is created and never change, so history needn't capture them. The target sent in the
+  URL is on the request, in `params`.
+- **One collection.** Every entry has the same shape whatever the entity, so the validator is flat,
+  `entityType` is an enum, everything one request changed is one query by `requestId`, and changing
+  an entity's business fields never touches the history schema.
+- **Refers to the request, doesn't copy it.** Personal data stays in one place (`requests`), where it
+  can be encrypted, given a retention period or restricted without touching history. The actor is on
+  the request, as each change can come from a different software provider.
+- **Immutable.** It's an audit record, like a request, so a message built from an entry is the same
+  whenever it's built.
+- **`reason` is on the entry, not only on the request,** because it's about the change: regulators
+  need to see why each user changed something, next to what changed. It's required, so a create gets
+  a fixed `Created` rather than nothing.
+- **`entityId` is `_id`,** as public IDs aren't always unique: a resubmitted hazardous Movement
+  repeats its `deliveryId`.
+
+**Prepared for:** future updates will use `revision` as an optimistic lock (`updateOne({ _id,
+revision })`, `$inc: { revision: 1 }`, a conflict when nothing matched) and write the entry for the
+new revision. An update sends the whole document, so its business fields come from its own
+payload. `action` already allows `updated` and `cancelled`. A cancel is recorded as `cancelled`
+whichever way the document is cancelled:
+
+- **A Movement or Delivery is cancelled with a soft delete:** an update that sets a field such as
+  `isCancelled`, with a `cancelled` entry. The document stays.
+- **A Collection or Receipt is cancelled by deleting it:** its document is removed, with a
+  `cancelled` entry for the next revision. Its history stays, and what it was for (`movementId` or `deliveryId`) stays
+  on the request that created it, in `params`. Removing it frees its unique key, so a new Collection
+  or Receipt can be recorded for the same target.
+
+The outbox is designed later; whatever its shape, it's written in the same transaction as the
+change.
+
+**Rejected:**
+
+- **A snapshot after the change**: each entity's snapshot has a different shape, forcing one
+  collection per entity or a `oneOf` validator, and every change to an entity's fields would change
+  history's schema, for little gain over the payload.
+- **A snapshot before the change**, as waste-movement-backend's `waste-inputs-history` does: creates
+  have no entry, and an entry pairs one writer's identity with another writer's state.
+- **One collection per entity**: with event-only entries, four identical schemas for no gain.
+- **Copying the payload or actor onto each entry**: a second copy of personal data, repeated for
+  each Delivery one request records.
+
+**Risk accepted:** past business fields aren't stored and have to be recomputed: one read of the
+request's payload, as an update sends the whole document. A duplicate key on the history index would
+be misread as "already stored" by `insertOnce`, but can't happen: a created document's `_id` is new,
+and an update's optimistic lock fails before its entry is written.
+
+## A Movement is changed by `PUT` and `DELETE`, each a new revision with its history entry
+
+`PUT /movements/{movementId}` updates a Movement: the whole body, validated as `POST /movements`
+is. `DELETE /movements/{movementId}` cancels it: a soft delete that sets `isCancelled`, so the
+document and its history stay. Each is stored as "Prepared for" under "History is event-only"
+describes: the request in `requests`, then `entityStore.reviseOne` sets the business fields worked
+out from the body (`isHazardous`, or `isCancelled`), locking on the `revision` read
+(`updateOne({ _id, revision }, { $set, $inc: { revision: 1 } })`), and writes the `updated` or
+`cancelled` entry for the new revision, all in `recordRequest`'s transaction. The document's own
+`requestId` stays the creating request's; the change's is on its entry.
+
+- **The latest body** is the payload of the request on the entry for the document's current
+  revision, so `GET` reads the Movement, that entry and that request. The API's `meta.revision`
+  counts from 1, the stored `revision` from 0.
+- **The same body again changes nothing.** A `PUT` whose `payloadHash` matches the current
+  revision's request is answered `200` and stores nothing, not even its request, as a resubmitted
+  Collection is.
+- **A `DELETE` sends no body,** so its stored request's `payload` is JSON `null`.
+- **Of two changes at once,** the second's lock matches nothing, so it's a `409` and its
+  transaction stores nothing.
+
+**Why:** it's the design history was prepared for, so history and the live document can't disagree,
+and personal data stays only in `requests`.
+
+## Every `PUT` and `DELETE` sends an `x-reason`, as a Display String
+
+The reason is required on every `PUT` and `DELETE`, however much changes, as the API schemas say
+(`schemas/common/reason.schema.json`): an RFC 9651 Display String, `%"…"`, with non-ASCII bytes, `%`
+and `"` percent-encoded as lower-case UTF-8 hex. The service checks it's valid UTF-8, not blank, and
+at most 280 characters once decoded, which the schema's pattern can't count, and stores the decoded
+text as the history entry's `reason`. A missing or invalid one is a `400` pointing at `/x-reason`.
+
+**Why:** a history entry's `reason` is required, so every change needs one, and a Display String
+carries any text, Welsh included, in a header, which only allows ASCII.
+
+**Rejected:** requiring a reason only when certain fields change (a waste item's `classification` or
+`physicalDetails`, `supportingReferences`, `specialHandlingRequirements` or `brokerOrDealer`), as
+DWTC-322's scenarios first asked: a change without one would need a made-up `reason`, and the API
+schemas require it for every change.
+
+## Another organisation's Movement is a 404, the same as an unknown ID; a cancelled one is a 410
 
 Reading, updating or cancelling a Movement another organisation created gets the same `404` as an ID
-that was never issued, word for word.
+that was never issued, word for word. A cancelled Movement's `GET` and `PUT` are `410 Gone`, and so
+is a second `DELETE`. A cancellation can't be undone.
 
-**Why:** a different answer would let anyone find out which Movement IDs exist.
-
-## A Movement is cancelled with `DELETE` and an `x-reason`, and can't be read once cancelled
-
-`DELETE /movements/{movementId}` cancels a Movement. The reason goes in an `x-reason` header, which
-is required, not blank and at most 5,000 characters. Cancelling is a new revision like an update:
-`isCancelled` is true, `reasonForChange` is the reason, the envelope is the cancelling request's, and
-the revision it replaced goes to the history. Nothing is deleted. Once cancelled, the Movement's
-`GET` and `PUT` are `410 Gone`, and so is a second `DELETE`. A cancellation can't be undone.
-
-**Why:** these are DWTC-322's acceptance scenarios. They depart from the
-[API docs' decision log](../../digital-waste-tracking-api-docs/docs/collections/decisions.md)
-D-009, which cancels through the `PUT` with a `cancellation` block, returns a cancelled event from
-its `GET`, and lets `isCancelled: false` restore it. `410` tells a cancelled Movement apart from an
-ID that was never issued, which stays `404`.
-
-**Risk accepted:** the API docs and this service disagree until one of them is changed to match.
+**Why:** a different answer would let anyone find out which Movement IDs exist. `410` tells a
+cancelled Movement apart from an ID that was never issued, as the API schemas' `openapi.json` does.

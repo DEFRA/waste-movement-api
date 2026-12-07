@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Event meta",
+  "description": "About a recorded event, returned beside it by its `GET`.",
+  "examples": [
+    {
+      "revision": 2,
+      "createdAt": "2026-01-15T09:31:02.418Z",
+      "updatedAt": "2026-01-16T11:04:57.120Z"
+    }
+  ],
+  "type": "object",
+  "required": ["revision", "createdAt", "updatedAt"],
+  "properties": {
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "1 when the event is recorded, and 1 more for each correction."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the event was recorded."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the event was last recorded or corrected: the same as `createdAt` until it's corrected."
+    }
+  },
+  "additionalProperties": false
+}

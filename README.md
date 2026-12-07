@@ -61,7 +61,6 @@ OpenAPI spec and storage. It has no Phase 1 (Receipt of Waste) endpoints and no 
 
 Not done yet:
 
-- `waste-movement-external-api` doesn't route any traffic here yet.
 - The bundled OpenAPI spec isn't served (`GET /beta-3/openapi.json`); the spec is in
   [src/versions/beta-3/schemas/openapi.json](src/versions/beta-3/schemas/openapi.json).
 - No Schemathesis or cross-repo UAT coverage for `beta-3`.
@@ -69,6 +68,11 @@ Not done yet:
 ### Where it fits
 
 It works the way `waste-movement-backend` serves the earlier versions:
+
+- **Reached through the external API.**
+  [waste-movement-external-api](https://github.com/DEFRA/waste-movement-external-api) proxies its
+  `/beta-3/*` routes here unchanged (`WASTE_MOVEMENT_API_SERVICE_URL`, by default this service in the same
+  CDP environment), once `beta-3` is in that service's `API_VERSIONS_ENABLED`.
 
 - **Internal, not internet-facing.** Called by
   [waste-movement-external-api](https://github.com/DEFRA/waste-movement-external-api), which authenticates
@@ -100,10 +104,17 @@ src/
     http/              waste-tracking-id-backend client: createMovementId, createDeliveryId
     data/              versionedCollections, loadDataSchemas, syncDataSchemas (collections
                        created from, and checked against, their DB schemas at boot),
-                       entityStore (stamps the envelope, checks a document with ajv, writes it),
-                       storedPayload (payload and payloadHash), insertOnce (a resubmission of the
-                       same request succeeds, a different one is a 409), withTransaction,
-                       isDuplicateKeyError, insertWithRetry (a duplicate key on a retry counts as success)
+                       documentStore (writes a document, mapping MongoDB rejecting it to a
+                       DocumentValidationError), entityStore
+                       (stamps the envelope, writes through documentStore with each
+                       document's history entry, only in a transaction), newEntry
+                       (history-entry.js: one entry per change: what, to which document,
+                       at which revision, by which request), requestStore (a
+                       request's body, its hash and who sent it), recordRequest
+                       (a request and what it created, in one transaction), storedPayload
+                       (payload and payloadHash), insertOnce (a resubmission of the
+                       same request succeeds, a different one is a 409), withTransaction
+                       (the driver re-runs it on a transient error), isDuplicateKeyError
     openapi/           bundle(specPath): an OpenAPI document with every $ref resolved
     client.js          getClient, from the x-dwt-client-id and x-dwt-client-name headers
     organisation.js    getOrganisationId, from the x-dwt-organisation-id header
@@ -116,7 +127,8 @@ src/
     routes/            one file per endpoint, each a function of the version (index.js)
     schemas/           JSON Schemas, examples, openapi.json and the conventions they follow
     checks/            this version's payload checks: rules a schema can't express
-    data/              DATA_GENERATION, movement and delivery data access, and the DB
+    data/              DATA_GENERATION, request, movement, collection, delivery and receipt
+                       data access, and the DB
                        schemas (data/schemas/) of what's stored
     tests/             its integration tests, over real HTTP (unit tests sit beside their code)
 ```
@@ -144,12 +156,20 @@ collections (`<version>-g<N>-*`) are left in MongoDB; drop them by hand once not
 ### Stored data and DATA_GENERATION
 
 Each version stores its data in its own collections, named `<version>-g<DATA_GENERATION>-<name>`,
-e.g. `beta-3-g3-movements`, `-movement-history`, `-collections`, `-deliveries` and `-receipts`. What each holds is
-specified in the version's `data/schemas/`, and enforced: each collection has its schema as a
-MongoDB validator, and every write is checked against it with ajv first. A document keeps the
-request body (`payload`), an envelope (`orgId`, `requestId`, `revision`, `createdAt`,
-`updatedAt`) and only the fields the business logic reads, e.g. a movement's `isHazardous`. See
-the version's `data/schemas/README.md`.
+e.g. `beta-3-g<N>-requests`, `-history`, `-movements`, `-collections`, `-deliveries` and
+`-receipts`. What each
+holds is specified in the version's `data/schemas/`, and enforced: each collection has its schema as
+a MongoDB validator, which alone checks every write. Each accepted request is
+stored once in `requests`: its body (`payload`), `payloadHash`, who sent it (`orgId`,
+`clientId`, `clientName`), and where to (`method`, the route's `path`, and its `params`). The
+entities it created keep an envelope (`orgId`, `requestId`, `revision`, `createdAt`, `updatedAt`)
+and only the fields the business logic reads, e.g. a
+movement's `isHazardous`, and find their request by `requestId`. A request and its entities are
+written in one transaction (`recordRequest`), with a history entry for every document written, each
+referring to the user's request by `requestId`. Why requests are stored apart, how to store one from a
+route, and how to look one up by the `x-request-id` a client quotes are in the version's
+[data/schemas/request/README.md](src/versions/beta-3/data/schemas/request/README.md); history, and
+how to look it up, in [data/schemas/history/README.md](src/versions/beta-3/data/schemas/history/README.md).
 
 **Bump `DATA_GENERATION`** (in the version's `data/generation.js`) for any change to a DB schema
 other than to a `title` or `description`, even a new optional field, and any change to its indexes.
@@ -166,10 +186,19 @@ start. Drop that generation's collections there by hand.
 record per submission. A Movement is collected once and a Delivery received once: a collection's
 `movementId` and a receipt's `deliveryId` are unique, and a second
 `POST /movements/{movementId}/collection` or `POST /deliveries/{deliveryId}/receipt` is a 409,
-unless it's the same request resubmitted (same organisation and `payloadHash`), which gets its 201
-again. Creating a movement retries a failed write, and a retry that finds its `movementId` already
-stored counts as success (the earlier attempt landed, but its acknowledgement was lost). The first
-attempt finding it stored means the ID was minted twice, which is a 500.
+unless it's the same request resubmitted (same organisation and `payloadHash`, read from the stored
+entity's request), which gets its 201 again and stores nothing, not even its own request. A transient
+failure (a network drop, a primary election) re-runs the transaction, and a commit whose result is
+unknown is retried, both by the MongoDB driver; nothing else is retried. A duplicate key when creating
+a movement, recording deliveries or recording an undocumented receipt is a 500: a minted ID taken
+twice, or the external API sending a stored request again with its trace ID (`requestId`).
+
+A Movement is changed by `PUT` (an update, sending the whole body) or `DELETE` (a cancellation, which
+keeps it and marks it `isCancelled`), each giving its reason in an `x-reason` header: an RFC 9651
+Display String, stored decoded on the change's history entry. A change is a new `revision`, locked on
+the one read: of two at once, the second is a 409 and stores nothing. The latest body is on the
+request of the history entry for the current revision. Another organisation's Movement is a 404, as
+for an unknown ID, and a cancelled one is a 410.
 
 ## Requirements
 
@@ -299,7 +328,7 @@ name in `x-dwt-client-name`), which waste-movement-external-api sets. A missing 
 | `GET: /health`                                    | Health (no auth)                           |
 | `POST: /beta-3/movements`                         | Create a Movement                          |
 | `GET: /beta-3/movements/{movementId}`             | Get a Movement                             |
-| `PUT: /beta-3/movements/{movementId}`             | Update a Movement                          |
+| `PUT: /beta-3/movements/{movementId}`             | Update a Movement (needs `x-reason`)       |
 | `DELETE: /beta-3/movements/{movementId}`          | Cancel a Movement (needs `x-reason`)       |
 | `POST: /beta-3/movements/{movementId}/collection` | Record the Collection for a Movement       |
 | `POST: /beta-3/deliveries`                        | Record a Delivery of one or more Movements |
@@ -341,7 +370,8 @@ docker run -e PORT=3001 -p 3001:3001 waste-movement-api
 
 A local environment with:
 
-- MongoDB (required for this service)
+- MongoDB (required for this service), as a replica set: every write is a transaction, which a
+  standalone `mongod` can't run
 - waste-tracking-id-backend (mints movement and delivery IDs)
 - This service, on port 3007
 

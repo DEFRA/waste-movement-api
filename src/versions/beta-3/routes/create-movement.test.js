@@ -1,5 +1,5 @@
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
-import { ObjectId } from 'mongodb'
+import { MongoError, ObjectId } from 'mongodb'
 import { apiCode1 } from '#test/data/api-codes.js'
 import { requestBasicAuthTest1 } from '#test/data/basic-auth.js'
 import { test as routeTest } from '#test/helpers/route-fixtures.js'
@@ -31,27 +31,6 @@ import { collectionName, version } from '../index.js'
 const { apiVersion } = version
 
 const movementCreate = version.movements
-
-const backoffOptionsConfig = vi.hoisted(() => ({
-  numOfAttempts: 3,
-  startingDelay: 1
-}))
-
-// The real options, so the route's retry callback runs, with fewer, faster attempts
-vi.mock('@defra/waste-movement-utils', async () => {
-  const originalModule = await vi.importActual('@defra/waste-movement-utils')
-
-  return {
-    ...originalModule,
-    backoffOptions: (logger) => ({
-      ...originalModule.backoffOptions(
-        logger,
-        backoffOptionsConfig.numOfAttempts
-      ),
-      startingDelay: backoffOptionsConfig.startingDelay
-    })
-  }
-})
 
 vi.mock('#/common/http/waste-tracking.js', () => ({
   createMovementId: vi.fn().mockResolvedValue('26S8EYDJ'),
@@ -163,6 +142,12 @@ const test = routeTest.extend({
 })
 
 describe(`movement Route Tests version: ${apiVersion}`, () => {
+  test.beforeEach(async ({ server }) => {
+    await server.db.collection(collectionName('requests')).deleteMany({})
+    await server.db.collection(collectionName('history')).deleteMany({})
+    await server.db.collection(collectionName('movements')).deleteMany({})
+  })
+
   test('creates a movement', async ({ server }) => {
     const createMovementRecordSpy = vi
       .spyOn(movementCreate, 'createMovementRecord')
@@ -186,13 +171,16 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
     })
     expect(headers['x-request-id']).toEqual(traceId)
     expect(createMovementRecordSpy).toHaveBeenCalledTimes(1)
-    expect(createMovementRecordSpy).toHaveBeenCalledWith(expect.anything(), {
-      movementId: expect.any(String),
-      orgId: forwardedOrganisationId,
-      ...forwardedClient,
-      requestId: traceId,
-      payload: goodPayload
-    })
+    expect(createMovementRecordSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        movementId: expect.any(String),
+        orgId: forwardedOrganisationId,
+        requestId: expect.any(String),
+        payload: goodPayload
+      },
+      { session: expect.anything() }
+    )
   })
 
   test.for([
@@ -259,17 +247,19 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
     })
     expect(headers['content-type']).toContain('application/problem+json')
 
-    expect(createMovementRecordSpy).toHaveBeenCalledTimes(
-      backoffOptionsConfig.numOfAttempts
-    )
+    // Not a transient error, so the transaction isn't re-run
+    expect(createMovementRecordSpy).toHaveBeenCalledTimes(1)
   })
 
-  test('retries a failed write and creates the movement', async ({
+  test('creates the movement when the driver re-runs the transaction after a transient error', async ({
     server
   }) => {
+    // e.g. a network drop or a primary election
+    const transientError = new MongoError(errorMessage)
+    transientError.addErrorLabel('TransientTransactionError')
     const createMovementRecordSpy = vi
       .spyOn(movementCreate, 'createMovementRecord')
-      .mockRejectedValueOnce(new Error(errorMessage))
+      .mockRejectedValueOnce(transientError)
 
     const { statusCode } = await server.inject({
       method: 'POST',
@@ -677,19 +667,57 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
     expect(recordInDb).toEqual({
       _id: expect.any(ObjectId),
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
-      requestId: traceId,
+      requestId: expect.any(String),
       revision: 0,
       createdAt: expect.any(Date),
       updatedAt: recordInDb.createdAt,
-      payload: expect.anything(),
-      payloadHash: hashPayload(payload),
       movementId: '26CLS001',
       isHazardous: true,
-      isCancelled: false,
-      reasonForChange: null
+      isCancelled: false
     })
-    expect(fromPayload(recordInDb.payload)).toEqual(payload)
+
+    const requestInDb = await version.requests.findRequestRecord(
+      server.db,
+      traceId
+    )
+    expect(requestInDb).toEqual({
+      _id: expect.any(ObjectId),
+      requestId: recordInDb.requestId,
+      orgId: forwardedOrganisationId,
+      ...forwardedClient,
+      method: 'POST',
+      path: `/${apiVersion}/movements`,
+      params: {},
+      createdAt: expect.any(Date),
+      payload: expect.anything(),
+      payloadHash: hashPayload(payload)
+    })
+    expect(fromPayload(requestInDb.payload)).toEqual(payload)
+  })
+
+  test('is a 500 when the same trace ID is sent again, storing nothing more (an accepted risk)', async ({
+    server,
+    movements
+  }) => {
+    const send = () =>
+      server.inject({
+        method: 'POST',
+        url: `/${apiVersion}/movements`,
+        payload: goodPayload,
+        headers: {
+          'x-cdp-request-id': traceId,
+          Authorization: `Basic ${requestBasicAuthTest1}`,
+          ...forwardedHeaders
+        }
+      })
+    vi.mocked(createMovementId)
+      .mockResolvedValueOnce('26RTY001')
+      .mockResolvedValueOnce('26RTY002')
+
+    expect((await send()).statusCode).toEqual(HTTP_STATUS.CREATED)
+
+    expect((await send()).statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+    expect(await movements.countDocuments()).toBe(1)
   })
 
   describe('when the movement ID is already stored', () => {
@@ -704,38 +732,11 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
       await movements.deleteMany({ movementId })
     })
 
-    test('counts a retry finding it as the earlier attempt having succeeded', async ({
+    test('is a 500 when the ID was minted twice', async ({
       server,
       movements
     }) => {
-      // The first attempt's write lands, but its acknowledgement is lost
-      const realCreate = movementCreate.createMovementRecord
-      const createMovementRecordSpy = vi
-        .spyOn(movementCreate, 'createMovementRecord')
-        .mockImplementationOnce(async (db, movement) => {
-          await realCreate(db, movement)
-          throw new Error('connection reset')
-        })
-      vi.mocked(createMovementId).mockResolvedValueOnce(movementId)
-
-      const { statusCode, result } = await server.inject({
-        method: 'POST',
-        url: `/${apiVersion}/movements`,
-        payload: goodPayload,
-        headers
-      })
-
-      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-      expect(result.data).toEqual({ movementId })
-      expect(createMovementRecordSpy).toHaveBeenCalledTimes(2)
-      expect(await movements.countDocuments({ movementId })).toBe(1)
-    })
-
-    test('is a 500, not retried, when the first attempt finds it: the ID was minted twice', async ({
-      server,
-      movements
-    }) => {
-      await storeMovements(server.db, [movementId], { orgId: 'another-org' })
+      await storeMovements(server, [movementId], { orgId: 'another-org' })
       const createMovementRecordSpy = vi.spyOn(
         movementCreate,
         'createMovementRecord'
@@ -1882,7 +1883,11 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
           .collection(collectionName('movements'))
           .findOne({ movementId: '26HAZ001' })
 
-        const [storedWasteItem] = fromPayload(recordInDb.payload).wasteItems
+        const { payload } = await version.requests.findRequestRecord(
+          server.db,
+          recordInDb.requestId
+        )
+        const [storedWasteItem] = fromPayload(payload).wasteItems
         expect(recordInDb.isHazardous).toBe(true)
         expect(storedWasteItem.classification.hazardous).toEqual({
           ...hazardousPresent,

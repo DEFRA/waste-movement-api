@@ -3,6 +3,8 @@ import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { getTraceId } from '@defra/hapi-tracing'
 import { notFound } from '@hapi/boom'
 import { insertOnce } from '#/common/data/insert-once.js'
+import { recordRequest } from '#/common/data/record-request.js'
+import { storedRequestOf } from '#/common/stored-request.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
@@ -13,6 +15,43 @@ import {
 } from '#/common/validation/date-time-checks.js'
 
 const receiptDateTime = ['receiptDateTime']
+
+// Stores the request and the Delivery's Receipt, once: the same request again
+// succeeds without storing anything, a different one is a 409
+const storeReceipt = (
+  version,
+  request,
+  { requestId, orgId, client, deliveryId }
+) =>
+  insertOnce(version.logger, {
+    insert: () =>
+      recordRequest(
+        request.mongoClient,
+        request.db,
+        version.requests,
+        storedRequestOf(request, { requestId, orgId, client }),
+        (session) =>
+          version.receipts.createReceiptRecord(
+            request.db,
+            { deliveryId, orgId, requestId },
+            { session }
+          )
+      ),
+    findStored: () =>
+      version.receipts.findReceiptRecord(request.db, deliveryId),
+    findRequest: (storedRequestId) =>
+      version.requests.findRequestRecord(request.db, storedRequestId),
+    request: { orgId, payload: request.payload },
+    conflictMessage: `A receipt has already been recorded for delivery ID: ${deliveryId}`,
+    context: { deliveryId }
+  })
+
+// Logged against each delivered Movement, or the Delivery alone when it has
+// none (an undocumented Receipt's)
+const receiptJourney = (movementIds, deliveryId) =>
+  movementIds.length > 0
+    ? movementIds.map((movementId) => ({ movementId, deliveryId }))
+    : [{ deliveryId }]
 
 export const recordReceipt = (version) => ({
   method: 'POST',
@@ -29,7 +68,7 @@ export const recordReceipt = (version) => ({
     },
     validate: {
       payload: withPayloadChecks(
-        version.validators.request('receipt/record-receipt-request'),
+        version.validators.request('receipt/receipt'),
         emptyIsNotProvided(receiptDateTime),
         notInFuture(receiptDateTime)
       ),
@@ -45,10 +84,11 @@ export const recordReceipt = (version) => ({
     const { deliveryId } = request.params
 
     try {
+      // The trace ID, returned as x-request-id: it links what this request
+      // stores to the logs and to what the client sees
       const requestId = getTraceId() || randomUUID()
       const orgId = getOrganisationId(request)
       const client = getClient(request)
-
       const movementIds = await version.deliveries.findDeliveryMovementIds(
         request.db,
         deliveryId
@@ -61,32 +101,18 @@ export const recordReceipt = (version) => ({
         return notFound(message)
       }
 
-      // A Delivery's Receipt is recorded once: the same request again
-      // succeeds without storing anything, a different one is a 409
-      await insertOnce(version.logger, {
-        insert: () =>
-          version.receipts.createReceiptRecord(request.db, {
-            deliveryId,
-            orgId,
-            ...client,
-            requestId,
-            payload: request.payload
-          }),
-        findStored: () =>
-          version.receipts.findReceiptRecord(request.db, deliveryId),
-        request: { orgId, payload: request.payload },
-        conflictMessage: `A receipt has already been recorded for delivery ID: ${deliveryId}`,
-        context: { deliveryId }
+      await storeReceipt(version, request, {
+        requestId,
+        orgId,
+        client,
+        deliveryId
       })
 
       version.logger.info(
         { deliveryId },
         `Successfully recorded receipt for delivery ${deliveryId}`
       )
-      request.app.journey =
-        movementIds.length > 0
-          ? movementIds.map((movementId) => ({ movementId, deliveryId }))
-          : [{ deliveryId }]
+      request.app.journey = receiptJourney(movementIds, deliveryId)
 
       return h
         .response({ data: { deliveryId }, validation: { warnings: [] } })

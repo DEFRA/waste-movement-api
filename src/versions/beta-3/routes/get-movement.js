@@ -4,23 +4,18 @@ import { getTraceId } from '@defra/hapi-tracing'
 import { fromPayload } from '#/common/data/payload.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
-import { findOwnMovement } from './find-own-movement.js'
+import { findCurrentRequest, findOwnMovement } from './find-own-movement.js'
 
 /**
  * @param {object} movement - the stored document
+ * @param {object} currentRequest - the stored request that left it as it is
  * @returns {object} the 200 response body
  */
-const toResponseBody = ({
-  movementId,
-  revision,
-  createdAt,
-  updatedAt,
-  payload
-}) => ({
+const toResponseBody = ({ revision, createdAt, updatedAt }, { payload }) => ({
   data: fromPayload(payload),
   meta: {
-    movementId,
-    revision,
+    // The API counts from 1, the stored revision from 0
+    revision: revision + 1,
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString()
   }
@@ -32,9 +27,9 @@ export const getMovement = (version) => ({
   options: {
     description: 'Get a Movement',
     notes:
-      'Returns the latest version of a Movement the organisation created, as it was last sent, with which version it is and when it was last changed. Another organisation’s Movement is a 404, as for an ID that has not been issued, and a cancelled one is a 410.',
+      'Returns the latest version of a Movement the organisation created, in the shape `PUT` accepts, with its revision and when it was last changed. Another organisation’s Movement is a 404, as for an ID that has not been issued, and a cancelled one is a 410.',
     validate: {
-      params: version.validators.request('common/movement-id-params')
+      params: version.validators.request('collection/movement-id-params')
     },
     response: {
       status: {
@@ -53,9 +48,14 @@ export const getMovement = (version) => ({
         orgId,
         cancelledMessage: `Movement ${movementId} has been cancelled`
       })
+      const currentRequest = await findCurrentRequest(
+        version,
+        request.db,
+        movement
+      )
 
       return h
-        .response(toResponseBody(movement))
+        .response(toResponseBody(movement, currentRequest))
         .code(HTTP_STATUS.OK)
         .header('x-request-id', requestId)
     } catch (error) {

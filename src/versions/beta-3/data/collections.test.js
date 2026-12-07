@@ -1,8 +1,7 @@
 import { MongoClient, ObjectId } from 'mongodb'
-import { DocumentValidationError } from '#/common/data/entity-store.js'
-import { fromPayload, hashPayload } from '#/common/data/payload.js'
+import { DocumentValidationError } from '#/common/data/document-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
-import { forwardedClient } from '#test/data/organisation-headers.js'
+import { withTransaction } from '#/common/data/with-transaction.js'
 import { collectionName as versionCollectionName, version } from '../index.js'
 
 const collectionName = versionCollectionName('collections')
@@ -12,9 +11,7 @@ const { createCollectionRecord } = version.collections
 const record = {
   movementId: '25HRA0B2',
   orgId: '57aed195-325e-45d5-b1fb-5f201e0324cf',
-  ...forwardedClient,
-  requestId: 'c2d3e4f5-6071-4829-8b3c-4d5e6f7a8b9c',
-  payload: { isDutyOfCareConfirmed: true }
+  requestId: 'c2d3e4f5-6071-4829-8b3c-4d5e6f7a8b9c'
 }
 
 describe('collection data', () => {
@@ -24,7 +21,11 @@ describe('collection data', () => {
 
   beforeAll(async () => {
     await db.dropDatabase()
-    await syncDataSchemas(db, [version.collections], version.logger)
+    await syncDataSchemas(
+      db,
+      [version.collections, version.history],
+      version.logger
+    )
 
     vi.useFakeTimers({ toFake: ['Date'] })
   })
@@ -35,13 +36,22 @@ describe('collection data', () => {
     vi.useRealTimers()
   })
 
-  beforeEach(() => db.collection(collectionName).deleteMany({}))
+  beforeEach(async () => {
+    await db.collection(collectionName).deleteMany({})
+    await db.collection(version.history.collectionName).deleteMany({})
+  })
+
+  // Entities are written in a transaction, as recordRequest's
+  const createIn = (database, toStore) =>
+    withTransaction(client, (session) =>
+      createCollectionRecord(database, toStore, { session })
+    )
 
   describe('createCollectionRecord', () => {
-    it('stores the request as sent, with its envelope, against its movementId', async () => {
+    it('stores its envelope against its movementId, not the request', async () => {
       const now = new Date()
 
-      const result = await createCollectionRecord(db, record)
+      const result = await createIn(db, record)
 
       const recordInDb = await db
         .collection(collectionName)
@@ -50,21 +60,16 @@ describe('collection data', () => {
       expect(recordInDb).toEqual({
         _id: expect.any(ObjectId),
         orgId: record.orgId,
-        clientId: record.clientId,
-        clientName: record.clientName,
         requestId: record.requestId,
         revision: 0,
         createdAt: now,
         updatedAt: now,
-        payload: expect.anything(),
-        payloadHash: hashPayload(record.payload),
         movementId: record.movementId
       })
-      expect(fromPayload(recordInDb.payload)).toEqual(record.payload)
     })
 
     it('finds the Collection stored for a movement', async () => {
-      const stored = await createCollectionRecord(db, record)
+      const stored = await createIn(db, record)
 
       expect(
         await version.collections.findCollectionRecord(db, record.movementId)
@@ -72,10 +77,10 @@ describe('collection data', () => {
     })
 
     it('rejects a second Collection for the same movement, keeping the first', async () => {
-      const first = await createCollectionRecord(db, record)
+      const first = await createIn(db, record)
 
       await expect(
-        createCollectionRecord(db, { ...record, requestId: 'another-request' })
+        createIn(db, { ...record, requestId: 'another-request' })
       ).rejects.toMatchObject({ code: 11000 })
 
       expect(await db.collection(collectionName).find({}).toArray()).toEqual([
@@ -83,9 +88,9 @@ describe('collection data', () => {
       ])
     })
 
-    it('is rejected before the write when it does not match the DB schema', async () => {
+    it('is rejected by MongoDB when it does not match the DB schema', async () => {
       await expect(
-        createCollectionRecord(db, { ...record, movementId: undefined })
+        createIn(db, { ...record, movementId: undefined })
       ).rejects.toBeInstanceOf(DocumentValidationError)
 
       expect(await db.collection(collectionName).countDocuments()).toBe(0)
@@ -99,7 +104,7 @@ describe('collection data', () => {
         })
       }
 
-      await expect(createCollectionRecord(failingDb, record)).rejects.toThrow(
+      await expect(createIn(failingDb, record)).rejects.toThrow(
         mockError.message
       )
     })

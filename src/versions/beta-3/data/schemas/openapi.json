@@ -3,7 +3,7 @@
   "info": {
     "title": "Digital Waste Tracking API — stored data",
     "version": "beta-3",
-    "description": "What `beta-3` stores in MongoDB: one schema per collection (`beta-3-g<N>-<entity>s`), sharing the envelope's fields, with example documents as relaxed Extended JSON. It has no endpoints: it only gathers the DB schemas in one document to browse. Fields are typed with standard `type`, except the BSON-only ones (`_id`, `createdAt`, `updatedAt`, `payload`, `revision`), which use MongoDB's `bsonType` and show as untyped. See README.md beside this file."
+    "description": "What `beta-3` stores in MongoDB: one schema per collection (`beta-3-g<N>-<entity>s`), the entities sharing the envelope's fields and referring by `requestId` to the request that created them, and the history of every change to them, each entry referring to the request behind it, with example documents as relaxed Extended JSON. It has no endpoints: it only gathers the DB schemas in one document to browse. Fields are typed with standard `type`, except the BSON-only ones (`_id`, `createdAt`, `updatedAt`, `payload`, `revision`), which use MongoDB's `bsonType` and show as untyped. See README.md beside this file."
   },
   "paths": {},
   "components": {
@@ -14,9 +14,6 @@
       "movement": {
         "$ref": "./movement/movement.schema.json"
       },
-      "movementHistory": {
-        "$ref": "./movement-history/movement-history.schema.json"
-      },
       "collection": {
         "$ref": "./collection/collection.schema.json"
       },
@@ -25,6 +22,12 @@
       },
       "receipt": {
         "$ref": "./receipt/receipt.schema.json"
+      },
+      "request": {
+        "$ref": "./request/request.schema.json"
+      },
+      "history": {
+        "$ref": "./history/history.schema.json"
       }
     },
     "examples": {
@@ -34,14 +37,8 @@
       "movementCommercial": {
         "$ref": "./movement/movement.examples.json#/commercial"
       },
-      "movementUpdated": {
-        "$ref": "./movement/movement.examples.json#/updated"
-      },
       "movementCancelled": {
         "$ref": "./movement/movement.examples.json#/cancelled"
-      },
-      "movementHistoryUpdatedHousehold": {
-        "$ref": "./movement-history/movement-history.examples.json#/updatedHousehold"
       },
       "collectionWithBrokerAndReferences": {
         "$ref": "./collection/collection.examples.json#/withBrokerAndReferences"
@@ -63,6 +60,66 @@
       },
       "receiptUndocumented": {
         "$ref": "./receipt/receipt.examples.json#/undocumented"
+      },
+      "requestHousehold": {
+        "$ref": "./request/request.examples.json#/household"
+      },
+      "requestCommercial": {
+        "$ref": "./request/request.examples.json#/commercial"
+      },
+      "requestMovementUpdate": {
+        "$ref": "./request/request.examples.json#/movementUpdate"
+      },
+      "requestMovementCancellation": {
+        "$ref": "./request/request.examples.json#/movementCancellation"
+      },
+      "requestCollectionWithBrokerAndReferences": {
+        "$ref": "./request/request.examples.json#/collectionWithBrokerAndReferences"
+      },
+      "requestCollectionMinimal": {
+        "$ref": "./request/request.examples.json#/collectionMinimal"
+      },
+      "requestDeliveries": {
+        "$ref": "./request/request.examples.json#/deliveries"
+      },
+      "requestUndocumentedReceipt": {
+        "$ref": "./request/request.examples.json#/undocumentedReceipt"
+      },
+      "requestReceipt": {
+        "$ref": "./request/request.examples.json#/receipt"
+      },
+      "historyMovementHousehold": {
+        "$ref": "./history/history.examples.json#/movementHousehold"
+      },
+      "historyMovementHouseholdUpdated": {
+        "$ref": "./history/history.examples.json#/movementHouseholdUpdated"
+      },
+      "historyMovementHouseholdCancelled": {
+        "$ref": "./history/history.examples.json#/movementHouseholdCancelled"
+      },
+      "historyMovementCommercial": {
+        "$ref": "./history/history.examples.json#/movementCommercial"
+      },
+      "historyCollectionWithBrokerAndReferences": {
+        "$ref": "./history/history.examples.json#/collectionWithBrokerAndReferences"
+      },
+      "historyCollectionMinimal": {
+        "$ref": "./history/history.examples.json#/collectionMinimal"
+      },
+      "historyDeliveryNonHazardous": {
+        "$ref": "./history/history.examples.json#/deliveryNonHazardous"
+      },
+      "historyDeliveryHazardous": {
+        "$ref": "./history/history.examples.json#/deliveryHazardous"
+      },
+      "historyDeliveryUndocumentedReceipt": {
+        "$ref": "./history/history.examples.json#/deliveryUndocumentedReceipt"
+      },
+      "historyReceiptWithBrokerAndReferences": {
+        "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferences"
+      },
+      "historyReceiptUndocumented": {
+        "$ref": "./history/history.examples.json#/receiptUndocumented"
       }
     }
   }

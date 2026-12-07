@@ -8,6 +8,7 @@ import {
   organisationHeaders
 } from '#test/data/organisation-headers.js'
 import { fromPayload, hashPayload } from '#/common/data/payload.js'
+import { ConcurrentChangeError } from '#/common/data/entity-store.js'
 import {
   brokerOrDealerEntry,
   classification,
@@ -19,10 +20,10 @@ import {
 } from '../schemas/test-helpers.js'
 import {
   movementPayload,
+  readMovement,
   storeCancelledMovement,
   storeMovements
 } from '../data/test-helpers.js'
-import { ConcurrentChangeError } from '../data/movements.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
@@ -34,25 +35,21 @@ const HTTP_STATUS_GONE = 410
 const traceId = 'update-trace-id-123'
 const goodMovementId = '25HRA0B2'
 const otherOrganisationId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
-const reason = 'Weighed at the weighbridge'
+// As sent, an RFC 9651 Display String, and as stored, decoded
+const xReason = '%"Weighed at the weighbridge, d%c5%b5r gwastraff"'
+const reason = 'Weighed at the weighbridge, dŵr gwastraff'
 
 const expectedTypeBase =
   'https://defra.github.io/digital-waste-tracking-api-site/preview/problems/'
 
-// An update changing only what needs no reason
 const correctedPayload = {
   ...movementPayload,
   collectionDateTime: '2026-01-16T10:00:00Z'
 }
 
-// A valid update to each part that needs a reason, with where it's reported
+// A valid update to each part the scenario outlines name
 const withWasteItem = (item) => ({ ...movementPayload, wasteItems: [item] })
-// Hazardous waste needs a consignment note
-const hazardousPayload = {
-  ...withWasteItem(hazardousWasteItem),
-  consignmentNote
-}
-const reasonedChanges = [
+const changes = [
   [
     'wasteItems:classification',
     withWasteItem({
@@ -61,51 +58,48 @@ const reasonedChanges = [
         ...classification,
         wasteDescription: 'Mixed municipal waste, bagged'
       }
-    }),
-    '/wasteItems/0/classification'
+    })
   ],
   [
     'wasteItems:physicalDetails',
     withWasteItem({
       ...wasteItem,
       physicalDetails: { ...physicalDetails, containerCount: 5 }
-    }),
-    '/wasteItems/0/physicalDetails'
+    })
   ],
   [
     'supportingReferences',
-    { ...movementPayload, supportingReferences: [supportingReference] },
-    '/supportingReferences'
+    { ...movementPayload, supportingReferences: [supportingReference] }
   ],
   [
     'specialHandlingRequirements',
-    { ...movementPayload, specialHandlingRequirements: 'Keep upright' },
-    '/specialHandlingRequirements'
+    { ...movementPayload, specialHandlingRequirements: 'Keep upright' }
   ],
   [
     'brokerOrDealer',
     {
       ...movementPayload,
       brokerOrDealer: { isPresent: true, items: [brokerOrDealerEntry] }
-    },
-    '/brokerOrDealer'
+    }
   ]
 ]
 
-const reasonRequired = (pointer) => ({
-  errorType: 'NotProvided',
-  message: "'x-reason' is required for a change to this item",
-  pointer
-})
+const reasonError = (message, errorType) => [
+  { errorType, message, pointer: '/x-reason' }
+]
 
 const test = routeTest.extend({
   // Updates a Movement. Background: they are authenticated and have a valid
-  // API Code.
+  // API Code. The reason goes in `x-reason`, left out when it's null.
   updateMovement: async ({ server }, use) => {
     await use(
       (
         payload,
-        { movementId = goodMovementId, headers = forwardedHeaders } = {}
+        {
+          movementId = goodMovementId,
+          reason = xReason,
+          headers = forwardedHeaders
+        } = {}
       ) =>
         server.inject({
           method: 'PUT',
@@ -114,7 +108,8 @@ const test = routeTest.extend({
           headers: {
             'x-cdp-request-id': traceId,
             Authorization: `Basic ${requestBasicAuthTest1}`,
-            ...headers
+            ...headers,
+            ...(reason === null ? {} : { 'x-reason': reason })
           }
         })
     )
@@ -122,54 +117,40 @@ const test = routeTest.extend({
 
   // Given they have a Movement
   storedMovement: async ({ server }, use) => {
-    await storeMovements(server.db, [goodMovementId], {
+    await storeMovements(server, [goodMovementId], {
       payload: movementPayload
     })
-    await use(
-      await movementService.getMovementRecord(server.db, goodMovementId)
-    )
+    await use(await readMovement(server, goodMovementId))
   },
 
-  // The Movement as stored now
-  readBack: async ({ server }, use) => {
-    await use((movementId = goodMovementId) =>
-      movementService.getMovementRecord(server.db, movementId)
-    )
-  },
-
-  // Expects the Movement to be updated to revision 1 with the payload
-  expectUpdated: async ({ updateMovement, readBack }, use) => {
-    await use(async (payload, headers = forwardedHeaders) => {
-      const { statusCode, result } = await updateMovement(payload, {
-        headers
-      })
+  // Expects the Movement to be updated to its next revision with the payload
+  expectUpdated: async ({ server, updateMovement }, use) => {
+    await use(async (payload, options) => {
+      const { statusCode, result, headers } = await updateMovement(
+        payload,
+        options
+      )
 
       expect(statusCode).toEqual(HTTP_STATUS.OK)
-      expect(result).toEqual({
-        data: { movementId: goodMovementId, revision: 1 },
-        validation: { warnings: [] }
-      })
-      const movement = await readBack()
-      expect(fromPayload(movement.payload)).toEqual(payload)
-      return movement
+      expect(headers['x-request-id']).toEqual(traceId)
+      expect(result).toEqual({ data: null, validation: { warnings: [] } })
+      const stored = await readMovement(server, goodMovementId)
+      expect(stored.movement.revision).toBe(1)
+      expect(stored.body).toEqual(payload)
+      return stored
     })
   },
 
   // Expects the Movement not to be updated, with these errors
-  expectNotUpdated: async ({ server, updateMovement, readBack }, use) => {
-    await use(async (payload, errors, headers = forwardedHeaders) => {
-      const { statusCode, result } = await updateMovement(payload, {
-        headers
-      })
+  expectNotUpdated: async ({ server, updateMovement }, use) => {
+    await use(async (payload, errors, options) => {
+      const before = await readMovement(server, goodMovementId)
+
+      const { statusCode, result } = await updateMovement(payload, options)
 
       expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
       expect(result.errors).toEqual(errors)
-      const movement = await readBack()
-      expect(movement.revision).toBe(0)
-      expect(fromPayload(movement.payload)).toEqual(movementPayload)
-      expect(
-        await movementService.findMovementHistory(server.db, goodMovementId)
-      ).toEqual([])
+      expect(await readMovement(server, goodMovementId)).toEqual(before)
     })
   },
 
@@ -196,55 +177,70 @@ const test = routeTest.extend({
 })
 
 describe(`update movement Route Tests version: ${apiVersion}`, () => {
-  test.beforeEach(async ({ server }) => {
-    await server.db.collection(collectionName('movements')).deleteMany({})
-    await server.db
-      .collection(collectionName('movement-history'))
-      .deleteMany({})
-  })
+  // Before and after, so no other file finds its Movements
+  const clearMovements = ({ server }) =>
+    Promise.all(
+      ['movements', 'requests', 'history'].map((name) =>
+        server.db.collection(collectionName(name)).deleteMany({})
+      )
+    )
+  test.beforeEach(clearMovements)
+  test.afterEach(clearMovements)
 
   describe('Feature: Reporting an update to a Movement', () => {
     describe('Scenario: A Movement is updated', () => {
-      test('updates the Movement with valid details, keeping the version it replaced', async ({
+      test('updates the Movement with valid details, recording who updated it and why', async ({
         server,
         storedMovement,
         expectUpdated
       }) => {
-        const movement = await expectUpdated(correctedPayload, {
-          ...organisationHeaders,
-          ...clientHeaders,
-          'x-dwt-client-id': 'updating-client',
-          'x-dwt-client-name': encodeURIComponent('Updating Systems Ltd')
+        const { movement, history } = await expectUpdated(correctedPayload, {
+          headers: {
+            ...organisationHeaders,
+            ...clientHeaders,
+            'x-dwt-client-id': 'updating-client',
+            'x-dwt-client-name': encodeURIComponent('Updating Systems Ltd')
+          }
         })
 
-        expect(movement).toMatchObject({
+        expect(movement).toEqual({
+          ...storedMovement.movement,
           revision: 1,
-          payloadHash: hashPayload(correctedPayload),
-          reasonForChange: null,
-          // The update's, not the creator's
-          requestId: traceId,
+          updatedAt: expect.any(Date)
+        })
+        expect(history).toEqual([
+          storedMovement.history[0],
+          expect.objectContaining({
+            revision: 1,
+            action: 'updated',
+            requestId: traceId,
+            reason,
+            createdAt: movement.updatedAt
+          })
+        ])
+        expect(
+          await version.requests.findRequestRecord(server.db, traceId)
+        ).toMatchObject({
+          orgId: storedMovement.movement.orgId,
           clientId: 'updating-client',
           clientName: 'Updating Systems Ltd',
-          orgId: storedMovement.orgId,
-          createdAt: storedMovement.createdAt
+          method: 'PUT',
+          path: `/${apiVersion}/movements/{movementId}`,
+          params: { movementId: goodMovementId },
+          payloadHash: hashPayload(correctedPayload)
         })
-        expect(movement.updatedAt.getTime()).toBeGreaterThanOrEqual(
-          storedMovement.updatedAt.getTime()
-        )
-        expect(
-          await movementService.findMovementHistory(server.db, goodMovementId)
-        ).toEqual([{ ...storedMovement, _id: expect.anything() }])
       })
 
       test('works out again whether it is hazardous', async ({
         storedMovement,
         expectUpdated
       }) => {
-        expect(storedMovement.isHazardous).toBe(false)
+        expect(storedMovement.movement.isHazardous).toBe(false)
 
-        const movement = await expectUpdated(hazardousPayload, {
-          ...forwardedHeaders,
-          'x-reason': reason
+        const { movement } = await expectUpdated({
+          ...withWasteItem(hazardousWasteItem),
+          // Hazardous waste needs one
+          consignmentNote
         })
 
         expect(movement.isHazardous).toBe(true)
@@ -297,72 +293,66 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
 
       test("rejects an update to another organisation's Movement, in the same way", async ({
         server,
-        expectNotRecognised,
-        readBack
+        expectNotRecognised
       }) => {
-        await storeMovements(server.db, [goodMovementId], {
+        await storeMovements(server, [goodMovementId], {
           payload: movementPayload,
           orgId: otherOrganisationId
         })
 
         await expectNotRecognised()
 
-        expect((await readBack()).revision).toBe(0)
+        expect(
+          (await readMovement(server, goodMovementId)).movement.revision
+        ).toBe(0)
       })
     })
 
     describe('Scenario Outline: A Movement is updated successfully when x-reason is applied correctly', () => {
-      test.for(reasonedChanges)(
+      test.for(changes)(
         'updates the Movement with valid %s when x-reason is provided',
         async ([, payload], { storedMovement, expectUpdated }) => {
-          const movement = await expectUpdated(payload, {
-            ...forwardedHeaders,
-            'x-reason': reason
-          })
+          const { history } = await expectUpdated(payload)
 
-          expect(movement.reasonForChange).toEqual(reason)
+          expect(history.at(-1).reason).toEqual(reason)
         }
       )
     })
 
     describe("Scenario Outline: A Movement isn't updated when x-reason is applied incorrectly", () => {
-      test.for(reasonedChanges)(
-        'rejects valid %s when x-reason is not provided, saying it is required for the item',
-        async ([, payload, pointer], { storedMovement, expectNotUpdated }) => {
-          await expectNotUpdated(payload, [reasonRequired(pointer)])
+      test.for(changes)(
+        'rejects valid %s when x-reason is not provided, saying it is required',
+        async ([, payload], { storedMovement, expectNotUpdated }) => {
+          await expectNotUpdated(
+            payload,
+            reasonError("'x-reason' is required", 'NotProvided'),
+            { reason: null }
+          )
         }
       )
 
-      test('reports every item changed that needs a reason', async ({
+      test('requires x-reason for any change', async ({
         storedMovement,
         expectNotUpdated
       }) => {
         await expectNotUpdated(
-          {
-            ...hazardousPayload,
-            specialHandlingRequirements: 'Keep upright'
-          },
-          [
-            reasonRequired('/wasteItems/0/classification'),
-            reasonRequired('/specialHandlingRequirements')
-          ]
+          correctedPayload,
+          reasonError("'x-reason' is required", 'NotProvided'),
+          { reason: null }
         )
       })
 
       test.for([
-        ['blank', '  ', "'x-reason' must not be blank"],
-        [
-          'too long',
-          'a'.repeat(5001),
-          "'x-reason' must NOT have more than 5000 characters"
-        ]
+        ['not a Display String', 'Weighed at the weighbridge', 'InvalidFormat'],
+        ['blank', '%"   "', 'InvalidValue'],
+        ['too long', `%"${'a'.repeat(281)}"`, 'OutOfRange']
       ])(
         'rejects an x-reason that is %s',
-        async ([, value, message], { storedMovement, expectNotUpdated }) => {
+        async ([, value, errorType], { storedMovement, expectNotUpdated }) => {
           await expectNotUpdated(
-            reasonedChanges[0][1],
-            [expect.objectContaining({ message, pointer: '/x-reason' })],
-            { ...forwardedHeaders, 'x-reason': value }
+            changes[0][1],
+            [expect.objectContaining({ errorType, pointer: '/x-reason' })],
+            { reason: value }
           )
         }
       )
@@ -371,8 +361,7 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
     describe("Scenario: A cancelled Movement isn't updated", () => {
       test('returns a 410, saying the Movement has been cancelled', async ({
         server,
-        updateMovement,
-        readBack
+        updateMovement
       }) => {
         const cancelled = await storeCancelledMovement(server, goodMovementId)
 
@@ -386,16 +375,17 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
           instance: `/${apiVersion}/movements/${goodMovementId}`,
           requestId: traceId
         })
-        expect(await readBack()).toEqual(cancelled)
+        expect(
+          await movementService.getMovementRecord(server.db, goodMovementId)
+        ).toEqual(cancelled)
       })
     })
   })
 
-  test('changes nothing, keeping its version, when the same data is sent again', async ({
+  test('changes nothing, keeping its revision, when the same data is sent again', async ({
     server,
     storedMovement,
-    updateMovement,
-    readBack
+    updateMovement
   }) => {
     // The same request with its keys in another order, as a retry might be
     const reordered = Object.fromEntries(
@@ -405,22 +395,20 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
     const { statusCode, result } = await updateMovement(reordered)
 
     expect(statusCode).toEqual(HTTP_STATUS.OK)
-    expect(result).toEqual({
-      data: { movementId: goodMovementId, revision: 0 },
-      validation: { warnings: [] }
-    })
-    expect(await readBack()).toEqual(storedMovement)
+    expect(result).toEqual({ data: null, validation: { warnings: [] } })
+    expect(await readMovement(server, goodMovementId)).toEqual(storedMovement)
     expect(
-      await movementService.findMovementHistory(server.db, goodMovementId)
-    ).toEqual([])
+      await version.requests.findRequestRecord(server.db, traceId)
+    ).toBeNull()
   })
 
-  test('returns a 409 when another request changed the Movement at the same time', async ({
+  test('returns a 409, storing nothing, when another request changed the Movement at the same time', async ({
+    server,
     storedMovement,
     updateMovement
   }) => {
     vi.spyOn(movementService, 'updateMovementRecord').mockRejectedValue(
-      new ConcurrentChangeError(goodMovementId)
+      new ConcurrentChangeError()
     )
 
     const { statusCode, result } = await updateMovement(correctedPayload)
@@ -430,6 +418,9 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
       title: 'Conflict',
       detail: expect.stringContaining('changed by another request')
     })
+    expect(
+      await version.requests.findRequestRecord(server.db, traceId)
+    ).toBeNull()
   })
 
   test('returns a 500 when storing the update fails', async ({
@@ -446,16 +437,16 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
   })
 
   test('is a 500, changing nothing, when no software provider was forwarded', async ({
+    server,
     storedMovement,
-    updateMovement,
-    readBack
+    updateMovement
   }) => {
     const { statusCode } = await updateMovement(correctedPayload, {
-      headers: { 'x-dwt-organisation-id': storedMovement.orgId }
+      headers: organisationHeaders
     })
 
     expect(statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
-    expect(await readBack()).toEqual(storedMovement)
+    expect(await readMovement(server, goodMovementId)).toEqual(storedMovement)
   })
 
   test('rejects when no organisation was forwarded (unknown or disabled API code)', async ({
@@ -475,7 +466,7 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
     storedMovement,
     updateMovement
   }) => {
-    breakNextResponse(server, (body) => ({ ...body, data: 'not-an-object' }))
+    breakNextResponse(server, (body) => ({ ...body, data: 'not-null' }))
 
     const { statusCode } = await updateMovement(correctedPayload)
 
@@ -489,9 +480,23 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
       method: 'PUT',
       url: `/${apiVersion}/movements/${goodMovementId}`,
       payload: correctedPayload,
-      headers: forwardedHeaders
+      headers: { ...forwardedHeaders, 'x-reason': xReason }
     })
 
     expect(statusCode).toEqual(HTTP_STATUS.UNAUTHORIZED)
+  })
+
+  test('stores the body as sent', async ({
+    server,
+    storedMovement,
+    expectUpdated
+  }) => {
+    await expectUpdated(correctedPayload)
+
+    const { payload } = await version.requests.findRequestRecord(
+      server.db,
+      traceId
+    )
+    expect(fromPayload(payload)).toEqual(correctedPayload)
   })
 })

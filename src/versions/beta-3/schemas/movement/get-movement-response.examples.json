@@ -1,6 +1,6 @@
 {
   "commercial": {
-    "summary": "A commercial Movement changed once",
+    "summary": "Commercial producer of hazardous waste, with consignment note, broker or dealer, supporting references and special handling",
     "value": {
       "data": {
         "producer": {
@@ -129,15 +129,14 @@
         }
       },
       "meta": {
-        "movementId": "25HRA0B2",
         "revision": 1,
-        "createdAt": "2026-01-15T09:31:02.000Z",
-        "updatedAt": "2026-01-16T11:02:45.000Z"
+        "createdAt": "2026-01-15T09:31:02.418Z",
+        "updatedAt": "2026-01-15T09:31:02.418Z"
       }
     }
   },
   "household": {
-    "summary": "A household Movement as created",
+    "summary": "Household producer, minimal",
     "value": {
       "data": {
         "producer": {
@@ -210,10 +209,9 @@
         ]
       },
       "meta": {
-        "movementId": "25HRA0B3",
-        "revision": 0,
-        "createdAt": "2026-01-15T09:31:02.000Z",
-        "updatedAt": "2026-01-15T09:31:02.000Z"
+        "revision": 1,
+        "createdAt": "2026-01-15T09:31:02.418Z",
+        "updatedAt": "2026-01-15T09:31:02.418Z"
       }
     }
   }

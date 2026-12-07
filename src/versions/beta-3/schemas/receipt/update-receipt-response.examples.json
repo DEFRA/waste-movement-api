@@ -1,0 +1,11 @@
+{
+  "withBrokerAndReferences": {
+    "summary": "With broker or dealer and a weighbridge reference",
+    "value": {
+      "data": null,
+      "validation": {
+        "warnings": []
+      }
+    }
+  }
+}

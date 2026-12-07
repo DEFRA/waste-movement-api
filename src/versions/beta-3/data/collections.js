@@ -1,11 +1,10 @@
-import { storedPayload } from '#/common/data/payload.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 
 const logger = createLogger()
 
 /**
  * The collection data access for one MongoDB collection, e.g.
- * `beta-3-g3-collections`. Its schema and indexes are in schemas/collection/.
+ * `beta-3-g<N>-collections`. Its schema and indexes are in schemas/collection/.
  *
  * @param {ReturnType<typeof import('#/common/data/entity-store.js').entityStore>} store
  */
@@ -29,17 +28,15 @@ export const collectionData = (store) => ({
    * already stored is a duplicate key error.
    *
    * @param {import('mongodb').Db} db
-   * @param {{ movementId: string, payload: object } & import('#/common/data/entity-store.js').Envelope} collection -
-   * `payload` is the request body
+   * @param {{ movementId: string } & import('#/common/data/entity-store.js').Envelope} collection -
+   * its request is stored apart (see recordRequest)
+   * @param {import('mongodb').InsertOneOptions} [options] - e.g. a session
    * @returns {Promise<object>} the stored document
    */
-  createCollectionRecord: async (db, { movementId, payload, ...envelope }) => {
+  createCollectionRecord: async (db, { movementId, ...envelope }, options) => {
     try {
-      const document = store.newDocument(envelope, {
-        ...storedPayload(payload),
-        movementId
-      })
-      await store.insertOne(db, document)
+      const document = store.newDocument(envelope, { movementId })
+      await store.insertOne(db, document, options)
 
       return document
     } catch (error) {

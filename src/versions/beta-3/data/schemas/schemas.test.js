@@ -9,6 +9,7 @@ import {
   loadDataExamples
 } from '#/common/data/data-schemas.js'
 import { fromPayload } from '#/common/data/payload.js'
+import { recordRequest } from '#/common/data/record-request.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
 import { bundle } from '#/common/openapi/bundle.js'
 import { collectFiles } from '#/common/validation/schema-registry.js'
@@ -70,9 +71,10 @@ describe('DB schemas', () => {
     expect(entityNames(schemaRoot)).toEqual([
       'collection',
       'delivery',
+      'history',
       'movement',
-      'movement-history',
-      'receipt'
+      'receipt',
+      'request'
     ])
   })
 
@@ -128,15 +130,14 @@ describe('DB schemas', () => {
     }
   )
 
-  describe.each(entityNames(schemaRoot))('%s', (name) => {
-    // An entity sharing another's schema refers to it whole, e.g.
-    // movement-history to movement, so the fields are checked there
-    const schema = readSchema(name)
-    const { properties } = schema.$ref
-      ? JSON.parse(
-          readFileSync(path.resolve(schemaRoot, name, schema.$ref), 'utf-8')
-        )
-      : schema
+  // A request isn't an entity: it's what created one, and never changes. A
+  // history entry isn't either: it's a change to one, and never changes.
+  const entities = entityNames(schemaRoot).filter(
+    (name) => !['request', 'history'].includes(name)
+  )
+
+  describe.each(entities)('%s', (name) => {
+    const { properties } = readSchema(name)
 
     test("refers to every one of the envelope's fields", () => {
       expect(envelopeFields.map((field) => properties[field]?.$ref)).toEqual(
@@ -145,14 +146,6 @@ describe('DB schemas', () => {
         )
       )
     })
-  })
-
-  test('movement history has the movement schema, under its own title and description', () => {
-    const withoutDocs = ({ title, description, ...shape }) => shape
-
-    expect(withoutDocs(dataSchemas['movement-history'].schema)).toEqual(
-      withoutDocs(dataSchemas.movement.schema)
-    )
   })
 
   describe.each(Object.keys(dataSchemas))('%s indexes', (name) => {
@@ -189,11 +182,6 @@ describe('DB schemas', () => {
 
       test('has at least one', () => {
         expect(examples.length).toBeGreaterThan(0)
-      })
-
-      test.each(examples)('%s matches the schema', (_, { value }) => {
-        const { validate } = dataSchemas[name]
-        expect(validate(value), JSON.stringify(validate.errors)).toBe(true)
       })
 
       test('MongoDB stores every one under the schema as its validator', async () => {
@@ -250,12 +238,12 @@ describe('openapi.json', () => {
 describe('every API request example, stored through its data module', () => {
   const client = new MongoClient(process.env.MONGO_URI)
   const db = client.db('beta-3-data-round-trip-test')
-  const { movements, collections, deliveries, receipts } = version
-  const envelope = {
+  const { requests, history, movements, collections, deliveries, receipts } =
+    version
+  const sender = {
     orgId: 'org',
     clientId: 'client',
-    clientName: null,
-    requestId: 'request'
+    clientName: null
   }
 
   const apiExamples = (name) =>
@@ -265,15 +253,68 @@ describe('every API request example, stored through its data module', () => {
       )
     )
 
-  // Each example is stored under its own ID, as the unique indexes need
-  const findStored = (data, filter) =>
-    db.collection(data.collectionName).findOne(filter)
+  // Stores the request, sent to `path` with `params`, and what `work`
+  // writes, as a route would. Each example is stored under its own IDs, as
+  // the unique indexes need.
+  const store = (requestId, { path, params = {} }, payload, work) =>
+    recordRequest(
+      client,
+      db,
+      requests,
+      { ...sender, requestId, method: 'POST', path, params, payload },
+      (session) => work({ orgId: sender.orgId, requestId }, { session })
+    )
+
+  // The body of the request an entity's document refers to
+  const storedPayload = async (data, filter) => {
+    const { requestId } = await db
+      .collection(data.collectionName)
+      .findOne(filter)
+    const request = await requests.findRequestRecord(db, requestId)
+    return fromPayload(request.payload)
+  }
+
+  // A document's only history entry is its creation, at its revision,
+  // referring to a stored request
+  const expectCreatedEntry = async (entityType, document) => {
+    const [entry, ...more] = await history.findEntityHistory(
+      db,
+      entityType,
+      document._id
+    )
+
+    expect(more).toEqual([])
+    expect(entry).toMatchObject({
+      entityType,
+      entityId: document._id,
+      revision: document.revision,
+      action: 'created',
+      requestId: document.requestId,
+      reason: 'Created',
+      createdAt: document.updatedAt
+    })
+    expect(await requests.findRequestRecord(db, entry.requestId)).not.toBeNull()
+  }
+
+  // Every document matching `filter`, of which there's at least one, has only
+  // its created entry
+  const expectCreatedHistory = async (data, entityType, filter) => {
+    const documents = await db
+      .collection(data.collectionName)
+      .find(filter)
+      .toArray()
+
+    expect(documents.length).toBeGreaterThan(0)
+    await Promise.all(
+      documents.map((document) => expectCreatedEntry(entityType, document))
+    )
+  }
 
   beforeAll(async () => {
     await db.dropDatabase()
     await syncDataSchemas(
       db,
-      [movements, collections, deliveries, receipts],
+      [requests, history, movements, collections, deliveries, receipts],
       version.logger
     )
   })
@@ -283,38 +324,53 @@ describe('every API request example, stored through its data module', () => {
     await client.close()
   })
 
-  describe.each(apiExamples('creation/create-movement-request'))(
+  describe.each(apiExamples('movement/movement'))(
     'movement: %s',
     (name, { value }) => {
       test('is stored as sent', async () => {
         const movementId = `movement-${name}`
 
-        await movements.createMovementRecord(db, {
-          ...envelope,
+        await store(
           movementId,
-          payload: value
-        })
+          { path: '/beta-3/movements' },
+          value,
+          (envelope, options) =>
+            movements.createMovementRecord(
+              db,
+              { ...envelope, movementId, payload: value },
+              options
+            )
+        )
 
-        const stored = await findStored(movements, { movementId })
-        expect(fromPayload(stored.payload)).toEqual(value)
+        expect(await storedPayload(movements, { movementId })).toEqual(value)
+        await expectCreatedHistory(movements, 'movement', { movementId })
       })
     }
   )
 
-  describe.each(apiExamples('collection/record-collection-request'))(
+  describe.each(apiExamples('collection/collection'))(
     'collection: %s',
     (name, { value }) => {
       test('is stored as sent', async () => {
         const movementId = `collection-${name}`
 
-        await collections.createCollectionRecord(db, {
-          ...envelope,
+        await store(
           movementId,
-          payload: value
-        })
+          {
+            path: '/beta-3/movements/{movementId}/collection',
+            params: { movementId }
+          },
+          value,
+          (envelope, options) =>
+            collections.createCollectionRecord(
+              db,
+              { ...envelope, movementId },
+              options
+            )
+        )
 
-        const stored = await findStored(collections, { movementId })
-        expect(fromPayload(stored.payload)).toEqual(value)
+        expect(await storedPayload(collections, { movementId })).toEqual(value)
+        await expectCreatedHistory(collections, 'collection', { movementId })
       })
     }
   )
@@ -322,57 +378,66 @@ describe('every API request example, stored through its data module', () => {
   describe.each(apiExamples('delivery/record-delivery-request'))(
     'delivery: %s',
     (name, { value }) => {
-      test('is stored as sent by every Delivery it records', async () => {
+      test('is stored once, as sent, for every Delivery it records', async () => {
         const requestId = `delivery-${name}`
         const [first, ...rest] = value.movementIds
+        const groupings = [
+          {
+            deliveryId: requestId,
+            movementIds: [first],
+            wasteType: 'NON_HAZARDOUS'
+          },
+          ...rest.map((movementId) => ({
+            deliveryId: movementId,
+            movementIds: [movementId],
+            wasteType: 'HAZARDOUS'
+          }))
+        ]
 
-        await deliveries.createDeliveryRecords(
-          db,
-          client,
-          { ...envelope, requestId, payload: value },
-          [
-            {
-              deliveryId: requestId,
-              movementIds: [first],
-              wasteType: 'NON_HAZARDOUS'
-            },
-            ...rest.map((movementId) => ({
-              deliveryId: movementId,
-              movementIds: [movementId],
-              wasteType: 'HAZARDOUS'
-            }))
-          ]
+        await store(
+          requestId,
+          { path: '/beta-3/deliveries' },
+          value,
+          (envelope, options) =>
+            deliveries.createDeliveryRecords(db, envelope, groupings, options)
         )
 
-        const stored = await db
-          .collection(deliveries.collectionName)
-          .find({ requestId })
-          .toArray()
-        expect(stored).toHaveLength(value.movementIds.length)
-        stored.forEach((document) =>
-          expect(fromPayload(document.payload)).toEqual(value)
-        )
+        expect(
+          await db
+            .collection(deliveries.collectionName)
+            .countDocuments({ requestId })
+        ).toBe(value.movementIds.length)
+        expect(
+          await storedPayload(deliveries, { deliveryId: requestId })
+        ).toEqual(value)
+        await expectCreatedHistory(deliveries, 'delivery', { requestId })
       })
     }
   )
 
   describe.each([
-    ...apiExamples('receipt/record-receipt-request'),
-    ...apiExamples('receipt/record-receipt-undocumented-request').map(
-      ([name, example]) => [`undocumented ${name}`, example]
-    )
+    ...apiExamples('receipt/receipt'),
+    ...apiExamples('receipt/receipt-undocumented').map(([name, example]) => [
+      `undocumented ${name}`,
+      example
+    ])
   ])('receipt: %s', (name, { value }) => {
     test('is stored as sent', async () => {
       const deliveryId = `receipt-${name}`
 
-      await receipts.createReceiptRecord(db, {
-        ...envelope,
-        deliveryId,
-        payload: value
-      })
+      const route = name.startsWith('undocumented')
+        ? { path: '/beta-3/receipts' }
+        : {
+            path: '/beta-3/deliveries/{deliveryId}/receipt',
+            params: { deliveryId }
+          }
 
-      const stored = await findStored(receipts, { deliveryId })
-      expect(fromPayload(stored.payload)).toEqual(value)
+      await store(deliveryId, route, value, (envelope, options) =>
+        receipts.createReceiptRecord(db, { ...envelope, deliveryId }, options)
+      )
+
+      expect(await storedPayload(receipts, { deliveryId })).toEqual(value)
+      await expectCreatedHistory(receipts, 'receipt', { deliveryId })
     })
   })
 })

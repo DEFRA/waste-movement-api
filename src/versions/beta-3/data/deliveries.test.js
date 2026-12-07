@@ -1,8 +1,7 @@
 import { MongoClient, ObjectId } from 'mongodb'
-import { DocumentValidationError } from '#/common/data/entity-store.js'
-import { fromPayload, hashPayload } from '#/common/data/payload.js'
+import { DocumentValidationError } from '#/common/data/document-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
-import { forwardedClient } from '#test/data/organisation-headers.js'
+import { withTransaction } from '#/common/data/with-transaction.js'
 import {
   dataSchemas,
   collectionName as versionCollectionName,
@@ -21,13 +20,11 @@ const {
 
 const orgId = '57aed195-325e-45d5-b1fb-5f201e0324cf'
 const requestId = 'e4f5a6b7-8293-4a4b-8d5e-6f7a8b9c0d1e'
-const payload = { movementIds: ['25HRA0B1', '25HRA0B2', '25HRA0B4'] }
-const request = { orgId, ...forwardedClient, requestId, payload }
-// An undocumented receipt's delivery keeps the POST /receipts request
+const envelope = { orgId, requestId }
+// An undocumented receipt's delivery reads the POST /receipts request
 const undocumented = {
   deliveryId: '25KMT4Z9',
   orgId,
-  ...forwardedClient,
   requestId,
   payload: { reasonForNoDeliveryId: 'No delivery was recorded' }
 }
@@ -40,19 +37,29 @@ const failingDb = (error) => ({
 
 describe('delivery data', () => {
   // Connects on its first operation. The shared in-memory MongoDB is a
-  // replica set, because createDeliveryRecords writes in a transaction.
+  // replica set, because deliveries are written in recordRequest's
+  // transaction.
   const client = new MongoClient(process.env.MONGO_URI)
   const db = client.db(`${version.apiVersion}-data-test`)
   const deliveriesCollection = db.collection(collectionName)
 
+  // Entities are written in a transaction, as recordRequest's
+  const createIn = (database, groupings) =>
+    withTransaction(client, (session) =>
+      createDeliveryRecords(database, envelope, groupings, { session })
+    )
+
+  const createUndocumentedIn = (database, delivery) =>
+    withTransaction(client, (session) =>
+      createUndocumentedDeliveryRecord(database, delivery, { session })
+    )
+
   const store = (deliveryId, movementIds, wasteType = 'NON_HAZARDOUS') =>
-    createDeliveryRecords(db, client, request, [
-      { deliveryId, movementIds, wasteType }
-    ])
+    createIn(db, [{ deliveryId, movementIds, wasteType }])
 
   beforeAll(async () => {
     await db.dropDatabase()
-    await syncDataSchemas(db, [data], version.logger)
+    await syncDataSchemas(db, [data, version.history], version.logger)
 
     vi.useFakeTimers({ toFake: ['Date'] })
   })
@@ -63,7 +70,10 @@ describe('delivery data', () => {
     vi.useRealTimers()
   })
 
-  beforeEach(() => deliveriesCollection.deleteMany({}))
+  beforeEach(async () => {
+    await deliveriesCollection.deleteMany({})
+    await db.collection(version.history.collectionName).deleteMany({})
+  })
 
   describe('findDeliveryMovementIds', () => {
     it('returns the movement ids delivered under the delivery id', async () => {
@@ -85,7 +95,7 @@ describe('delivery data', () => {
     })
 
     it("returns an empty list for an undocumented receipt's delivery", async () => {
-      await createUndocumentedDeliveryRecord(db, undocumented)
+      await createUndocumentedIn(db, undocumented)
 
       const result = await findDeliveryMovementIds(db, '25KMT4Z9')
 
@@ -100,10 +110,10 @@ describe('delivery data', () => {
   })
 
   describe('createUndocumentedDeliveryRecord', () => {
-    it("stores an empty delivery with the undocumented receipt's request", async () => {
+    it("stores an empty delivery referring to the undocumented receipt's request", async () => {
       const now = new Date()
 
-      const result = await createUndocumentedDeliveryRecord(db, undocumented)
+      const result = await createUndocumentedIn(db, undocumented)
 
       expect(result).toEqual({ deliveryId: '25KMT4Z9' })
       expect(
@@ -111,13 +121,10 @@ describe('delivery data', () => {
       ).toEqual({
         _id: expect.any(ObjectId),
         orgId,
-        ...forwardedClient,
         requestId,
         revision: 0,
         createdAt: now,
         updatedAt: now,
-        payload: expect.anything(),
-        payloadHash: hashPayload(undocumented.payload),
         deliveryId: '25KMT4Z9',
         movementIds: [],
         wasteType: 'NON_HAZARDOUS'
@@ -125,7 +132,7 @@ describe('delivery data', () => {
     })
 
     it("is hazardous when any of the receipt's waste items declares hazardous properties", async () => {
-      await createUndocumentedDeliveryRecord(db, {
+      await createUndocumentedIn(db, {
         ...undocumented,
         payload: { wasteItems: [wasteItem, hazardousWasteItem] }
       })
@@ -139,7 +146,7 @@ describe('delivery data', () => {
       const mockError = new Error('Database error')
 
       await expect(
-        createUndocumentedDeliveryRecord(failingDb(mockError), undocumented)
+        createUndocumentedIn(failingDb(mockError), undocumented)
       ).rejects.toThrow(mockError.message)
     })
   })
@@ -163,10 +170,12 @@ describe('delivery data', () => {
       }
     ]
 
-    it('stores every delivery in input order, sharing the request and its requestId', async () => {
+    const storeInTransaction = (toStore) => createIn(db, toStore)
+
+    it('stores every delivery in input order, sharing the requestId', async () => {
       const now = new Date()
 
-      const result = await createDeliveryRecords(db, client, request, groupings)
+      const result = await createIn(db, groupings)
 
       const recordsInDb = await deliveriesCollection
         .find({ requestId })
@@ -177,34 +186,26 @@ describe('delivery data', () => {
         groupings.map((grouping) => ({
           _id: expect.any(ObjectId),
           orgId,
-          ...forwardedClient,
           requestId,
           revision: 0,
           createdAt: now,
           updatedAt: now,
-          payload: expect.anything(),
-          payloadHash: hashPayload(payload),
           ...grouping
         }))
       )
-      recordsInDb.forEach((record) =>
-        expect(fromPayload(record.payload)).toEqual(payload)
-      )
     })
 
-    it('is rejected before the write when it does not match the DB schema', async () => {
+    it('is rejected by MongoDB when it does not match the DB schema', async () => {
       const [nonHazardous] = groupings
 
       await expect(
-        createDeliveryRecords(db, client, request, [
-          { ...nonHazardous, wasteType: 'UNKNOWN' }
-        ])
+        createIn(db, [{ ...nonHazardous, wasteType: 'UNKNOWN' }])
       ).rejects.toBeInstanceOf(DocumentValidationError)
 
       expect(await deliveriesCollection.countDocuments()).toBe(0)
     })
 
-    describe('when a write fails part-way through the batch', () => {
+    describe('when a write fails part-way through the batch, in a transaction', () => {
       // Rejects the second delivery, after the first has been written, then
       // puts the collection's own validator back.
       const schemaValidator = { $jsonSchema: dataSchemas.delivery.schema }
@@ -220,20 +221,16 @@ describe('delivery data', () => {
       afterEach(() => setValidator(schemaValidator))
 
       it('writes none of the deliveries', async () => {
-        await expect(
-          createDeliveryRecords(db, client, request, groupings)
-        ).rejects.toThrow()
+        await expect(storeInTransaction(groupings)).rejects.toThrow()
 
         expect(await deliveriesCollection.countDocuments()).toBe(0)
       })
 
       it('leaves exactly one copy of each delivery once a retry succeeds', async () => {
-        await expect(
-          createDeliveryRecords(db, client, request, groupings)
-        ).rejects.toThrow()
+        await expect(storeInTransaction(groupings)).rejects.toThrow()
         await setValidator(schemaValidator)
 
-        await createDeliveryRecords(db, client, request, groupings)
+        await storeInTransaction(groupings)
 
         const recordsInDb = await deliveriesCollection
           .find({}, { projection: { _id: 0, deliveryId: 1 } })
@@ -247,9 +244,9 @@ describe('delivery data', () => {
     it('handles database errors', async () => {
       const mockError = new Error('Database error')
 
-      await expect(
-        createDeliveryRecords(failingDb(mockError), client, request, groupings)
-      ).rejects.toThrow(mockError.message)
+      await expect(createIn(failingDb(mockError), groupings)).rejects.toThrow(
+        mockError.message
+      )
     })
   })
 })

@@ -1,40 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Get movement response",
-  "description": "Response returned by `GET /movements/{movementId}`: the latest version of a Movement, as it was last sent, and which version that is.",
+  "description": "Response returned by `GET /movements/{movementId}`.",
   "type": "object",
   "required": ["data", "meta"],
   "properties": {
     "data": {
-      "$ref": "../creation/create-movement-request.schema.json",
-      "description": "The Movement as it was last sent: the body of its `POST /movements`. The same data, though not necessarily the same bytes: whitespace isn't kept, and numbers may be rewritten (`1.0` as `1`)."
+      "$ref": "movement.schema.json",
+      "description": "The Movement in the shape `PUT /movements/{movementId}` accepts: the body of the request that last recorded or corrected it."
     },
     "meta": {
-      "type": "object",
-      "description": "Which version of the Movement this is, and when it was recorded.",
-      "required": ["movementId", "revision", "createdAt", "updatedAt"],
-      "properties": {
-        "movementId": {
-          "$ref": "../common/movement-id.schema.json",
-          "description": "The Movement's ID."
-        },
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "The Movement's version: 0 as created, and one more each time it's changed."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "When the Movement was created."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "When this version was recorded: the Movement's last change. Its `createdAt` until it's changed."
-        }
-      },
-      "additionalProperties": false
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the Movement's record."
     }
   },
   "additionalProperties": false

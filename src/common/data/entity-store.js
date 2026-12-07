@@ -1,124 +1,201 @@
+import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { ObjectId } from 'mongodb'
+import { documentStore } from './document-store.js'
+import { ACTION, CREATED_REASON, newEntry } from './history-entry.js'
 
 /**
- * A document that doesn't match its DB schema: our bug, never the caller's,
- * so it's a 500. Thrown before the write, so nothing is stored.
- */
-export class DocumentValidationError extends Error {
-  constructor(collectionName, errors) {
-    super(`Document does not match the schema of ${collectionName}`)
-    this.name = 'DocumentValidationError'
-    // Only what locates the mismatch, never the document's values
-    this.errors = errors.map(
-      ({ instancePath, schemaPath, keyword, params }) => ({
-        instancePath,
-        schemaPath,
-        keyword,
-        params
-      })
-    )
-  }
-}
-
-/**
- * Who sent the request creating a document.
+ * What every entity's document carries about the request that created it.
+ * Who sent it, and what was sent, is on that request's own document (see
+ * request-store.js), found by `requestId`.
  *
  * @typedef {object} Envelope
- * @property {string} orgId - the organisation
- * @property {string} clientId - the software provider (see client.js)
- * @property {string | null} clientName - its name, when known
+ * @property {string} orgId - the organisation the entity belongs to
  * @property {string} requestId - the `x-request-id` of the request
  */
 
 /**
+ * An entity written outside a transaction: without one, the document could
+ * commit while its history entry fails, so nothing is written. A session
+ * alone isn't enough, as it may have no transaction started. Our bug, never
+ * the caller's, so it's a 500.
+ */
+export class MissingTransactionError extends Error {
+  constructor(collectionName) {
+    super(
+      `Writes to ${collectionName} need a session in a transaction, e.g. recordRequest's`
+    )
+    this.name = 'MissingTransactionError'
+  }
+}
+
+/**
+ * Another request changed the document between this one reading it and
+ * writing its own change, so its `revision` no longer matched: a 409,
+ * through the route's error handling. Nothing this request sent is stored.
+ */
+export class ConcurrentChangeError extends Error {
+  constructor() {
+    super(
+      'It was changed by another request at the same time. Request it again before resending the change'
+    )
+    this.name = 'ConcurrentChangeError'
+    this.statusCode = HTTP_STATUS.CONFLICT
+  }
+}
+
+/**
  * The one place an entity's documents are written: each is stamped with the
- * envelope every document carries, checked against the entity's DB schema,
- * then inserted.
+ * envelope every entity carries, then written through documentStore, with
+ * its history entry in the same transaction. Every write must be in a
+ * transaction, which for a route is recordRequest's, so the document, its
+ * entry and the request the entry names (by the document's `requestId`) are
+ * stored together.
  *
- * Every document starts at `revision` 0. An entity that can be changed is
- * replaced by its next revision (replaceOne): see movements.js.
+ * Every document starts at `revision` 0, and its `revision` is always that of
+ * its latest history entry. A change (reviseOne) locks on `revision` and
+ * writes the entry for the next one.
  *
- * @param {string} collectionName - e.g. `beta-3-g3-movements`
+ * @param {string} collectionName - e.g. `beta-3-g<N>-movements`
  * @param {import('./data-schemas.js').DataSchema} dataSchema
  * @param {object} logger
+ * @param {object} options
+ * @param {string} options.entityType - its history entries' `entityType`,
+ * e.g. 'movement'
+ * @param {ReturnType<typeof documentStore>} options.history - the version's
+ * history collection
  */
-export const entityStore = (collectionName, dataSchema, logger) => {
-  const assertValid = (document) => {
-    if (!dataSchema.validate(document)) {
-      const error = new DocumentValidationError(
-        collectionName,
-        dataSchema.validate.errors
-      )
-      logger.error(
-        { collection: collectionName, errors: error.errors },
-        error.message
-      )
-      throw error
+export const entityStore = (
+  collectionName,
+  dataSchema,
+  logger,
+  { entityType, history }
+) => {
+  const documents = documentStore(collectionName, dataSchema, logger)
+
+  // The session to write the documents and their entries in, which must be
+  // in a transaction
+  const sessionFor = (options) => {
+    const session = options?.session
+    if (!session?.inTransaction()) {
+      throw new MissingTransactionError(collectionName)
     }
+    return session
   }
 
   return {
-    collectionName,
-
-    dataSchema,
+    ...documents,
 
     /**
-     * A new document: the envelope plus the entity's own fields (its payload
-     * and business fields). Its `_id` is internal, never exposed: the entity's
-     * public ID is one of its own fields.
+     * Inserts a document and its `created` history entry.
+     *
+     * @param {import('mongodb').Db} db
+     * @param {object} document - from newDocument
+     * @param {import('mongodb').InsertOneOptions} options - with the session of
+     * recordRequest's transaction
+     */
+    insertOne: async (db, document, options) => {
+      const session = sessionFor(options)
+      await documents.insertOne(db, document, options)
+      await history.insertOne(
+        db,
+        newEntry(entityType, document, ACTION.CREATED, CREATED_REASON),
+        { session }
+      )
+    },
+
+    /**
+     * Inserts documents and their `created` history entries.
+     *
+     * @param {import('mongodb').Db} db
+     * @param {object[]} documentsToInsert - from newDocument
+     * @param {import('mongodb').BulkWriteOptions} options - with the session of
+     * recordRequest's transaction
+     */
+    insertMany: async (db, documentsToInsert, options) => {
+      const session = sessionFor(options)
+      await documents.insertMany(db, documentsToInsert, options)
+      await history.insertMany(
+        db,
+        documentsToInsert.map((document) =>
+          newEntry(entityType, document, ACTION.CREATED, CREATED_REASON)
+        ),
+        { session }
+      )
+    },
+
+    /**
+     * Writes a document's next revision: sets `fields` on it, with one more
+     * `revision` and a new `updatedAt`, and inserts its history entry. Its
+     * `requestId` stays that of the request that created it: the request
+     * behind this change is on the entry. Locks on `revision`, so when
+     * `current` is no longer the stored revision it's a
+     * ConcurrentChangeError, before any entry is written.
+     *
+     * @param {import('mongodb').Db} db
+     * @param {{ _id: ObjectId, revision: number }} current - the document as read
+     * @param {object} fields - the business fields to set
+     * @param {{ action: string, requestId: string, reason: string }} change -
+     * the entry's `action` (one of ACTION), the request making the change, and
+     * why the user made it
+     * @param {import('mongodb').UpdateOptions} options - with the session of
+     * recordRequest's transaction
+     * @returns {Promise<object>} the document as this change left it
+     */
+    reviseOne: async (db, current, fields, change, options) => {
+      const session = sessionFor(options)
+      const revised = {
+        ...current,
+        ...fields,
+        revision: current.revision + 1,
+        updatedAt: new Date()
+      }
+
+      const { matchedCount } = await documents.updateOne(
+        db,
+        { _id: current._id, revision: current.revision },
+        {
+          $set: { ...fields, updatedAt: revised.updatedAt },
+          $inc: { revision: 1 }
+        },
+        options
+      )
+      if (matchedCount === 0) {
+        throw new ConcurrentChangeError()
+      }
+
+      await history.insertOne(
+        db,
+        newEntry(
+          entityType,
+          { ...revised, requestId: change.requestId },
+          change.action,
+          change.reason
+        ),
+        { session }
+      )
+
+      return revised
+    },
+
+    /**
+     * A new document: the envelope plus the entity's business fields. Its
+     * `_id` is internal, never exposed: the entity's public ID is one of its
+     * own fields.
      *
      * @param {Envelope} envelope
      * @param {object} fields
      */
-    newDocument: ({ orgId, clientId, clientName, requestId }, fields) => {
+    newDocument: ({ orgId, requestId }, fields) => {
       const now = new Date()
       return {
         _id: new ObjectId(),
         orgId,
-        clientId,
-        clientName,
         requestId,
         revision: 0,
         createdAt: now,
         updatedAt: now,
         ...fields
       }
-    },
-
-    /**
-     * @param {import('mongodb').Db} db
-     * @param {object} document - from newDocument
-     * @param {import('mongodb').InsertOneOptions} [options] - e.g. a session
-     */
-    insertOne: async (db, document, options) => {
-      assertValid(document)
-      await db.collection(collectionName).insertOne(document, options)
-    },
-
-    /**
-     * @param {import('mongodb').Db} db
-     * @param {object[]} documents - from newDocument
-     * @param {import('mongodb').BulkWriteOptions} [options]
-     */
-    insertMany: async (db, documents, options) => {
-      documents.forEach(assertValid)
-      await db.collection(collectionName).insertMany(documents, options)
-    },
-
-    /**
-     * Replaces the document `filter` matches with a new version of it, e.g.
-     * an update. The caller sets its revision and updatedAt.
-     *
-     * @param {import('mongodb').Db} db
-     * @param {import('mongodb').Filter<object>} filter
-     * @param {object} document - the whole new version, `_id` and all
-     * @param {import('mongodb').ReplaceOptions} [options] - e.g. a session
-     * @returns {Promise<import('mongodb').UpdateResult>} with `matchedCount`
-     * 0 when nothing matched, so nothing was written
-     */
-    replaceOne: async (db, filter, document, options) => {
-      assertValid(document)
-      return db.collection(collectionName).replaceOne(filter, document, options)
     }
   }
 }

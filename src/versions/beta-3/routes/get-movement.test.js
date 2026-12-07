@@ -7,7 +7,8 @@ import { hazardousWasteItem } from '../schemas/test-helpers.js'
 import {
   movementPayload,
   storeCancelledMovement,
-  storeMovements
+  storeMovements,
+  storeMovementUpdate
 } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
@@ -59,12 +60,15 @@ const test = routeTest.extend({
 })
 
 describe(`get movement Route Tests version: ${apiVersion}`, () => {
-  test.beforeEach(async ({ server }) => {
-    await server.db.collection(collectionName('movements')).deleteMany({})
-    await server.db
-      .collection(collectionName('movement-history'))
-      .deleteMany({})
-  })
+  // Before and after, so no other file finds its Movements
+  const clearMovements = ({ server }) =>
+    Promise.all(
+      ['movements', 'requests', 'history'].map((name) =>
+        server.db.collection(collectionName(name)).deleteMany({})
+      )
+    )
+  test.beforeEach(clearMovements)
+  test.afterEach(clearMovements)
 
   describe('Feature: Retrieving a Movement', () => {
     describe('Scenario: Movement details are successfully returned', () => {
@@ -72,7 +76,7 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
         server,
         getMovement
       }) => {
-        await storeMovements(server.db, [goodMovementId], {
+        await storeMovements(server, [goodMovementId], {
           payload: movementPayload
         })
         const stored = await movementService.getMovementRecord(
@@ -87,8 +91,7 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
         expect(result).toEqual({
           data: movementPayload,
           meta: {
-            movementId: goodMovementId,
-            revision: 0,
+            revision: 1,
             createdAt: stored.createdAt.toISOString(),
             updatedAt: stored.createdAt.toISOString()
           }
@@ -101,26 +104,14 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
         server,
         getMovement
       }) => {
-        await storeMovements(server.db, [goodMovementId], {
+        await storeMovements(server, [goodMovementId], {
           payload: movementPayload
         })
-        const original = await movementService.getMovementRecord(
-          server.db,
-          goodMovementId
-        )
-        const updated = {
-          ...movementPayload,
-          wasteItems: [hazardousWasteItem]
-        }
-        const { updatedAt } = await movementService.updateMovementRecord(
-          server.db,
-          server.mongoClient,
-          original,
-          {
-            ...original,
-            payload: updated,
-            reasonForChange: 'Wrong waste described'
-          }
+        const updated = { ...movementPayload, wasteItems: [hazardousWasteItem] }
+        const { createdAt, updatedAt } = await storeMovementUpdate(
+          server,
+          goodMovementId,
+          updated
         )
 
         const { statusCode, result } = await getMovement()
@@ -129,9 +120,8 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
         expect(result).toEqual({
           data: updated,
           meta: {
-            movementId: goodMovementId,
-            revision: 1,
-            createdAt: original.createdAt.toISOString(),
+            revision: 2,
+            createdAt: createdAt.toISOString(),
             updatedAt: updatedAt.toISOString()
           }
         })
@@ -164,7 +154,7 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
         getMovement,
         expectNotRecognised
       }) => {
-        await storeMovements(server.db, [goodMovementId], {
+        await storeMovements(server, [goodMovementId], {
           payload: movementPayload,
           orgId: otherOrganisationId
         })
@@ -231,11 +221,23 @@ describe(`get movement Route Tests version: ${apiVersion}`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
   })
 
+  test('returns a 500 when the request that left it as it is is missing', async ({
+    server,
+    getMovement
+  }) => {
+    await storeMovements(server, [goodMovementId])
+    await server.db.collection(collectionName('requests')).deleteMany({})
+
+    const { statusCode } = await getMovement()
+
+    expect(statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+  })
+
   test('returns a 500 when the response body does not match the response schema', async ({
     server,
     getMovement
   }) => {
-    await storeMovements(server.db, [goodMovementId], {
+    await storeMovements(server, [goodMovementId], {
       payload: movementPayload
     })
     breakNextResponse(server, (body) => ({ ...body, meta: undefined }))

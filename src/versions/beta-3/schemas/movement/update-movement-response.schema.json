@@ -1,26 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Update movement response",
-  "description": "Response returned when a Movement is updated by `PUT /movements/{movementId}`.",
+  "description": "Response returned when a Movement is corrected with `PUT /movements/{movementId}`.",
   "type": "object",
   "required": ["data", "validation"],
   "properties": {
     "data": {
-      "type": "object",
-      "description": "The updated Movement.",
-      "required": ["movementId", "revision"],
-      "properties": {
-        "movementId": {
-          "$ref": "../common/movement-id.schema.json",
-          "description": "The Movement's ID."
-        },
-        "revision": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "The Movement's version now. The same as before when the update sent the same data again, as nothing was changed."
-        }
-      },
-      "additionalProperties": false
+      "type": "null",
+      "description": "Nothing is returned for a correction; always null.",
+      "examples": [null]
     },
     "validation": {
       "$ref": "../common/validation.schema.json",

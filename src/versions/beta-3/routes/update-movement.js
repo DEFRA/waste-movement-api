@@ -1,34 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { getTraceId } from '@defra/hapi-tracing'
-import Boom from '@hapi/boom'
-import { fromPayload, hashPayload } from '#/common/data/payload.js'
+import { hashPayload } from '#/common/data/payload.js'
+import { recordRequest } from '#/common/data/record-request.js'
+import { storedRequestOf } from '#/common/stored-request.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
 import { withPayloadChecks } from '#/common/validation/payload-checks.js'
-import {
-  REASON_HEADER,
-  changesNeedingReason,
-  validateReasonHeader
-} from '../checks/reason-for-change.js'
+import { reasonOf, validateReasonHeader } from '../checks/reason.js'
 import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
-import { findOwnMovement } from './find-own-movement.js'
-
-/**
- * An update changing something that needs a reason, sent without one: a
- * 400 reporting each part changed.
- */
-const reasonRequired = (details) => {
-  const boomError = Boom.badRequest(details.map((d) => d.message).join('. '))
-  boomError.details = details
-  return boomError
-}
-
-const toResponseBody = ({ movementId, revision }) => ({
-  data: { movementId, revision },
-  validation: { warnings: [] }
-})
+import { findCurrentRequest, findOwnMovement } from './find-own-movement.js'
 
 export const updateMovement = (version) => ({
   method: 'PUT',
@@ -36,13 +18,13 @@ export const updateMovement = (version) => ({
   options: {
     description: 'Update a Movement',
     notes:
-      'Replaces the whole Movement with a new version, validated as `POST /movements` is. A change to a waste item’s classification or physical details, or to the supporting references, special handling requirements or brokers or dealers, needs an `x-reason` header. The same data again changes nothing.',
+      'Replaces the whole Movement, validated as `POST /movements` is, giving the reason in an `x-reason` header. The same data again changes nothing.',
     app: { journeyStep: 'movement-updated' },
     validate: {
-      headers: validateReasonHeader({ isRequired: false }),
-      params: version.validators.request('common/movement-id-params'),
+      headers: validateReasonHeader(version.validators),
+      params: version.validators.request('collection/movement-id-params'),
       payload: withPayloadChecks(
-        version.validators.request('creation/create-movement-request'),
+        version.validators.request('movement/movement'),
         wasteReferenceDataChecks
       )
     },
@@ -57,54 +39,56 @@ export const updateMovement = (version) => ({
     const { logger, movements } = version
 
     try {
+      // The trace ID, returned as x-request-id: it links what this request
+      // stores to the logs and to what the client sees
       const requestId = getTraceId() || randomUUID()
       const orgId = getOrganisationId(request)
       const client = getClient(request)
-      const reason = request.headers[REASON_HEADER] ?? null
       const current = await findOwnMovement(version, request.db, {
         movementId,
         orgId,
         cancelledMessage: `Movement ${movementId} has been cancelled, so it can't be updated`
       })
+      const currentRequest = await findCurrentRequest(
+        version,
+        request.db,
+        current
+      )
 
-      // A retry of an update already made, or nothing changed: nothing
-      // to store, so no new version
-      let stored = current
-      if (current.payloadHash === hashPayload(request.payload)) {
+      // A retry of an update already made, or nothing changed: nothing to
+      // store, so no new revision
+      if (currentRequest.payloadHash === hashPayload(request.payload)) {
         logger.info(
           { movementId },
           `Movement ${movementId} is unchanged, so not stored again`
         )
       } else {
-        const needingReason = changesNeedingReason(
-          fromPayload(current.payload),
-          request.payload
-        )
-        if (needingReason.length > 0 && reason === null) {
-          throw reasonRequired(needingReason)
-        }
-
-        stored = await movements.updateMovementRecord(
-          request.db,
+        const { revision } = await recordRequest(
           request.mongoClient,
-          current,
-          {
-            orgId,
-            ...client,
-            requestId,
-            payload: request.payload,
-            reasonForChange: reason
-          }
+          request.db,
+          version.requests,
+          storedRequestOf(request, { requestId, orgId, client }),
+          (session) =>
+            movements.updateMovementRecord(
+              request.db,
+              current,
+              {
+                requestId,
+                payload: request.payload,
+                reason: reasonOf(request)
+              },
+              { session }
+            )
         )
         logger.info(
-          { movementId, revision: stored.revision },
-          `Successfully updated waste movement ${movementId} to revision ${stored.revision}`
+          { movementId, revision },
+          `Successfully updated waste movement ${movementId} to revision ${revision}`
         )
       }
       request.app.journey = [{ movementId }]
 
       return h
-        .response(toResponseBody(stored))
+        .response({ data: null, validation: { warnings: [] } })
         .code(HTTP_STATUS.OK)
         .header('x-request-id', requestId)
         .message('Successfully updated a waste movement')

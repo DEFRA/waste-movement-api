@@ -8,7 +8,7 @@ import {
   forwardedOrganisationId,
   forwardedHeaders
 } from '#test/data/organisation-headers.js'
-import { fromPayload } from '#/common/data/payload.js'
+import { fromPayload, hashPayload } from '#/common/data/payload.js'
 import {
   brokerOrDealerEntry,
   carrier,
@@ -31,6 +31,7 @@ vi.mock('#/common/http/waste-tracking.js', () => ({
 
 const errorMessage = 'Database connection failed'
 const traceId = 'created-trace-id-123'
+const secondTraceId = 'created-trace-id-456'
 const isDutyOfCareConfirmed = true
 const goodPayload = {
   carrier,
@@ -45,14 +46,16 @@ const expectedTypeBase =
 
 const test = routeTest.extend({
   // Submits a collection for goodMovementId
+  // Each request is traced as `traceId` unless given another, as a
+  // resubmission is
   submitCollection: async ({ server }, use) => {
-    await use((payload) =>
+    await use((payload, requestId = traceId) =>
       server.inject({
         method: 'POST',
         url: `/${apiVersion}/movements/${goodMovementId}/collection`,
         payload,
         headers: {
-          'x-cdp-request-id': traceId,
+          'x-cdp-request-id': requestId,
           Authorization: `Basic ${requestBasicAuthTest1}`,
           ...forwardedHeaders
         }
@@ -90,10 +93,19 @@ const test = routeTest.extend({
   }
 })
 
+// The entries a request wrote to the history, as what and which document
+const historyOf = async (db, requestId) =>
+  (await version.history.findRequestHistory(db, requestId)).map(
+    ({ entityType, entityId, action }) => ({ entityType, entityId, action })
+  )
+
 describe(`collection Route Tests version: ${apiVersion}`, () => {
   // A Movement is collected once, so each test starts with none recorded
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('collections')).deleteMany({})
+
+    await server.db.collection(collectionName('requests')).deleteMany({})
+    await server.db.collection(collectionName('history')).deleteMany({})
   })
 
   // Scenario: A Collection is created when a carrier confirms duty of care.
@@ -126,7 +138,7 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
     server,
     submitCollection
   }) => {
-    await storeMovements(server.db, [goodMovementId])
+    await storeMovements(server, [goodMovementId])
 
     const { statusCode } = await submitCollection(goodPayload)
 
@@ -137,11 +149,30 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
 
     expect(recordInDb).toMatchObject({
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
-      requestId: traceId,
       revision: 0
     })
-    expect(fromPayload(recordInDb.payload)).toEqual(goodPayload)
+    expect(recordInDb).not.toHaveProperty('payload')
+
+    const requestInDb = await version.requests.findRequestRecord(
+      server.db,
+      traceId
+    )
+    expect(requestInDb).toMatchObject({
+      orgId: forwardedOrganisationId,
+      ...forwardedClient,
+      // The Movement it collected, from the URL
+      method: 'POST',
+      path: `/${apiVersion}/movements/{movementId}/collection`,
+      params: { movementId: goodMovementId },
+      payloadHash: hashPayload(goodPayload)
+    })
+    expect(fromPayload(requestInDb.payload)).toEqual(goodPayload)
+    expect(recordInDb.requestId).toEqual(requestInDb.requestId)
+    // Collecting a Movement creates a Collection, leaving the Movement as it
+    // was: no entry for it
+    expect(await historyOf(server.db, traceId)).toEqual([
+      { entityType: 'collection', entityId: recordInDb._id, action: 'created' }
+    ])
   })
 
   test('returns a 409, keeping the first collection, when the movement has already been collected', async ({
@@ -155,10 +186,10 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
     expect((await submitCollection(goodPayload)).statusCode).toEqual(
       HTTP_STATUS.CREATED
     )
-    const { statusCode, result } = await submitCollection({
-      ...goodPayload,
-      supportingReferences: [supportingReference]
-    })
+    const { statusCode, result } = await submitCollection(
+      { ...goodPayload, supportingReferences: [supportingReference] },
+      secondTraceId
+    )
 
     expect(statusCode).toEqual(HTTP_STATUS.CONFLICT)
     expect(result).toEqual({
@@ -166,7 +197,7 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
       title: 'Conflict',
       detail: `A collection has already been recorded for movement ID: ${goodMovementId}`,
       instance: `/${apiVersion}/movements/${goodMovementId}/collection`,
-      requestId: traceId
+      requestId: secondTraceId
     })
     const collections = await server.db
       .collection(collectionName('collections'))
@@ -174,7 +205,12 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
       .toArray()
     const [collection] = collections
     expect(collections).toHaveLength(1)
-    expect(fromPayload(collection.payload)).toEqual(goodPayload)
+    expect(collection.requestId).toEqual(traceId)
+    // The rejected request isn't kept, nor any history
+    expect(
+      await version.requests.findRequestRecord(server.db, secondTraceId)
+    ).toBeNull()
+    expect(await historyOf(server.db, secondTraceId)).toEqual([])
   })
 
   test('returns 201 again, storing nothing more, when the same collection is resubmitted', async ({
@@ -188,7 +224,10 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
     const reordered = Object.fromEntries(Object.entries(goodPayload).reverse())
 
     await submitCollection(goodPayload)
-    const { statusCode, result } = await submitCollection(reordered)
+    const { statusCode, result } = await submitCollection(
+      reordered,
+      secondTraceId
+    )
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({ data: null, validation: { warnings: [] } })
@@ -197,6 +236,10 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
         .collection(collectionName('collections'))
         .countDocuments({ movementId: goodMovementId })
     ).toBe(1)
+    expect(
+      await server.db.collection(collectionName('requests')).countDocuments()
+    ).toBe(1)
+    expect(await historyOf(server.db, secondTraceId)).toEqual([])
   })
 
   test('returns a 500 when persisting the collection fails', async ({

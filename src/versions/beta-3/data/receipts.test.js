@@ -1,8 +1,6 @@
 import { MongoClient, ObjectId } from 'mongodb'
-import { DocumentValidationError } from '#/common/data/entity-store.js'
-import { fromPayload, hashPayload } from '#/common/data/payload.js'
+import { DocumentValidationError } from '#/common/data/document-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
-import { forwardedClient } from '#test/data/organisation-headers.js'
 import { withTransaction } from '#/common/data/with-transaction.js'
 import { collectionName as versionCollectionName, version } from '../index.js'
 
@@ -13,9 +11,7 @@ const { createReceiptRecord } = version.receipts
 const record = {
   deliveryId: '25KMT4Z9',
   orgId: '57aed195-325e-45d5-b1fb-5f201e0324cf',
-  ...forwardedClient,
-  requestId: 'a6b7c8d9-a4b5-4c6d-8f70-8b9c0d1e2f3a',
-  payload: { receiptDateTime: '2026-01-16T07:30:00Z' }
+  requestId: 'a6b7c8d9-a4b5-4c6d-8f70-8b9c0d1e2f3a'
 }
 
 describe('receipt data', () => {
@@ -25,7 +21,11 @@ describe('receipt data', () => {
 
   beforeAll(async () => {
     await db.dropDatabase()
-    await syncDataSchemas(db, [version.receipts], version.logger)
+    await syncDataSchemas(
+      db,
+      [version.receipts, version.history],
+      version.logger
+    )
 
     vi.useFakeTimers({ toFake: ['Date'] })
   })
@@ -36,13 +36,22 @@ describe('receipt data', () => {
     vi.useRealTimers()
   })
 
-  beforeEach(() => db.collection(collectionName).deleteMany({}))
+  beforeEach(async () => {
+    await db.collection(collectionName).deleteMany({})
+    await db.collection(version.history.collectionName).deleteMany({})
+  })
+
+  // Entities are written in a transaction, as recordRequest's
+  const createIn = (database, toStore) =>
+    withTransaction(client, (session) =>
+      createReceiptRecord(database, toStore, { session })
+    )
 
   describe('createReceiptRecord', () => {
-    it('stores the request as sent, with its envelope, against its deliveryId', async () => {
+    it('stores its envelope against its deliveryId, not the request', async () => {
       const now = new Date()
 
-      const result = await createReceiptRecord(db, record)
+      const result = await createIn(db, record)
 
       const recordInDb = await db
         .collection(collectionName)
@@ -51,21 +60,16 @@ describe('receipt data', () => {
       expect(recordInDb).toEqual({
         _id: expect.any(ObjectId),
         orgId: record.orgId,
-        clientId: record.clientId,
-        clientName: record.clientName,
         requestId: record.requestId,
         revision: 0,
         createdAt: now,
         updatedAt: now,
-        payload: expect.anything(),
-        payloadHash: hashPayload(record.payload),
         deliveryId: record.deliveryId
       })
-      expect(fromPayload(recordInDb.payload)).toEqual(record.payload)
     })
 
     it('finds the receipt stored for a delivery', async () => {
-      const stored = await createReceiptRecord(db, record)
+      const stored = await createIn(db, record)
 
       expect(
         await version.receipts.findReceiptRecord(db, record.deliveryId)
@@ -73,10 +77,10 @@ describe('receipt data', () => {
     })
 
     it('rejects a second receipt for the same delivery, keeping the first', async () => {
-      const first = await createReceiptRecord(db, record)
+      const first = await createIn(db, record)
 
       await expect(
-        createReceiptRecord(db, { ...record, requestId: 'another-request' })
+        createIn(db, { ...record, requestId: 'another-request' })
       ).rejects.toMatchObject({ code: 11000 })
 
       expect(await db.collection(collectionName).find({}).toArray()).toEqual([
@@ -95,9 +99,9 @@ describe('receipt data', () => {
       expect(await db.collection(collectionName).countDocuments()).toBe(0)
     })
 
-    it('is rejected before the write when it does not match the DB schema', async () => {
+    it('is rejected by MongoDB when it does not match the DB schema', async () => {
       await expect(
-        createReceiptRecord(db, { ...record, orgId: undefined })
+        createIn(db, { ...record, orgId: undefined })
       ).rejects.toBeInstanceOf(DocumentValidationError)
 
       expect(await db.collection(collectionName).countDocuments()).toBe(0)
@@ -111,7 +115,7 @@ describe('receipt data', () => {
         })
       }
 
-      await expect(createReceiptRecord(failingDb, record)).rejects.toThrow(
+      await expect(createIn(failingDb, record)).rejects.toThrow(
         mockError.message
       )
     })

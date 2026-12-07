@@ -1,17 +1,18 @@
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { requestBasicAuthTest1 } from '#test/data/basic-auth.js'
 import { test as routeTest } from '#test/helpers/route-fixtures.js'
-import { breakNextResponse } from '#test/helpers/break-next-response.js'
 import {
   forwardedClient,
   forwardedHeaders
 } from '#test/data/organisation-headers.js'
+import { fromPayload } from '#/common/data/payload.js'
+import { ConcurrentChangeError } from '#/common/data/entity-store.js'
 import {
   movementPayload,
+  readMovement,
   storeCancelledMovement,
   storeMovements
 } from '../data/test-helpers.js'
-import { ConcurrentChangeError } from '../data/movements.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
@@ -23,7 +24,9 @@ const HTTP_STATUS_GONE = 410
 const traceId = 'cancel-trace-id-123'
 const goodMovementId = '25HRA0B2'
 const otherOrganisationId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
-const reason = 'Created twice by mistake'
+// As sent, an RFC 9651 Display String, and as stored, decoded
+const xReason = '%"Movement booked twice by mistake."'
+const reason = 'Movement booked twice by mistake.'
 
 const expectedTypeBase =
   'https://defra.github.io/digital-waste-tracking-api-site/preview/problems/'
@@ -35,7 +38,7 @@ const test = routeTest.extend({
     await use(
       ({
         movementId = goodMovementId,
-        xReason = reason,
+        reason: sentReason = xReason,
         headers = forwardedHeaders
       } = {}) =>
         server.inject({
@@ -45,7 +48,7 @@ const test = routeTest.extend({
             'x-cdp-request-id': traceId,
             Authorization: `Basic ${requestBasicAuthTest1}`,
             ...headers,
-            ...(xReason === null ? {} : { 'x-reason': xReason })
+            ...(sentReason === null ? {} : { 'x-reason': sentReason })
           }
         })
     )
@@ -53,73 +56,82 @@ const test = routeTest.extend({
 
   // Given they have a Movement
   storedMovement: async ({ server }, use) => {
-    await storeMovements(server.db, [goodMovementId], {
+    await storeMovements(server, [goodMovementId], {
       payload: movementPayload
     })
-    await use(
-      await movementService.getMovementRecord(server.db, goodMovementId)
-    )
-  },
-
-  // The Movement as stored now
-  readBack: async ({ server }, use) => {
-    await use((movementId = goodMovementId) =>
-      movementService.getMovementRecord(server.db, movementId)
-    )
+    await use(await readMovement(server, goodMovementId))
   },
 
   // Expects the Movement not to be cancelled, with these errors
-  expectNotCancelled: async ({ cancelMovement, readBack }, use) => {
+  expectNotCancelled: async ({ server, cancelMovement }, use) => {
     await use(async (options, errors) => {
       const cancelSpy = vi.spyOn(movementService, 'cancelMovementRecord')
+      const before = await readMovement(server, goodMovementId)
 
       const { statusCode, result } = await cancelMovement(options)
 
       expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
       expect(result.errors).toEqual(errors)
       expect(cancelSpy).toHaveBeenCalledTimes(0)
-      expect((await readBack()).isCancelled).toBe(false)
+      expect(await readMovement(server, goodMovementId)).toEqual(before)
     })
   }
 })
 
 describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
-  test.beforeEach(async ({ server }) => {
-    await server.db.collection(collectionName('movements')).deleteMany({})
-    await server.db
-      .collection(collectionName('movement-history'))
-      .deleteMany({})
-  })
+  // Before and after, so no other file finds its Movements
+  const clearMovements = ({ server }) =>
+    Promise.all(
+      ['movements', 'requests', 'history'].map((name) =>
+        server.db.collection(collectionName(name)).deleteMany({})
+      )
+    )
+  test.beforeEach(clearMovements)
+  test.afterEach(clearMovements)
 
   describe('Feature: Cancelling a Movement', () => {
     describe('Scenario: A Movement is cancelled', () => {
-      test('cancels the Movement when a valid x-reason is provided, keeping every version', async ({
+      test('cancels the Movement when a valid x-reason is provided, keeping it and its history', async ({
         server,
         storedMovement,
-        cancelMovement,
-        readBack
+        cancelMovement
       }) => {
-        const { statusCode, result, headers } = await cancelMovement()
+        const { statusCode, payload, headers } = await cancelMovement()
 
-        expect(statusCode).toEqual(HTTP_STATUS.OK)
+        expect(statusCode).toEqual(HTTP_STATUS.NO_CONTENT)
+        expect(payload).toEqual('')
         expect(headers['x-request-id']).toEqual(traceId)
-        expect(result).toEqual({
-          data: { movementId: goodMovementId, revision: 1 },
-          validation: { warnings: [] }
-        })
-        expect(await readBack()).toEqual({
-          ...storedMovement,
+
+        const { movement, history } = await readMovement(server, goodMovementId)
+        expect(movement).toEqual({
+          ...storedMovement.movement,
           revision: 1,
           updatedAt: expect.any(Date),
-          // The cancelling request's
-          requestId: traceId,
-          ...forwardedClient,
-          isCancelled: true,
-          reasonForChange: reason
+          isCancelled: true
         })
-        expect(
-          await movementService.findMovementHistory(server.db, goodMovementId)
-        ).toEqual([{ ...storedMovement, _id: expect.anything() }])
+        expect(history).toEqual([
+          storedMovement.history[0],
+          expect.objectContaining({
+            revision: 1,
+            action: 'cancelled',
+            requestId: traceId,
+            reason,
+            createdAt: movement.updatedAt
+          })
+        ])
+
+        const request = await version.requests.findRequestRecord(
+          server.db,
+          traceId
+        )
+        expect(request).toMatchObject({
+          ...forwardedClient,
+          method: 'DELETE',
+          path: `/${apiVersion}/movements/{movementId}`,
+          params: { movementId: goodMovementId }
+        })
+        // A DELETE sends no body
+        expect(fromPayload(request.payload)).toBeNull()
       })
     })
 
@@ -128,7 +140,7 @@ describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
         storedMovement,
         expectNotCancelled
       }) => {
-        await expectNotCancelled({ xReason: null }, [
+        await expectNotCancelled({ reason: null }, [
           {
             errorType: 'NotProvided',
             message: "'x-reason' is required",
@@ -138,22 +150,18 @@ describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
       })
 
       test.for([
-        ['empty', '', "'x-reason' must not be blank", 'InvalidValue'],
-        ['blank', '   ', "'x-reason' must not be blank", 'InvalidValue'],
-        [
-          'too long',
-          'a'.repeat(5001),
-          "'x-reason' must NOT have more than 5000 characters",
-          'OutOfRange'
-        ]
+        ['empty', '', 'InvalidFormat'],
+        ['not a Display String', 'Booked twice', 'InvalidFormat'],
+        ['blank', '%"   "', 'InvalidValue'],
+        ['too long', `%"${'a'.repeat(281)}"`, 'OutOfRange']
       ])(
         'rejects the cancellation, saying the x-reason is invalid when it is %s',
         async (
-          [, xReason, message, errorType],
+          [, sentReason, errorType],
           { storedMovement, expectNotCancelled }
         ) => {
-          await expectNotCancelled({ xReason }, [
-            { errorType, message, pointer: '/x-reason' }
+          await expectNotCancelled({ reason: sentReason }, [
+            expect.objectContaining({ errorType, pointer: '/x-reason' })
           ])
         }
       )
@@ -162,8 +170,7 @@ describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
     describe("Scenario: A Movement isn't cancelled twice", () => {
       test('returns a 410, saying the Movement has already been cancelled', async ({
         server,
-        cancelMovement,
-        readBack
+        cancelMovement
       }) => {
         const cancelled = await storeCancelledMovement(server, goodMovementId)
 
@@ -177,7 +184,9 @@ describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
           instance: `/${apiVersion}/movements/${goodMovementId}`,
           requestId: traceId
         })
-        expect(await readBack()).toEqual(cancelled)
+        expect(
+          await movementService.getMovementRecord(server.db, goodMovementId)
+        ).toEqual(cancelled)
       })
     })
   })
@@ -195,11 +204,9 @@ describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
 
   test("returns a 404, cancelling nothing, for another organisation's Movement", async ({
     server,
-    cancelMovement,
-    readBack
+    cancelMovement
   }) => {
-    await storeMovements(server.db, [goodMovementId], {
-      payload: movementPayload,
+    await storeMovements(server, [goodMovementId], {
       orgId: otherOrganisationId
     })
 
@@ -209,20 +216,26 @@ describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
     expect(result.detail).toEqual(
       `Movement ID not recognised: ${goodMovementId}`
     )
-    expect((await readBack()).isCancelled).toBe(false)
+    expect(
+      (await readMovement(server, goodMovementId)).movement.isCancelled
+    ).toBe(false)
   })
 
-  test('returns a 409 when another request changed the Movement at the same time', async ({
+  test('returns a 409, storing nothing, when another request changed the Movement at the same time', async ({
+    server,
     storedMovement,
     cancelMovement
   }) => {
     vi.spyOn(movementService, 'cancelMovementRecord').mockRejectedValue(
-      new ConcurrentChangeError(goodMovementId)
+      new ConcurrentChangeError()
     )
 
     const { statusCode } = await cancelMovement()
 
     expect(statusCode).toEqual(HTTP_STATUS.CONFLICT)
+    expect(
+      await version.requests.findRequestRecord(server.db, traceId)
+    ).toBeNull()
   })
 
   test('returns a 500 when storing the cancellation fails', async ({
@@ -239,15 +252,15 @@ describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
   })
 
   test('rejects when no organisation was forwarded (unknown or disabled API code)', async ({
+    server,
     storedMovement,
-    cancelMovement,
-    readBack
+    cancelMovement
   }) => {
     const { statusCode, result } = await cancelMovement({ headers: {} })
 
     expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
     expect(result.detail).toEqual('the API Code supplied is invalid')
-    expect((await readBack()).isCancelled).toBe(false)
+    expect(await readMovement(server, goodMovementId)).toEqual(storedMovement)
   })
 
   test('returns a 400 when the movementId is not in the ID format', async ({
@@ -263,25 +276,13 @@ describe(`cancel movement Route Tests version: ${apiVersion}`, () => {
     ])
   })
 
-  test('returns a 500 when the response body does not match the response schema', async ({
-    server,
-    storedMovement,
-    cancelMovement
-  }) => {
-    breakNextResponse(server, (body) => ({ ...body, data: 'not-an-object' }))
-
-    const { statusCode } = await cancelMovement()
-
-    expect(statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
-  })
-
   test('should return 401 when request is unauthenticated', async ({
     server
   }) => {
     const { statusCode } = await server.inject({
       method: 'DELETE',
       url: `/${apiVersion}/movements/${goodMovementId}`,
-      headers: { ...forwardedHeaders, 'x-reason': reason }
+      headers: { ...forwardedHeaders, 'x-reason': xReason }
     })
 
     expect(statusCode).toEqual(HTTP_STATUS.UNAUTHORIZED)

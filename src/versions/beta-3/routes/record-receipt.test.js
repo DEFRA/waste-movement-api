@@ -8,7 +8,7 @@ import {
   forwardedOrganisationId,
   forwardedHeaders
 } from '#test/data/organisation-headers.js'
-import { fromPayload } from '#/common/data/payload.js'
+import { fromPayload, hashPayload } from '#/common/data/payload.js'
 import {
   receiptDateTime,
   brokerOrDealerEntry,
@@ -27,20 +27,7 @@ import { createLogger } from '#/common/helpers/logging/logger.js'
 
 const delivery = version.deliveries
 
-const backoffOptionsConfig = vi.hoisted(() => ({
-  numOfAttempts: 3,
-  startingDelay: 1
-}))
 const treatments = [treatment]
-
-vi.mock('@defra/waste-movement-utils', async () => {
-  const originalModule = await vi.importActual('@defra/waste-movement-utils')
-
-  return {
-    ...originalModule,
-    backoffOptions: () => backoffOptionsConfig
-  }
-})
 
 vi.mock('#/common/http/waste-tracking.js', () => ({
   createMovementId: vi.fn().mockResolvedValue('25KMT4Z9'),
@@ -50,6 +37,7 @@ vi.mock('#/common/http/waste-tracking.js', () => ({
 const deliveryId = '25KMT4Z9'
 const url = `/${apiVersion}/deliveries/${deliveryId}/receipt`
 const traceId = 'trace-id-123'
+const secondTraceId = 'trace-id-456'
 const authHeaders = { Authorization: `Basic ${requestBasicAuthTest1}` }
 const tracedHeaders = { 'x-cdp-request-id': traceId }
 const tracedAuthHeaders = {
@@ -103,6 +91,9 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('deliveries')).deleteMany({})
     await server.db.collection(collectionName('receipts')).deleteMany({})
+
+    await server.db.collection(collectionName('requests')).deleteMany({})
+    await server.db.collection(collectionName('history')).deleteMany({})
   })
 
   test('acknowledges receipt against an existing delivery and returns 201 with the envelope shape', async ({
@@ -157,11 +148,25 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
 
     expect(recordInDb).toMatchObject({
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
-      requestId: traceId,
       revision: 0
     })
-    expect(fromPayload(recordInDb.payload)).toEqual(payload)
+    expect(recordInDb).not.toHaveProperty('payload')
+
+    const requestInDb = await version.requests.findRequestRecord(
+      server.db,
+      traceId
+    )
+    expect(requestInDb).toMatchObject({
+      orgId: forwardedOrganisationId,
+      ...forwardedClient,
+      // The Delivery it received, from the URL
+      method: 'POST',
+      path: `/${apiVersion}/deliveries/{deliveryId}/receipt`,
+      params: { deliveryId },
+      payloadHash: hashPayload(payload)
+    })
+    expect(fromPayload(requestInDb.payload)).toEqual(payload)
+    expect(recordInDb.requestId).toEqual(requestInDb.requestId)
   })
 
   test('returns a 409, keeping the first receipt, when the delivery has already been received', async ({
@@ -175,19 +180,19 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
       physicalDetails,
       treatments
     }
-    const submit = (body) =>
+    const submit = (body, requestId = traceId) =>
       server.inject({
         method: 'POST',
         url,
         payload: body,
-        headers: tracedAuthHeaders
+        headers: { ...tracedAuthHeaders, 'x-cdp-request-id': requestId }
       })
 
     expect((await submit(payload)).statusCode).toEqual(HTTP_STATUS.CREATED)
-    const { statusCode, result } = await submit({
-      ...payload,
-      treatments: [...treatments, ...treatments]
-    })
+    const { statusCode, result } = await submit(
+      { ...payload, treatments: [...treatments, ...treatments] },
+      secondTraceId
+    )
 
     expect(statusCode).toEqual(HTTP_STATUS.CONFLICT)
     expect(result).toEqual({
@@ -195,7 +200,7 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
       title: 'Conflict',
       detail: `A receipt has already been recorded for delivery ID: ${deliveryId}`,
       instance: url,
-      requestId: traceId
+      requestId: secondTraceId
     })
     const receipts = await server.db
       .collection(collectionName('receipts'))
@@ -203,19 +208,23 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
       .toArray()
     const [receipt] = receipts
     expect(receipts).toHaveLength(1)
-    expect(fromPayload(receipt.payload)).toEqual(payload)
+    expect(receipt.requestId).toEqual(traceId)
+    // The rejected request isn't kept
+    expect(
+      await version.requests.findRequestRecord(server.db, secondTraceId)
+    ).toBeNull()
   })
 
   test('returns 201 again, storing nothing more, when the same receipt is resubmitted', async ({
     server
   }) => {
     await storeDelivery(server, deliveryId)
-    const submit = (payload) =>
+    const submit = (payload, requestId = traceId) =>
       server.inject({
         method: 'POST',
         url,
         payload,
-        headers: tracedAuthHeaders
+        headers: { ...tracedAuthHeaders, 'x-cdp-request-id': requestId }
       })
 
     await submit({
@@ -226,13 +235,10 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
       treatments
     })
     // The same request with its keys in another order, as a retry might be
-    const { statusCode, result } = await submit({
-      treatments,
-      physicalDetails,
-      receiver,
-      carrier,
-      receiptDateTime
-    })
+    const { statusCode, result } = await submit(
+      { treatments, physicalDetails, receiver, carrier, receiptDateTime },
+      secondTraceId
+    )
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
@@ -244,6 +250,9 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
         .collection(collectionName('receipts'))
         .countDocuments({ deliveryId })
     ).toBe(1)
+    expect(
+      await version.requests.findRequestRecord(server.db, secondTraceId)
+    ).toBeNull()
   })
 
   test('returns a 409 for the delivery an undocumented receipt created', async ({
@@ -273,7 +282,7 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
         physicalDetails,
         treatments
       },
-      headers: tracedAuthHeaders
+      headers: { ...tracedAuthHeaders, 'x-cdp-request-id': secondTraceId }
     })
 
     expect(statusCode).toEqual(HTTP_STATUS.CONFLICT)

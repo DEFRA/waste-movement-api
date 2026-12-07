@@ -50,6 +50,20 @@ const minimalMovement = {
 }
 const isDutyOfCareConfirmed = true
 
+// The body of the request an entity's document refers to, checking the
+// request records who sent it
+const sentPayload = async (service, { requestId }) => {
+  const request = await version.requests.findRequestRecord(
+    service.db,
+    requestId
+  )
+  expect(request).toMatchObject({
+    orgId: forwardedOrganisationId,
+    ...forwardedClient
+  })
+  return fromPayload(request.payload)
+}
+
 const test = integrationTest.extend({
   // Creates a movement, e.g. createMovement({ wasteItems }), returning its ID
   createMovement: async ({ api }, use) => {
@@ -110,12 +124,11 @@ describe(apiVersion, () => {
         _id: expect.any(ObjectId),
         movementId,
         orgId: forwardedOrganisationId,
-        ...forwardedClient,
         revision: 0,
         isHazardous: false,
         createdAt: expect.any(Date)
       })
-      expect(fromPayload(movement.payload)).toMatchObject({
+      expect(await sentPayload(service, movement)).toMatchObject({
         producer,
         wasteItems
       })
@@ -155,7 +168,6 @@ describe(apiVersion, () => {
         _id: expect.any(ObjectId),
         movementId,
         orgId: forwardedOrganisationId,
-        ...forwardedClient,
         createdAt: expect.any(Date)
       })
     })
@@ -206,7 +218,6 @@ describe(apiVersion, () => {
         _id: expect.any(ObjectId),
         movementId,
         orgId: forwardedOrganisationId,
-        ...forwardedClient,
         createdAt: expect.any(Date)
       })
     })
@@ -251,11 +262,10 @@ describe(apiVersion, () => {
       _id: expect.any(ObjectId),
       movementId,
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
       requestId: headers.get('x-request-id'),
       createdAt: expect.any(Date)
     })
-    expect(fromPayload(collection.payload)).toEqual({
+    expect(await sentPayload(service, collection)).toEqual({
       carrier,
       collectionDateTime,
       collectionSite,
@@ -322,13 +332,12 @@ describe(apiVersion, () => {
       _id: expect.any(ObjectId),
       deliveryId,
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
       requestId: headers.get('x-request-id'),
       movementIds: [movementId],
       wasteType: 'NON_HAZARDOUS',
       createdAt: expect.any(Date)
     })
-    expect(fromPayload(delivery.payload)).toMatchObject({
+    expect(await sentPayload(service, delivery)).toMatchObject({
       movementIds: [movementId]
     })
   })
@@ -351,7 +360,7 @@ describe(apiVersion, () => {
       .findOne({ movementId })
 
     expect(movement).toMatchObject({ movementId, isHazardous: true })
-    expect(fromPayload(movement.payload).wasteItems).toEqual([
+    expect((await sentPayload(service, movement)).wasteItems).toEqual([
       hazardousWasteItem
     ])
     expect(movement).not.toHaveProperty('wasteItems')
@@ -398,6 +407,7 @@ describe(apiVersion, () => {
       })
       .toArray()
 
+    const requestId = headers.get('x-request-id')
     expect(deliveries).toHaveLength(2)
     expect(deliveries).toEqual(
       expect.arrayContaining(
@@ -405,9 +415,8 @@ describe(apiVersion, () => {
           expect.objectContaining({
             ...delivery,
             orgId: forwardedOrganisationId,
-            ...forwardedClient,
             // Both were recorded by the one request
-            requestId: headers.get('x-request-id')
+            requestId
           })
         )
       )
@@ -460,11 +469,10 @@ describe(apiVersion, () => {
       _id: expect.any(ObjectId),
       deliveryId,
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
       requestId: headers.get('x-request-id'),
       createdAt: expect.any(Date)
     })
-    expect(fromPayload(receipt.payload)).toEqual({
+    expect(await sentPayload(service, receipt)).toEqual({
       receiptDateTime,
       carrier,
       receiver,
@@ -506,7 +514,6 @@ describe(apiVersion, () => {
       _id: expect.any(ObjectId),
       deliveryId,
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
       movementIds: [],
       wasteType: 'NON_HAZARDOUS',
       createdAt: expect.any(Date)
@@ -515,14 +522,12 @@ describe(apiVersion, () => {
       .collection(collectionName('receipts'))
       .findOne({ deliveryId })
 
-    // The empty Delivery keeps the same request as its Receipt
+    // The empty Delivery refers to the same request as its Receipt
     expect(receipt).toMatchObject({
       orgId: forwardedOrganisationId,
-      ...forwardedClient,
-      requestId: delivery.requestId,
-      payloadHash: delivery.payloadHash
+      requestId: delivery.requestId
     })
-    expect(fromPayload(receipt.payload)).toMatchObject({
+    expect(await sentPayload(service, receipt)).toMatchObject({
       reasonForNoDeliveryId
     })
   })
@@ -1650,12 +1655,29 @@ describe(apiVersion, () => {
     })
   })
 
-  describe(`GET /${apiVersion}/movements/{movementId}`, () => {
+  describe(`GET, PUT and DELETE /${apiVersion}/movements/{movementId}`, () => {
     // As the external API calls it, with a request ID for its problem responses
     const traced =
       (api) =>
       (path, options = {}) =>
         api(path, { requestId: randomUUID(), ...options })
+    const otherOrganisation = {
+      'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+    }
+    const xReason = '%"Driver asked for it, d%c5%b5r gwastraff"'
+    const update = {
+      ...minimalMovement,
+      specialHandlingRequirements: 'Keep upright'
+    }
+
+    // A Movement's history entries, oldest first
+    const historyOf = async (service, movementId) => {
+      const { _id } = await version.movements.getMovementRecord(
+        service.db,
+        movementId
+      )
+      return version.history.findEntityHistory(service.db, 'movement', _id)
+    }
 
     test('returns the Movement as it was created', async ({
       api,
@@ -1670,58 +1692,12 @@ describe(apiVersion, () => {
       expect(body).toEqual({
         data: minimalMovement,
         meta: {
-          movementId,
-          revision: 0,
+          revision: 1,
           createdAt: expect.any(String),
           updatedAt: body.meta.createdAt
         }
       })
     })
-
-    test("treats another organisation's Movement as not recognised", async ({
-      api,
-      movementId
-    }) => {
-      const endpoint = `/${apiVersion}/movements/${movementId}`
-      const response = await traced(api)(endpoint, {
-        headers: {
-          'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
-        }
-      })
-
-      expectProblemResponse(response, {
-        status: HTTP_STATUS.NOT_FOUND,
-        type: 'not-found',
-        instance: endpoint
-      })
-      expect(response.body.detail).toEqual(
-        `Movement ID not recognised: ${movementId}`
-      )
-    })
-
-    test('returns 404 for a Movement ID that has not been issued', async ({
-      api
-    }) => {
-      const endpoint = `/${apiVersion}/movements/25ZZZZZ0`
-
-      expectProblemResponse(await traced(api)(endpoint), {
-        status: HTTP_STATUS.NOT_FOUND,
-        type: 'not-found',
-        instance: endpoint
-      })
-    })
-  })
-
-  describe(`PUT /${apiVersion}/movements/{movementId}`, () => {
-    // As the external API calls it, with a request ID for its problem responses
-    const traced =
-      (api) =>
-      (path, options = {}) =>
-        api(path, { requestId: randomUUID(), ...options })
-    const update = {
-      ...minimalMovement,
-      specialHandlingRequirements: 'Keep upright'
-    }
 
     test('updates a Movement, which is then returned as updated', async ({
       api,
@@ -1735,38 +1711,32 @@ describe(apiVersion, () => {
       const { status, body, headers } = await call(endpoint, {
         method: 'PUT',
         body: update,
-        headers: { 'x-reason': 'Driver asked for it' }
+        headers: { 'x-reason': xReason }
       })
 
       expect(status).toEqual(HTTP_STATUS.OK)
       expectStandardHeaders(headers)
       expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
-      expect(body).toEqual({
-        data: { movementId, revision: 1 },
-        validation: { warnings: [] }
-      })
+      expect(body).toEqual({ data: null, validation: { warnings: [] } })
 
       const updated = await call(endpoint)
       expect(updated.body.data).toEqual(update)
       expect(updated.body.meta).toMatchObject({
-        revision: 1,
+        revision: 2,
         createdAt: created.body.meta.createdAt
       })
-      expect(Date.parse(updated.body.meta.updatedAt)).toBeGreaterThanOrEqual(
-        Date.parse(created.body.meta.createdAt)
-      )
 
-      // The version it replaced is kept
-      const history = await service.db
-        .collection(collectionName('movement-history'))
-        .find({ movementId })
-        .toArray()
-      expect(history).toHaveLength(1)
-      expect(history[0]).toMatchObject({ revision: 0 })
-      expect(fromPayload(history[0].payload)).toEqual(minimalMovement)
+      const [createdEntry, updatedEntry] = await historyOf(service, movementId)
+      expect(createdEntry).toMatchObject({ revision: 0, action: 'created' })
+      expect(updatedEntry).toMatchObject({
+        revision: 1,
+        action: 'updated',
+        reason: 'Driver asked for it, dŵr gwastraff'
+      })
+      expect(await sentPayload(service, updatedEntry)).toEqual(update)
     })
 
-    test('rejects an update needing a reason without one', async ({
+    test('rejects an update without an x-reason', async ({
       api,
       movementId
     }) => {
@@ -1785,39 +1755,11 @@ describe(apiVersion, () => {
       expect(response.body.errors).toEqual([
         {
           errorType: 'NotProvided',
-          message: "'x-reason' is required for a change to this item",
-          pointer: '/specialHandlingRequirements'
+          message: "'x-reason' is required",
+          pointer: '/x-reason'
         }
       ])
     })
-
-    test("treats another organisation's Movement as not recognised", async ({
-      api,
-      movementId
-    }) => {
-      const endpoint = `/${apiVersion}/movements/${movementId}`
-      const response = await traced(api)(endpoint, {
-        method: 'PUT',
-        body: minimalMovement,
-        headers: {
-          'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
-        }
-      })
-
-      expectProblemResponse(response, {
-        status: HTTP_STATUS.NOT_FOUND,
-        type: 'not-found',
-        instance: endpoint
-      })
-    })
-  })
-
-  describe(`DELETE /${apiVersion}/movements/{movementId}`, () => {
-    // As the external API calls it, with a request ID for its problem responses
-    const traced =
-      (api) =>
-      (path, options = {}) =>
-        api(path, { requestId: randomUUID(), ...options })
 
     test('cancels a Movement, which then cannot be read, updated or cancelled again', async ({
       api,
@@ -1829,25 +1771,25 @@ describe(apiVersion, () => {
 
       const { status, body, headers } = await call(endpoint, {
         method: 'DELETE',
-        headers: { 'x-reason': 'Created twice by mistake' }
+        headers: { 'x-reason': '%"Created twice by mistake"' }
       })
 
-      expect(status).toEqual(HTTP_STATUS.OK)
-      expectStandardHeaders(headers)
-      expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
-      expect(body).toEqual({
-        data: { movementId, revision: 1 },
-        validation: { warnings: [] }
-      })
+      expect(status).toEqual(HTTP_STATUS.NO_CONTENT)
+      expectStandardHeaders(headers, { contentType: null })
+      expect(body).toBeNull()
 
       for (const [options, detail] of [
         [{}, `Movement ${movementId} has been cancelled`],
         [
-          { method: 'PUT', body: minimalMovement },
+          {
+            method: 'PUT',
+            body: minimalMovement,
+            headers: { 'x-reason': xReason }
+          },
           `Movement ${movementId} has been cancelled, so it can't be updated`
         ],
         [
-          { method: 'DELETE', headers: { 'x-reason': 'Again' } },
+          { method: 'DELETE', headers: { 'x-reason': '%"Again"' } },
           `Movement ${movementId} has already been cancelled`
         ]
       ]) {
@@ -1861,19 +1803,14 @@ describe(apiVersion, () => {
       }
 
       // Nothing is deleted: the Movement is kept, cancelled, with its history
-      const stored = await service.db
-        .collection(collectionName('movements'))
-        .findOne({ movementId })
-      expect(stored).toMatchObject({
-        revision: 1,
-        isCancelled: true,
-        reasonForChange: 'Created twice by mistake'
-      })
       expect(
-        await service.db
-          .collection(collectionName('movement-history'))
-          .countDocuments({ movementId })
-      ).toBe(1)
+        await version.movements.getMovementRecord(service.db, movementId)
+      ).toMatchObject({ revision: 1, isCancelled: true })
+      expect((await historyOf(service, movementId)).at(-1)).toMatchObject({
+        revision: 1,
+        action: 'cancelled',
+        reason: 'Created twice by mistake'
+      })
     })
 
     test('rejects a cancellation without an x-reason', async ({
@@ -1898,20 +1835,36 @@ describe(apiVersion, () => {
       ])
     })
 
-    test("treats another organisation's Movement as not recognised", async ({
-      api,
-      movementId
-    }) => {
-      const endpoint = `/${apiVersion}/movements/${movementId}`
-      const response = await traced(api)(endpoint, {
-        method: 'DELETE',
-        headers: {
-          'x-reason': 'Not ours',
-          'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
-        }
-      })
+    test.for([
+      ['GET', {}],
+      ['PUT', { method: 'PUT', body: minimalMovement }],
+      ['DELETE', { method: 'DELETE' }]
+    ])(
+      "%s treats another organisation's Movement as not recognised",
+      async ([, options], { api, movementId }) => {
+        const endpoint = `/${apiVersion}/movements/${movementId}`
+        const response = await traced(api)(endpoint, {
+          ...options,
+          headers: { 'x-reason': xReason, ...otherOrganisation }
+        })
 
-      expectProblemResponse(response, {
+        expectProblemResponse(response, {
+          status: HTTP_STATUS.NOT_FOUND,
+          type: 'not-found',
+          instance: endpoint
+        })
+        expect(response.body.detail).toEqual(
+          `Movement ID not recognised: ${movementId}`
+        )
+      }
+    )
+
+    test('returns 404 for a Movement ID that has not been issued', async ({
+      api
+    }) => {
+      const endpoint = `/${apiVersion}/movements/25ZZZZZ0`
+
+      expectProblemResponse(await traced(api)(endpoint), {
         status: HTTP_STATUS.NOT_FOUND,
         type: 'not-found',
         instance: endpoint
