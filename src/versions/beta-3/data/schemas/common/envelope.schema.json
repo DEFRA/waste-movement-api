@@ -18,7 +18,7 @@
     },
     "revision": {
       "bsonType": "int",
-      "description": "The document's revision: 0 when it's created. It will be driven by a history collection once documents can be updated."
+      "description": "The document's revision: 0 when it's created. Always that of its latest entry in `beta-3-g<N>-history`, which has one per revision."
     },
     "createdAt": {
       "bsonType": "date",

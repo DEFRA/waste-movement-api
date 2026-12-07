@@ -6,7 +6,8 @@ this way is in [decisions](../../../../../docs/decisions.md).
 
 ```
 common/envelope.schema.json        the fields every entity's document carries
-request/request.schema.json        the stored shape of beta-3-g<N>-requests: each request's body, once
+request/request.schema.json        the stored shape of beta-3-g<N>-requests: each request, once
+history/history.schema.json        the stored shape of beta-3-g<N>-history: every change to an entity
 movement/movement.schema.json      the stored shape of beta-3-g<N>-movements
 movement/movement.indexes.json     its indexes
 movement/movement.examples.json    stored documents, as relaxed Extended JSON ($oid, $date, $binary)
@@ -22,14 +23,19 @@ business fields. The two are written in one transaction (see
 [recordRequest](../../../../common/data/record-request.js)), so neither is stored without the other.
 A request that stored nothing, such as a `409`, aborts it and isn't kept.
 
-- **A request**: `_id`, `requestId` (unique), `orgId`, `clientId`, `clientName`, `createdAt`, and
-  `payload` with its `payloadHash`. It's never changed, so it has no `revision` or `updatedAt`.
+- **A request**: `_id`, `requestId` (unique), `orgId`, `clientId`, `clientName`, `method`, `path`,
+  `params`, `createdAt`, and `payload` with its `payloadHash`. It's never changed, so it has no
+  `revision` or `updatedAt`, and no history.
   - `requestId` is the request's trace ID, returned as `x-request-id`, so it maps what's stored to the
     logs and to what the client sees. It's unique.
   - `orgId` is the organisation the request was for, and `clientId` the software provider that sent it
     (its Cognito token's `client_id`), both forwarded by the external API. An organisation can use more
     than one provider, or switch, so the two are recorded apart. `clientName` is the provider's name at
     the time, or null when the external API couldn't look it up.
+  - `method` and `path` are the route it was sent to, as declared (e.g.
+    `/beta-3/movements/{movementId}/collection`), and `params` the validated path parameters that
+    filled it in (e.g. `{ movementId }`, empty for a route without any). A Collection's or documented
+    Receipt's target is only in the URL, so without them the request wouldn't say what it was for.
   - It's kept apart from the entities because it may hold personal data, which can then be encrypted
     or given a retention period in one place, and because one request can create several entities,
     e.g. the Deliveries one `POST /deliveries` records, or an undocumented Receipt and its empty
@@ -41,8 +47,8 @@ A request that stored nothing, such as a `409`, aborts it and isn't kept.
   - `requestId` is the `requestId` of the request that created the document: its trace ID. It never
     changes, so it links the documents one request created, e.g. the Deliveries one
     `POST /deliveries` recorded, and finds that request.
-  - `revision` is 0 for now. Documents are only inserted; a history collection will drive it once they
-    can be updated.
+  - `revision` is the latest history entry's revision: 0 when the document is created. Documents are
+    only inserted for now.
 - **`payload`**: the request body as UTF-8 JSON bytes (`binData`). It's never queried or edited.
   The business fields can be worked out from it again, and a future read endpoint can build its
   response from it.
@@ -61,13 +67,14 @@ A request that stored nothing, such as a `409`, aborts it and isn't kept.
 - **Business fields**: only what lookups and rules need. Each data module in [..](..) picks them
   explicitly from the request when it builds the document; nothing is copied wholesale.
 
-| Collection  | Business fields                            | Read by                                                                       |
-| ----------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
-| requests    | `requestId` (unique)                       | a second Collection or Receipt, to tell a resubmission from a conflict        |
-| movements   | `movementId` (unique), `isHazardous`       | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists  |
-| collections | `movementId` (unique)                      | its unique index: a Movement's Collection is recorded once, a second is a 409 |
-| deliveries  | `deliveryId`, `movementIds[]`, `wasteType` | `POST /deliveries/{id}/receipt`, for its Movements                            |
-| receipts    | `deliveryId` (unique)                      | its unique index: a Delivery's Receipt is recorded once, a second is a 409    |
+| Collection  | Business fields                                            | Read by                                                                       |
+| ----------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| requests    | `requestId` (unique)                                       | a second Collection or Receipt, to tell a resubmission from a conflict        |
+| movements   | `movementId` (unique), `isHazardous`                       | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists  |
+| collections | `movementId` (unique)                                      | its unique index: a Movement's Collection is recorded once, a second is a 409 |
+| deliveries  | `deliveryId`, `movementIds[]`, `wasteType`                 | `POST /deliveries/{id}/receipt`, for its Movements                            |
+| receipts    | `deliveryId` (unique)                                      | its unique index: a Delivery's Receipt is recorded once, a second is a 409    |
+| history     | `{ entityType, entityId, revision }` (unique), `requestId` | a document's history in order; everything one request changed                 |
 
 A delivery's `wasteType` isn't read back yet, but it's worked out from the Movements rather than
 sent, so it's the only record of how they were grouped. An undocumented Receipt's empty Delivery
@@ -79,6 +86,15 @@ gets one too, from the waste items of its own request: any declaring hazardous p
 Why requests are stored apart from the entities they create, how to store one from a route, how to
 look one up by the `x-request-id` a client quotes, and its limitations are in
 [request/README.md](request/README.md).
+
+## The history collection
+
+Every document an entity's data module writes gets a history entry in the same transaction: what
+happened (`created` for now), to which document (`entityType`, `entityId`, its `_id`), at which
+`revision`, because of which request (`requestId`), and why (`reason`). An entry holds no entity
+state and no actor, and is never changed. Every entry is a user's action: collecting, delivering or
+receiving a Movement leaves the Movement, and its history, untouched. The rule, what each request writes, how to look
+history up and its limitations are in [history/README.md](history/README.md).
 
 ## Format
 
@@ -94,7 +110,8 @@ look one up by the `x-request-id` a client quotes, and its limitations are in
   `enum`, `title`, `description` and `$ref`. No conditional rules, formats or patterns: the API schemas
   check the request.
 - **`$ref`s are resolved when a schema is loaded**, as MongoDB can't follow them. Each entity
-  refers to the envelope's fields one by one; a request, which isn't an entity, only to its `_id`.
+  refers to the envelope's fields one by one; a request, which isn't an entity, only to its `_id`, and
+  a history entry to none.
 - **Closed objects**: nothing undocumented is stored, so every object has
   `"additionalProperties": false`, including the top level, which lists `_id`.
 - **Every field has a `description`**, and **every entity has examples**, which MongoDB must

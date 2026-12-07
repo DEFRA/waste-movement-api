@@ -27,6 +27,13 @@
       "$ref": "../shared/owner.schema.json",
       "description": "Who owns it."
     },
+    "orgId": { "bsonType": "string", "description": "Its organisation." },
+    "requestId": {
+      "bsonType": "string",
+      "description": "The request that created it."
+    },
+    "revision": { "bsonType": "int", "description": "Its revision." },
+    "updatedAt": { "bsonType": "date", "description": "When last written." },
     "note": {
       "bsonType": ["string", "null"],
       "description": "Text, or null."

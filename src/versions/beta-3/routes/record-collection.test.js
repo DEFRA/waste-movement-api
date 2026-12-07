@@ -93,12 +93,19 @@ const test = routeTest.extend({
   }
 })
 
+// The entries a request wrote to the history, as what and which document
+const historyOf = async (db, requestId) =>
+  (await version.history.findRequestHistory(db, requestId)).map(
+    ({ entityType, entityId, action }) => ({ entityType, entityId, action })
+  )
+
 describe(`collection Route Tests version: ${apiVersion}`, () => {
   // A Movement is collected once, so each test starts with none recorded
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('collections')).deleteMany({})
 
     await server.db.collection(collectionName('requests')).deleteMany({})
+    await server.db.collection(collectionName('history')).deleteMany({})
   })
 
   // Scenario: A Collection is created when a carrier confirms duty of care.
@@ -153,10 +160,19 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
     expect(requestInDb).toMatchObject({
       orgId: forwardedOrganisationId,
       ...forwardedClient,
+      // The Movement it collected, from the URL
+      method: 'POST',
+      path: `/${apiVersion}/movements/{movementId}/collection`,
+      params: { movementId: goodMovementId },
       payloadHash: hashPayload(goodPayload)
     })
     expect(fromPayload(requestInDb.payload)).toEqual(goodPayload)
     expect(recordInDb.requestId).toEqual(requestInDb.requestId)
+    // Collecting a Movement creates a Collection, leaving the Movement as it
+    // was: no entry for it
+    expect(await historyOf(server.db, traceId)).toEqual([
+      { entityType: 'collection', entityId: recordInDb._id, action: 'created' }
+    ])
   })
 
   test('returns a 409, keeping the first collection, when the movement has already been collected', async ({
@@ -190,10 +206,11 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
     const [collection] = collections
     expect(collections).toHaveLength(1)
     expect(collection.requestId).toEqual(traceId)
-    // The rejected request isn't kept
+    // The rejected request isn't kept, nor any history
     expect(
       await version.requests.findRequestRecord(server.db, secondTraceId)
     ).toBeNull()
+    expect(await historyOf(server.db, secondTraceId)).toEqual([])
   })
 
   test('returns 201 again, storing nothing more, when the same collection is resubmitted', async ({
@@ -222,6 +239,7 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
     expect(
       await server.db.collection(collectionName('requests')).countDocuments()
     ).toBe(1)
+    expect(await historyOf(server.db, secondTraceId)).toEqual([])
   })
 
   test('returns a 500 when persisting the collection fails', async ({

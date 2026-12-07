@@ -1,5 +1,5 @@
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
-import { ObjectId } from 'mongodb'
+import { MongoError, ObjectId } from 'mongodb'
 import { apiCode1 } from '#test/data/api-codes.js'
 import { requestBasicAuthTest1 } from '#test/data/basic-auth.js'
 import { test as routeTest } from '#test/helpers/route-fixtures.js'
@@ -25,7 +25,6 @@ import {
 } from '../schemas/test-helpers.js'
 import { fromPayload, hashPayload } from '#/common/data/payload.js'
 import { createMovementId } from '#/common/http/waste-tracking.js'
-import { withTransaction } from '#/common/data/with-transaction.js'
 import { storeMovements } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
@@ -33,40 +32,10 @@ const { apiVersion } = version
 
 const movementCreate = version.movements
 
-const backoffOptionsConfig = vi.hoisted(() => ({
-  numOfAttempts: 3,
-  startingDelay: 1
-}))
-
-// The real options, so the route's retry callback runs, with fewer, faster attempts
-vi.mock('@defra/waste-movement-utils', async () => {
-  const originalModule = await vi.importActual('@defra/waste-movement-utils')
-
-  return {
-    ...originalModule,
-    backoffOptions: (logger) => ({
-      ...originalModule.backoffOptions(
-        logger,
-        backoffOptionsConfig.numOfAttempts
-      ),
-      startingDelay: backoffOptionsConfig.startingDelay
-    })
-  }
-})
-
 vi.mock('#/common/http/waste-tracking.js', () => ({
   createMovementId: vi.fn().mockResolvedValue('26S8EYDJ'),
   createDeliveryId: vi.fn().mockResolvedValue('26S8EYDJ')
 }))
-
-// The real one, so a test can make it fail after it has committed
-vi.mock('#/common/data/with-transaction.js', async (importOriginal) => {
-  const { withTransaction } = await importOriginal()
-  return { withTransaction: vi.fn(withTransaction) }
-})
-const { withTransaction: realWithTransaction } = await vi.importActual(
-  '#/common/data/with-transaction.js'
-)
 
 const errorMessage = 'Database connection failed'
 const traceId = 'created-trace-id-123'
@@ -175,6 +144,7 @@ const test = routeTest.extend({
 describe(`movement Route Tests version: ${apiVersion}`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('requests')).deleteMany({})
+    await server.db.collection(collectionName('history')).deleteMany({})
     await server.db.collection(collectionName('movements')).deleteMany({})
   })
 
@@ -277,17 +247,19 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
     })
     expect(headers['content-type']).toContain('application/problem+json')
 
-    expect(createMovementRecordSpy).toHaveBeenCalledTimes(
-      backoffOptionsConfig.numOfAttempts
-    )
+    // Not a transient error, so the transaction isn't re-run
+    expect(createMovementRecordSpy).toHaveBeenCalledTimes(1)
   })
 
-  test('retries a failed write and creates the movement', async ({
+  test('creates the movement when the driver re-runs the transaction after a transient error', async ({
     server
   }) => {
+    // e.g. a network drop or a primary election
+    const transientError = new MongoError(errorMessage)
+    transientError.addErrorLabel('TransientTransactionError')
     const createMovementRecordSpy = vi
       .spyOn(movementCreate, 'createMovementRecord')
-      .mockRejectedValueOnce(new Error(errorMessage))
+      .mockRejectedValueOnce(transientError)
 
     const { statusCode } = await server.inject({
       method: 'POST',
@@ -712,6 +684,9 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
       requestId: recordInDb.requestId,
       orgId: forwardedOrganisationId,
       ...forwardedClient,
+      method: 'POST',
+      path: `/${apiVersion}/movements`,
+      params: {},
       createdAt: expect.any(Date),
       payload: expect.anything(),
       payloadHash: hashPayload(payload)
@@ -756,43 +731,7 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
       await movements.deleteMany({ movementId })
     })
 
-    test('counts a retry finding it as the earlier attempt having succeeded', async ({
-      server,
-      movements
-    }) => {
-      // The first attempt's transaction commits, but its acknowledgement is
-      // lost
-      vi.mocked(withTransaction).mockImplementationOnce(async (...args) => {
-        await realWithTransaction(...args)
-        throw new Error('connection reset')
-      })
-      const createMovementRecordSpy = vi.spyOn(
-        movementCreate,
-        'createMovementRecord'
-      )
-      vi.mocked(createMovementId).mockResolvedValueOnce(movementId)
-
-      const { statusCode, result } = await server.inject({
-        method: 'POST',
-        url: `/${apiVersion}/movements`,
-        payload: goodPayload,
-        headers
-      })
-
-      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-      expect(result.data).toEqual({ movementId })
-      // The retry stops at its request, already stored
-      expect(withTransaction).toHaveBeenCalledTimes(2)
-      expect(createMovementRecordSpy).toHaveBeenCalledTimes(1)
-      expect(await movements.countDocuments({ movementId })).toBe(1)
-      expect(
-        await server.db
-          .collection(collectionName('requests'))
-          .countDocuments({ requestId: traceId })
-      ).toBe(1)
-    })
-
-    test('is a 500, not retried, when the first attempt finds it: the ID was minted twice', async ({
+    test('is a 500 when the ID was minted twice', async ({
       server,
       movements
     }) => {

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { getTraceId } from '@defra/hapi-tracing'
-import { insertWithRetry } from '#/common/data/insert-with-retry.js'
 import { recordRequest } from '#/common/data/record-request.js'
+import { storedRequestOf } from '#/common/stored-request.js'
 import { createMovementId } from '#/common/http/waste-tracking.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
@@ -37,25 +37,19 @@ export const createMovement = (version) => ({
       const client = getClient(request)
       const movementId = await createMovementId()
 
-      // A retry finding the request stored is an earlier attempt that
-      // committed; the first attempt finding it stored is a 500, e.g. the
-      // movementId minted twice, or the request sent again with its trace ID
-      await insertWithRetry(
-        version.logger,
-        () =>
-          recordRequest(
-            request.mongoClient,
+      // Finding the request or its movementId already stored is a 500: e.g.
+      // the request sent again with its trace ID
+      await recordRequest(
+        request.mongoClient,
+        request.db,
+        version.requests,
+        storedRequestOf(request, { requestId, orgId, client }),
+        (session) =>
+          version.movements.createMovementRecord(
             request.db,
-            version.requests,
-            { requestId, orgId, ...client, payload: request.payload },
-            (session) =>
-              version.movements.createMovementRecord(
-                request.db,
-                { movementId, orgId, requestId, payload: request.payload },
-                { session }
-              )
-          ),
-        { movementId }
+            { movementId, orgId, requestId, payload: request.payload },
+            { session }
+          )
       )
 
       version.logger.info(

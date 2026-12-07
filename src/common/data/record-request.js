@@ -4,7 +4,9 @@ import { withTransaction } from './with-transaction.js'
  * Stores a request and what it created together, in one transaction: the
  * request document first, then whatever `work` writes with the session it's
  * given. If `work` fails, e.g. on a duplicate key, neither is stored, so
- * only a request that created something is kept.
+ * only a request that created something is kept. A transient failure (e.g. a
+ * primary election) re-runs the transaction, and a commit whose result is
+ * unknown is retried, both by the driver (see withTransaction).
  *
  * @template T
  * @param {import('mongodb').MongoClient} mongoClient

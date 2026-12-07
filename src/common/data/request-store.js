@@ -3,7 +3,8 @@ import { documentStore } from './document-store.js'
 import { storedPayload } from './payload.js'
 
 /**
- * A request that created or changed something: who sent it, and its body.
+ * A request that created or changed something: who sent it, where to, and
+ * its body (see stored-request.js).
  *
  * @typedef {object} StoredRequest
  * @property {string} requestId - its trace ID, returned as `x-request-id`,
@@ -11,6 +12,11 @@ import { storedPayload } from './payload.js'
  * @property {string} orgId - the organisation it was for
  * @property {string} clientId - the software provider that sent it (see client.js)
  * @property {string | null} clientName - its name, when known
+ * @property {string} method - e.g. 'POST'
+ * @property {string} path - the route it matched, as declared, e.g.
+ * `/beta-3/movements/{movementId}/collection`
+ * @property {Record<string, string>} params - the validated path parameters
+ * that filled it in, e.g. `{ movementId }`; empty for a route without any
  * @property {unknown} payload - the validated request body
  */
 
@@ -32,12 +38,24 @@ export const requestStore = (collectionName, dataSchema, logger) => ({
    *
    * @param {StoredRequest} request
    */
-  newDocument: ({ requestId, orgId, clientId, clientName, payload }) => ({
+  newDocument: ({
+    requestId,
+    orgId,
+    clientId,
+    clientName,
+    method,
+    path,
+    params,
+    payload
+  }) => ({
     _id: new ObjectId(),
     requestId,
     orgId,
     clientId,
     clientName,
+    method,
+    path,
+    params,
     createdAt: new Date(),
     ...storedPayload(payload)
   })

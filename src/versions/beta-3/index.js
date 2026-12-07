@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { loadDataSchemas } from '#/common/data/data-schemas.js'
 import { entityStore } from '#/common/data/entity-store.js'
+import { documentStore } from '#/common/data/document-store.js'
 import { requestStore } from '#/common/data/request-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
 import { versionedCollections } from '#/common/data/versioned-collections.js'
@@ -8,6 +9,7 @@ import { createLogger } from '#/common/helpers/logging/logger.js'
 import { DATA_GENERATION } from './data/generation.js'
 import { collectionData } from './data/collections.js'
 import { deliveryData } from './data/deliveries.js'
+import { historyData } from './data/history.js'
 import { movementData } from './data/movements.js'
 import { receiptData } from './data/receipts.js'
 import { requestData } from './data/requests.js'
@@ -30,9 +32,21 @@ export const dataSchemas = loadDataSchemas(
 
 const logger = createLogger({ apiVersion })
 
-// Every write goes through one of these: see entityStore and requestStore
-const store = (name, dataSchema) =>
-  entityStore(collectionName(name), dataSchema, logger)
+// Every change to an entity, as a user's action, written by entityStore (see
+// history-entry.js)
+const history = documentStore(
+  collectionName('history'),
+  dataSchemas.history,
+  logger
+)
+
+// Every write goes through one of these: see entityStore and requestStore.
+// An entity's writes also write its history entries.
+const store = (name, entityType, dataSchema) =>
+  entityStore(collectionName(name), dataSchema, logger, {
+    entityType,
+    history
+  })
 
 /**
  * Everything the routes need from this version. Its data access objects are
@@ -45,10 +59,15 @@ export const version = {
   requests: requestData(
     requestStore(collectionName('requests'), dataSchemas.request, logger)
   ),
-  movements: movementData(store('movements', dataSchemas.movement)),
-  collections: collectionData(store('collections', dataSchemas.collection)),
-  deliveries: deliveryData(store('deliveries', dataSchemas.delivery)),
-  receipts: receiptData(store('receipts', dataSchemas.receipt))
+  history: historyData(history),
+  movements: movementData(store('movements', 'movement', dataSchemas.movement)),
+  collections: collectionData(
+    store('collections', 'collection', dataSchemas.collection)
+  ),
+  deliveries: deliveryData(
+    store('deliveries', 'delivery', dataSchemas.delivery)
+  ),
+  receipts: receiptData(store('receipts', 'receipt', dataSchemas.receipt))
 }
 
 const routes = [
@@ -73,6 +92,7 @@ export const beta3 = {
         server.db,
         [
           version.requests,
+          version.history,
           version.movements,
           version.collections,
           version.deliveries,

@@ -1,0 +1,8 @@
+[
+  {
+    "name": "entityType_1_entityId_1_revision_1",
+    "key": { "entityType": 1, "entityId": 1, "revision": 1 },
+    "unique": true
+  },
+  { "name": "requestId_1", "key": { "requestId": 1 } }
+]

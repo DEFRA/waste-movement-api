@@ -9,6 +9,9 @@
       "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
       "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
       "clientName": "Acme Waste Systems Ltd",
+      "method": "POST",
+      "path": "/beta-3/movements",
+      "params": {},
       "createdAt": {
         "$date": "2026-01-15T09:31:02Z"
       },
@@ -31,6 +34,9 @@
       "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
       "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
       "clientName": "Acme Waste Systems Ltd",
+      "method": "POST",
+      "path": "/beta-3/movements",
+      "params": {},
       "createdAt": {
         "$date": "2026-01-15T09:40:00Z"
       },
@@ -53,6 +59,11 @@
       "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
       "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
       "clientName": "Acme Waste Systems Ltd",
+      "method": "POST",
+      "path": "/beta-3/movements/{movementId}/collection",
+      "params": {
+        "movementId": "25HRA0B2"
+      },
       "createdAt": {
         "$date": "2026-01-15T10:05:00Z"
       },
@@ -75,6 +86,11 @@
       "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
       "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
       "clientName": "Acme Waste Systems Ltd",
+      "method": "POST",
+      "path": "/beta-3/movements/{movementId}/collection",
+      "params": {
+        "movementId": "25HRA0B3"
+      },
       "createdAt": {
         "$date": "2026-01-15T10:06:00Z"
       },
@@ -97,6 +113,9 @@
       "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
       "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
       "clientName": "Acme Waste Systems Ltd",
+      "method": "POST",
+      "path": "/beta-3/deliveries",
+      "params": {},
       "createdAt": {
         "$date": "2026-01-15T14:02:11Z"
       },
@@ -119,6 +138,9 @@
       "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
       "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
       "clientName": "Acme Waste Systems Ltd",
+      "method": "POST",
+      "path": "/beta-3/receipts",
+      "params": {},
       "createdAt": {
         "$date": "2026-01-16T08:45:00Z"
       },
@@ -141,6 +163,11 @@
       "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
       "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
       "clientName": "Acme Waste Systems Ltd",
+      "method": "POST",
+      "path": "/beta-3/deliveries/{deliveryId}/receipt",
+      "params": {
+        "deliveryId": "25KMT4Z9"
+      },
       "createdAt": {
         "$date": "2026-01-16T07:30:00Z"
       },

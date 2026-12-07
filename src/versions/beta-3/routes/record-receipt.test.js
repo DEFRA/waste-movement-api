@@ -27,20 +27,7 @@ import { createLogger } from '#/common/helpers/logging/logger.js'
 
 const delivery = version.deliveries
 
-const backoffOptionsConfig = vi.hoisted(() => ({
-  numOfAttempts: 3,
-  startingDelay: 1
-}))
 const treatments = [treatment]
-
-vi.mock('@defra/waste-movement-utils', async () => {
-  const originalModule = await vi.importActual('@defra/waste-movement-utils')
-
-  return {
-    ...originalModule,
-    backoffOptions: () => backoffOptionsConfig
-  }
-})
 
 vi.mock('#/common/http/waste-tracking.js', () => ({
   createMovementId: vi.fn().mockResolvedValue('25KMT4Z9'),
@@ -106,6 +93,7 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
     await server.db.collection(collectionName('receipts')).deleteMany({})
 
     await server.db.collection(collectionName('requests')).deleteMany({})
+    await server.db.collection(collectionName('history')).deleteMany({})
   })
 
   test('acknowledges receipt against an existing delivery and returns 201 with the envelope shape', async ({
@@ -171,6 +159,10 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
     expect(requestInDb).toMatchObject({
       orgId: forwardedOrganisationId,
       ...forwardedClient,
+      // The Delivery it received, from the URL
+      method: 'POST',
+      path: `/${apiVersion}/deliveries/{deliveryId}/receipt`,
+      params: { deliveryId },
       payloadHash: hashPayload(payload)
     })
     expect(fromPayload(requestInDb.payload)).toEqual(payload)

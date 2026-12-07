@@ -11,11 +11,14 @@ import { wasteItem } from '../schemas/test-helpers.js'
 import { version } from '../index.js'
 
 // Each seeded request has its own ID, as the requests collection's unique
-// index needs
-const seededRequest = (orgId, payload) => ({
+// index needs. None of the routes it stands in for has path parameters.
+const seededRequest = (orgId, path, payload) => ({
   requestId: `seeded-${randomUUID()}`,
   orgId,
   ...forwardedClient,
+  method: 'POST',
+  path,
+  params: {},
   payload
 })
 
@@ -35,7 +38,9 @@ export const storeMovements = (
 ) =>
   Promise.all(
     movementIds.map((movementId) => {
-      const request = seededRequest(orgId, { wasteItems })
+      const request = seededRequest(orgId, '/beta-3/movements', {
+        wasteItems
+      })
 
       return recordRequest(
         mongoClient,
@@ -72,6 +77,7 @@ export const storeDelivery = (
 ) => {
   const request = seededRequest(
     forwardedOrganisationId,
+    movementIds.length === 0 ? '/beta-3/receipts' : '/beta-3/deliveries',
     movementIds.length === 0
       ? { reasonForNoDeliveryId: 'No delivery was recorded' }
       : { movementIds }

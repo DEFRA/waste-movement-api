@@ -4,6 +4,7 @@ import { getTraceId } from '@defra/hapi-tracing'
 import { notFound } from '@hapi/boom'
 import { insertOnce } from '#/common/data/insert-once.js'
 import { recordRequest } from '#/common/data/record-request.js'
+import { storedRequestOf } from '#/common/stored-request.js'
 import { getClient } from '#/common/client.js'
 import { getOrganisationId } from '#/common/organisation.js'
 import { handleBetaRouteError } from '#/common/route-errors.js'
@@ -21,7 +22,7 @@ const storeCollection = (
         request.mongoClient,
         request.db,
         version.requests,
-        { requestId, orgId, ...client, payload: request.payload },
+        storedRequestOf(request, { requestId, orgId, client }),
         (session) =>
           version.collections.createCollectionRecord(
             request.db,
