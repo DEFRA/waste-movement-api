@@ -1,24 +1,16 @@
-import { randomUUID } from 'node:crypto'
-import { HTTP_STATUS } from '@defra/waste-movement-utils'
-import { getTraceId } from '@defra/hapi-tracing'
+import { betaHandler } from '#/common/beta-handler.js'
 import { fromPayload } from '#/common/data/payload.js'
-import { getOrganisationId } from '#/common/organisation.js'
-import { handleBetaRouteError } from '#/common/route-errors.js'
 import { findCurrentRequest, findOwnMovement } from './find-own-movement.js'
 
 /**
  * @param {object} movement - the stored document
- * @param {object} currentRequest - the stored request that left it as it is
- * @returns {object} the 200 response body
+ * @returns {object} the 200 response's meta
  */
-const toResponseBody = ({ revision, createdAt, updatedAt }, { payload }) => ({
-  data: fromPayload(payload),
-  meta: {
-    // The API counts from 1, the stored revision from 0
-    revision: revision + 1,
-    createdAt: createdAt.toISOString(),
-    updatedAt: updatedAt.toISOString()
-  }
+const toMeta = ({ revision, createdAt, updatedAt }) => ({
+  // The API counts from 1, the stored revision from 0
+  revision: revision + 1,
+  createdAt: createdAt.toISOString(),
+  updatedAt: updatedAt.toISOString()
 })
 
 export const getMovement = (version) => ({
@@ -37,29 +29,23 @@ export const getMovement = (version) => ({
       }
     }
   },
-  handler: async (request, h) => {
+  handler: betaHandler(version, async (context) => {
+    const { request, orgId, respond } = context
     const { movementId } = request.params
 
-    try {
-      const requestId = getTraceId() || randomUUID()
-      const orgId = getOrganisationId(request)
-      const movement = await findOwnMovement(version, request.db, {
-        movementId,
-        orgId,
-        cancelledMessage: `Movement ${movementId} has been cancelled`
-      })
-      const currentRequest = await findCurrentRequest(
-        version,
-        request.db,
-        movement
-      )
+    const movement = await findOwnMovement(version, request.db, {
+      movementId,
+      orgId,
+      cancelledMessage: `Movement ${movementId} has been cancelled`
+    })
+    const currentRequest = await findCurrentRequest(
+      version,
+      request.db,
+      movement
+    )
 
-      return h
-        .response(toResponseBody(movement, currentRequest))
-        .code(HTTP_STATUS.OK)
-        .header('x-request-id', requestId)
-    } catch (error) {
-      return handleBetaRouteError(error)
-    }
-  }
+    return respond(fromPayload(currentRequest.payload), {
+      meta: toMeta(movement)
+    })
+  })
 })

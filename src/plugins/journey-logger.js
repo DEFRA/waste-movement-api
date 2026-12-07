@@ -118,10 +118,11 @@ const logStep = ({ version, action, response }, { movementId, deliveryId }) => {
  * to receipt in OpenSearch.
  *
  * A route opts in by naming its step in its config, and its handler sets the
- * IDs it involves on success:
+ * IDs it involves on success, by passing them to betaHandler's respond, which
+ * puts them on request.app.journey:
  *
  *   options: { app: { journeyStep: 'delivery-recorded' } }
- *   request.app.journey = [{ movementId, deliveryId }]
+ *   return respond(data, { journey: [{ movementId, deliveryId }] })
  *
  * A route with a deliveryId param also gives the lookup for the Movements
  * delivered under it, so a failure is logged against them too:

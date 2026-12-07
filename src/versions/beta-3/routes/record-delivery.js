@@ -1,13 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import { HTTP_STATUS } from '@defra/waste-movement-utils'
-import { getTraceId } from '@defra/hapi-tracing'
 import { badRequest } from '@hapi/boom'
-import { recordRequest } from '#/common/data/record-request.js'
-import { storedRequestOf } from '#/common/stored-request.js'
+import { betaHandler } from '#/common/beta-handler.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
-import { getClient } from '#/common/client.js'
-import { getOrganisationId } from '#/common/organisation.js'
-import { handleBetaRouteError } from '#/common/route-errors.js'
 import { WASTE_TYPE } from '../checks/waste-type.js'
 
 /**
@@ -81,19 +74,16 @@ const findDeliverableMovements = async (
 /**
  * @param {{ deliveryId: string, movementIds: string[], wasteType: string }[]} recordedDeliveries -
  * in the order stored
- * @returns {object} the 201 response body
+ * @returns {object} the 201 response's data
  */
-const toResponseBody = (recordedDeliveries) => ({
-  data: {
-    deliveries: recordedDeliveries.map(
-      ({ deliveryId, movementIds, wasteType }) => ({
-        deliveryId,
-        movementIds,
-        wasteType
-      })
-    )
-  },
-  validation: { warnings: [] }
+const toResponseData = (recordedDeliveries) => ({
+  deliveries: recordedDeliveries.map(
+    ({ deliveryId, movementIds, wasteType }) => ({
+      deliveryId,
+      movementIds,
+      wasteType
+    })
+  )
 })
 
 export const recordDelivery = (version) => ({
@@ -113,62 +103,46 @@ export const recordDelivery = (version) => ({
       }
     }
   },
-  handler: async (request, h) => {
+  handler: betaHandler(version, async (context) => {
+    const { request, orgId, requestId, record, respond } = context
     const { logger, deliveries } = version
     // A Movement ID submitted twice is only delivered once.
     const movementIds = [...new Set(request.payload.movementIds)]
 
-    try {
-      // The trace ID, returned as x-request-id: it links what this request
-      // stores to the logs and to what the client sees
-      const requestId = getTraceId() || randomUUID()
-      const orgId = getOrganisationId(request)
-      const client = getClient(request)
+    const movementsById = await findDeliverableMovements(
+      version,
+      request.db,
+      movementIds
+    )
 
-      const movementsById = await findDeliverableMovements(
-        version,
+    const recordedDeliveries = await splitIntoDeliveries(
+      movementIds,
+      movementsById
+    )
+
+    // The request and its Deliveries are stored together. Finding the
+    // request already stored is a 500.
+    await record((session) =>
+      deliveries.createDeliveryRecords(
         request.db,
-        movementIds
+        { orgId, requestId },
+        recordedDeliveries,
+        { session }
       )
+    )
 
-      const recordedDeliveries = await splitIntoDeliveries(
-        movementIds,
-        movementsById
-      )
+    const deliveryIds = recordedDeliveries.map(({ deliveryId }) => deliveryId)
+    logger.info(
+      { deliveryIds },
+      `Successfully recorded deliveries with ids ${deliveryIds.join(', ')}`
+    )
 
-      // The request and its Deliveries are stored together. Finding the
-      // request already stored is a 500.
-      await recordRequest(
-        request.mongoClient,
-        request.db,
-        version.requests,
-        storedRequestOf(request, { requestId, orgId, client }),
-        (session) =>
-          deliveries.createDeliveryRecords(
-            request.db,
-            { orgId, requestId },
-            recordedDeliveries,
-            { session }
-          )
-      )
-
-      const deliveryIds = recordedDeliveries.map(({ deliveryId }) => deliveryId)
-      logger.info(
-        { deliveryIds },
-        `Successfully recorded deliveries with ids ${deliveryIds.join(', ')}`
-      )
-      request.app.journey = recordedDeliveries.flatMap(
+    return respond(toResponseData(recordedDeliveries), {
+      message: 'Successfully recorded a delivery',
+      journey: recordedDeliveries.flatMap(
         ({ deliveryId, movementIds: deliveredIds }) =>
           deliveredIds.map((movementId) => ({ movementId, deliveryId }))
       )
-
-      return h
-        .response(toResponseBody(recordedDeliveries))
-        .code(HTTP_STATUS.CREATED)
-        .header('x-request-id', requestId)
-        .message('Successfully recorded a delivery')
-    } catch (error) {
-      return handleBetaRouteError(error)
-    }
-  }
+    })
+  })
 })

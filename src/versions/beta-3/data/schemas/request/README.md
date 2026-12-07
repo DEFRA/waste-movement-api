@@ -27,28 +27,27 @@ entities, so a `409`, or a resubmission answered from what's stored, keeps nothi
 
 ## Storing a request (in code)
 
-A route that stores something wraps its entity writes in
-[recordRequest](../../../../../common/data/record-request.js), which inserts the request first and then
-runs the writes it's given with the transaction's session. The stored request comes from
+A route that stores something wraps its entity writes in `record`, which its handler gets from
+[betaHandler](../../../../../common/beta-handler.js). `record` calls
+[recordRequest](../../../../../common/data/record-request.js), which inserts the request first and
+then runs the writes it's given with the transaction's session. The stored request comes from
 [storedRequestOf](../../../../../common/stored-request.js), which takes the route's `method`, `path`
 and validated `params` and the body from the Hapi request, so a target sent in the URL is kept too.
 Entities get only `orgId` and `requestId`; the body goes to the request:
 
 ```js
-const requestId = getTraceId() || randomUUID()
+handler: betaHandler(version, async (context) => {
+  const { request, orgId, requestId, record, respond } = context
 
-await recordRequest(
-  request.mongoClient,
-  request.db,
-  version.requests,
-  storedRequestOf(request, { requestId, orgId, client: getClient(request) }),
-  (session) =>
+  await record((session) =>
     version.movements.createMovementRecord(
       request.db,
       { movementId, orgId, requestId, payload: request.payload },
       { session }
     )
-)
+  )
+  …
+})
 ```
 
 - Pass `{ session }` to every write inside it, or that write isn't part of the transaction.

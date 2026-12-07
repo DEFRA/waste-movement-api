@@ -1,12 +1,5 @@
-import { randomUUID } from 'node:crypto'
-import { HTTP_STATUS } from '@defra/waste-movement-utils'
-import { getTraceId } from '@defra/hapi-tracing'
-import { recordRequest } from '#/common/data/record-request.js'
-import { storedRequestOf } from '#/common/stored-request.js'
+import { betaHandler } from '#/common/beta-handler.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
-import { getClient } from '#/common/client.js'
-import { getOrganisationId } from '#/common/organisation.js'
-import { handleBetaRouteError } from '#/common/route-errors.js'
 import { withPayloadChecks } from '#/common/validation/payload-checks.js'
 import {
   emptyIsNotProvided,
@@ -21,27 +14,21 @@ const receiptDateTime = ['receiptDateTime']
 // the request. Finding the request already stored is a 500.
 const storeUndocumentedReceipt = (
   version,
-  request,
-  { deliveryId, orgId, client, requestId }
+  record,
+  { db, orgId, requestId, payload, deliveryId }
 ) =>
-  recordRequest(
-    request.mongoClient,
-    request.db,
-    version.requests,
-    storedRequestOf(request, { requestId, orgId, client }),
-    async (session) => {
-      await version.deliveries.createUndocumentedDeliveryRecord(
-        request.db,
-        { deliveryId, orgId, requestId, payload: request.payload },
-        { session }
-      )
-      await version.receipts.createReceiptRecord(
-        request.db,
-        { deliveryId, orgId, requestId },
-        { session }
-      )
-    }
-  )
+  record(async (session) => {
+    await version.deliveries.createUndocumentedDeliveryRecord(
+      db,
+      { deliveryId, orgId, requestId, payload },
+      { session }
+    )
+    await version.receipts.createReceiptRecord(
+      db,
+      { deliveryId, orgId, requestId },
+      { session }
+    )
+  })
 
 export const recordReceiptUndocumented = (version) => ({
   method: 'POST',
@@ -69,35 +56,29 @@ export const recordReceiptUndocumented = (version) => ({
       }
     }
   },
-  handler: async (request, h) => {
-    try {
-      // The trace ID, returned as x-request-id: it links what this request
-      // stores to the logs and to what the client sees
-      const requestId = getTraceId() || randomUUID()
-      const orgId = getOrganisationId(request)
-      const client = getClient(request)
-      const deliveryId = await createDeliveryId()
+  handler: betaHandler(version, async (context) => {
+    const { request, orgId, requestId, record, respond } = context
+    const deliveryId = await createDeliveryId()
 
-      await storeUndocumentedReceipt(version, request, {
-        deliveryId,
-        orgId,
-        client,
-        requestId
-      })
+    await storeUndocumentedReceipt(version, record, {
+      db: request.db,
+      orgId,
+      requestId,
+      payload: request.payload,
+      deliveryId
+    })
 
-      version.logger.info(
-        { deliveryId },
-        `Successfully recorded an undocumented receipt, created delivery ${deliveryId}`
-      )
-      request.app.journey = [{ deliveryId }]
+    version.logger.info(
+      { deliveryId },
+      `Successfully recorded an undocumented receipt, created delivery ${deliveryId}`
+    )
 
-      return h
-        .response({ data: { deliveryId }, validation: { warnings: [] } })
-        .code(HTTP_STATUS.CREATED)
-        .header('x-request-id', requestId)
-        .message('Successfully recorded an undocumented receipt')
-    } catch (error) {
-      return handleBetaRouteError(error)
-    }
-  }
+    return respond(
+      { deliveryId },
+      {
+        message: 'Successfully recorded an undocumented receipt',
+        journey: [{ deliveryId }]
+      }
+    )
+  })
 })
