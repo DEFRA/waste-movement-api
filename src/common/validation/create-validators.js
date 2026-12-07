@@ -8,7 +8,7 @@ const logger = createLogger()
 /**
  * Hapi validators for the JSON Schemas under `schemaRoot`, each named by its
  * path relative to that root without `.schema.json`, e.g.
- * `request('creation/create-movement-request')`.
+ * `request('movement/movement')`.
  *
  * @param {string} schemaRoot - absolute path of the folder holding the schemas
  */

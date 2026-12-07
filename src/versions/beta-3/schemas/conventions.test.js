@@ -248,6 +248,27 @@ const readAll = (suffix) =>
 const schemaFiles = readAll('.schema.json')
 const examplesFiles = readAll('.examples.json')
 
+// The operations openapi.json declares, as ["POST /movements", operation]
+const spec = JSON.parse(
+  readFileSync(path.join(schemaRoot, 'openapi.json'), 'utf8')
+)
+const methods = ['get', 'put', 'post', 'patch', 'delete']
+const operations = Object.entries(spec.paths).flatMap(([route, item]) =>
+  methods
+    .filter((method) => item[method])
+    .map((method) => [`${method.toUpperCase()} ${route}`, item[method]])
+)
+const jsonBody = (bodyOrResponse) =>
+  bodyOrResponse?.content?.['application/json']
+const successBodies = (operation) =>
+  Object.entries(operation.responses)
+    .filter(([status]) => status.startsWith('2'))
+    .map(([, response]) => jsonBody(response))
+    .filter(Boolean)
+// The file a `#/components/schemas/<name>` ref resolves to, as readAll names it
+const componentFile = (ref) =>
+  path.join(spec.components.schemas[ref.split('/').at(-1)].$ref)
+
 // The validator's key for a file: its path from this folder, "/"-separated.
 const schemaIdFor = (file) =>
   file
@@ -378,9 +399,17 @@ describe('schema conventions', () => {
   // <name>.examples.json, a map of named OpenAPI Example Objects, so the spec
   // can offer them by name (a picker in Swagger UI, saved examples in API
   // clients). Path params have no body, so they keep a root `examples`.
-  const bodies = schemaFiles.filter(([file]) =>
-    /-(request|response)\.schema\.json$/.test(file)
-  )
+  // A body is whatever the spec sends or returns as JSON: an event's body
+  // (movement.schema.json) is shared by several routes, so its name can't say.
+  const bodies = [
+    ...new Set(
+      operations.flatMap(([, operation]) =>
+        [jsonBody(operation.requestBody), ...successBodies(operation)]
+          .filter(Boolean)
+          .map(({ schema }) => componentFile(schema.$ref))
+      )
+    )
+  ]
   const params = schemaFiles.filter(([file]) =>
     file.endsWith('-params.schema.json')
   )
@@ -415,18 +444,26 @@ describe('schema conventions', () => {
 
   // Clients such as Bruno and Postman pair a request example with the
   // response example of the same name; unmatched names produce every
-  // request × response combination instead.
-  const requestExamples = examplesFiles.filter(([file]) =>
-    file.endsWith('-request.examples.json')
-  )
+  // request × response combination instead. Checked per operation, as that's
+  // where clients pair them.
+  const examplePairs = operations
+    .filter(([, operation]) => jsonBody(operation.requestBody))
+    .flatMap(([name, operation]) =>
+      successBodies(operation).map((response) => [
+        name,
+        Object.keys(jsonBody(operation.requestBody).examples ?? {}),
+        Object.keys(response.examples ?? {})
+      ])
+    )
 
-  test.each(requestExamples)(
-    '%s names match its response examples',
-    (file, examples) => {
-      const response = examplesByFile.get(
-        file.replace(/-request\.examples\.json$/, '-response.examples.json')
-      )
-      expect(Object.keys(response ?? {})).toEqual(Object.keys(examples))
+  test('finds operations whose examples to pair', () => {
+    expect(examplePairs.length).toBeGreaterThan(0)
+  })
+
+  test.each(examplePairs)(
+    '%s names its response examples like its request examples',
+    (_, requestNames, responseNames) => {
+      expect(responseNames).toEqual(requestNames)
     }
   )
 })

@@ -4,26 +4,32 @@ import {
   brokerOrDealerEntry,
   supportingReference,
   carrier,
+  consignmentNote,
+  hazardousWasteItem,
   receiver,
+  treatment,
   validatorFor,
-  physicalDetails,
-  treatment
+  wasteItem,
+  longText
 } from '../test-helpers.js'
 
-const validateAjv = validatorFor('receipt/record-receipt-request.schema.json')
+const validateAjv = validatorFor('receipt/receipt-undocumented.schema.json')
+const reasonForNoDeliveryId = 'No delivery'
 
-describe('record-receipt-request schema', () => {
+describe('receipt-undocumented schema', () => {
   const brokerOrDealer = { isPresent: true, items: [brokerOrDealerEntry] }
-  const treatments = [treatment]
+  // A receipt needs at least one treatment on every waste item.
+  const receiptWasteItem = { ...wasteItem, treatments: [treatment] }
+  const wasteItems = [receiptWasteItem]
 
   test('accepts a valid payload', () => {
     expect(
       validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments
+        wasteItems
       }).valid
     ).toBe(true)
   })
@@ -34,10 +40,28 @@ describe('record-receipt-request schema', () => {
       validateAjv({
         receiptDateTime,
         apiCode,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments
+        wasteItems
+      }).valid
+    ).toBe(false)
+  })
+
+  test('reasonForNoDeliveryId is required', () => {
+    expect(
+      validateAjv({ receiptDateTime, carrier, receiver, wasteItems }).valid
+    ).toBe(false)
+  })
+
+  test('rejects an empty reasonForNoDeliveryId', () => {
+    expect(
+      validateAjv({
+        receiptDateTime,
+        reasonForNoDeliveryId: '',
+        carrier,
+        receiver,
+        wasteItems
       }).valid
     ).toBe(false)
   })
@@ -46,35 +70,13 @@ describe('record-receipt-request schema', () => {
     expect(
       validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments,
+        wasteItems,
         extra: 'not allowed'
       }).valid
     ).toBe(false)
-  })
-
-  // Hazardous properties are declared per waste item, in its classification,
-  // not on the receipt.
-  test('rejects hazardous as an unknown property', () => {
-    const { valid, errors } = validateAjv({
-      receiptDateTime,
-      carrier,
-      receiver,
-      physicalDetails,
-      treatments,
-      hazardous: { isPresent: false }
-    })
-
-    expect(valid).toBe(false)
-    expect(errors).toContainEqual(
-      expect.objectContaining({
-        keyword: 'additionalProperties',
-        instancePath: '',
-        params: { additionalProperty: 'hazardous' }
-      })
-    )
   })
 
   // The format rules are covered by common/receipt-date-time.test.js — these
@@ -82,10 +84,10 @@ describe('record-receipt-request schema', () => {
   describe('receiptDateTime', () => {
     const validPayload = {
       receiptDateTime,
+      reasonForNoDeliveryId,
       carrier,
       receiver,
-      physicalDetails,
-      treatments
+      wasteItems
     }
 
     test('is required', () => {
@@ -125,9 +127,9 @@ describe('record-receipt-request schema', () => {
     test('is required', () => {
       const { valid, errors } = validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         receiver,
-        physicalDetails,
-        treatments
+        wasteItems
       })
 
       expect(valid).toBe(false)
@@ -143,10 +145,10 @@ describe('record-receipt-request schema', () => {
     test('rejects a list of carriers', () => {
       const { valid, errors } = validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier: [carrier],
         receiver,
-        physicalDetails,
-        treatments
+        wasteItems
       })
 
       expect(valid).toBe(false)
@@ -159,10 +161,10 @@ describe('record-receipt-request schema', () => {
       const { organisationName, ...invalidCarrier } = carrier
       const { valid, errors } = validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier: invalidCarrier,
         receiver,
-        physicalDetails,
-        treatments
+        wasteItems
       })
 
       expect(valid).toBe(false)
@@ -183,9 +185,9 @@ describe('record-receipt-request schema', () => {
     test('is required', () => {
       const { valid, errors } = validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
-        physicalDetails,
-        treatments
+        wasteItems
       })
 
       expect(valid).toBe(false)
@@ -201,10 +203,10 @@ describe('record-receipt-request schema', () => {
     test('rejects a list of receivers', () => {
       const { valid, errors } = validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver: [receiver],
-        physicalDetails,
-        treatments
+        wasteItems
       })
 
       expect(valid).toBe(false)
@@ -217,10 +219,10 @@ describe('record-receipt-request schema', () => {
       const { siteName, ...invalidReceiver } = receiver
       const { valid, errors } = validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver: invalidReceiver,
-        physicalDetails,
-        treatments
+        wasteItems
       })
 
       expect(valid).toBe(false)
@@ -234,20 +236,19 @@ describe('record-receipt-request schema', () => {
     })
   })
 
-  // physicalDetails' own rules are covered by
-  // waste-item/physical-details.test.js — these confirm physicalDetails is
-  // required and that the $ref wiring is live.
-  describe('physicalDetails', () => {
+  // A waste item's rules are covered by waste-item/*.test.js — these confirm
+  // wasteItems is required and that the $ref wiring is live.
+  describe('wasteItems', () => {
     // Scenario: A Receipt is created when a valid physical form, containers
     // and weight are declared.
-    test('accepts valid physical details', () => {
+    test('accepts a valid waste item', () => {
       expect(
         validateAjv({
           receiptDateTime,
+          reasonForNoDeliveryId,
           carrier,
           receiver,
-          physicalDetails,
-          treatments
+          wasteItems
         }).valid
       ).toBe(true)
     })
@@ -255,6 +256,7 @@ describe('record-receipt-request schema', () => {
     test('is required', () => {
       const { valid, errors } = validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver
       })
@@ -264,128 +266,114 @@ describe('record-receipt-request schema', () => {
         expect.objectContaining({
           keyword: 'required',
           instancePath: '',
-          params: { missingProperty: 'physicalDetails' }
+          params: { missingProperty: 'wasteItems' }
         })
       )
     })
 
-    test('rejects a list of physical details', () => {
+    test('rejects an empty list of waste items', () => {
       const { valid, errors } = validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails: [physicalDetails]
-      })
-
-      expect(valid).toBe(false)
-      expect(errors).toContainEqual(
-        expect.objectContaining({
-          keyword: 'type',
-          instancePath: '/physicalDetails'
-        })
-      )
-    })
-
-    test('rejects invalid physical details, reporting the error against the field', () => {
-      const { valid, errors } = validateAjv({
-        receiptDateTime,
-        carrier,
-        receiver,
-        physicalDetails: { ...physicalDetails, form: 'solid' }
-      })
-
-      expect(valid).toBe(false)
-      expect(errors).toContainEqual(
-        expect.objectContaining({
-          keyword: 'enum',
-          instancePath: '/physicalDetails/form'
-        })
-      )
-    })
-  })
-
-  // A treatment's rules are covered by waste-item/treatment*.test.js — these
-  // confirm at least one treatment is required and that the $ref wiring is live.
-  describe('treatments', () => {
-    // Scenario: A Receipt is created when a treatment with a valid disposal or
-    // recovery code and weight is declared.
-    test('accepts a valid treatment', () => {
-      expect(
-        validateAjv({
-          receiptDateTime,
-          carrier,
-          receiver,
-          physicalDetails,
-          treatments
-        }).valid
-      ).toBe(true)
-    })
-
-    // Scenario: A Receipt is created when more than one treatment is declared.
-    test('accepts more than one treatment', () => {
-      const disposal = { ...treatment, disposalOrRecoveryCode: 'D10' }
-      expect(
-        validateAjv({
-          receiptDateTime,
-          carrier,
-          receiver,
-          physicalDetails,
-          treatments: [treatment, disposal]
-        }).valid
-      ).toBe(true)
-    })
-
-    // Scenario: A Receipt isn't created when no treatment is declared.
-    test('is required', () => {
-      const { valid, errors } = validateAjv({
-        receiptDateTime,
-        carrier,
-        receiver,
-        physicalDetails
-      })
-
-      expect(valid).toBe(false)
-      expect(errors).toContainEqual(
-        expect.objectContaining({
-          keyword: 'required',
-          instancePath: '',
-          params: { missingProperty: 'treatments' }
-        })
-      )
-    })
-
-    test('rejects an empty list of treatments', () => {
-      const { valid, errors } = validateAjv({
-        receiptDateTime,
-        carrier,
-        receiver,
-        physicalDetails,
-        treatments: []
+        wasteItems: []
       })
 
       expect(valid).toBe(false)
       expect(errors).toContainEqual(
         expect.objectContaining({
           keyword: 'minItems',
-          instancePath: '/treatments'
+          instancePath: '/wasteItems'
         })
       )
     })
 
-    test('rejects an invalid treatment, reporting the error against that treatment', () => {
+    test('rejects a payload whose waste item is invalid, reporting the error against that item', () => {
       const { valid, errors } = validateAjv({
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments: [{ ...treatment, disposalOrRecoveryCode: 'R99' }]
+        wasteItems: [
+          {
+            receiptDateTime,
+            ...receiptWasteItem,
+            physicalDetails: { ...wasteItem.physicalDetails, form: 'solid' }
+          }
+        ]
       })
 
       expect(valid).toBe(false)
       expect(errors).toContainEqual(
         expect.objectContaining({
           keyword: 'enum',
-          instancePath: '/treatments/0/disposalOrRecoveryCode'
+          instancePath: '/wasteItems/0/physicalDetails/form'
+        })
+      )
+    })
+  })
+
+  // A treatment's rules are covered by waste-item/treatment*.test.js — these
+  // confirm every waste item needs at least one treatment and that the $ref
+  // wiring is live. (Creating a movement forbids treatments on the same shared
+  // waste item.)
+  describe('treatments on each waste item', () => {
+    const receiptWith = (...items) => ({
+      receiptDateTime,
+      reasonForNoDeliveryId,
+      carrier,
+      receiver,
+      wasteItems: items
+    })
+
+    // Scenario: A Receipt is created when a treatment with a valid disposal or
+    // recovery code and weight is declared.
+    test('accepts a waste item with a valid treatment', () => {
+      expect(validateAjv(receiptWith(receiptWasteItem)).valid).toBe(true)
+    })
+
+    // Scenario: A Receipt is created when more than one treatment is declared.
+    test('accepts a waste item with more than one treatment', () => {
+      const disposal = { ...treatment, disposalOrRecoveryCode: 'D10' }
+      expect(
+        validateAjv(
+          receiptWith({ ...wasteItem, treatments: [treatment, disposal] })
+        ).valid
+      ).toBe(true)
+    })
+
+    // Scenario: A Receipt isn't created when no treatment is declared.
+    test('requires treatments on every waste item', () => {
+      const { valid, errors } = validateAjv(
+        receiptWith(receiptWasteItem, wasteItem)
+      )
+
+      expect(valid).toBe(false)
+      expect(errors).toContainEqual(
+        expect.objectContaining({
+          keyword: 'required',
+          instancePath: '/wasteItems/1',
+          params: { missingProperty: 'treatments' }
+        })
+      )
+      expect(
+        errors.filter(({ instancePath }) =>
+          instancePath.startsWith('/wasteItems/0')
+        )
+      ).toEqual([])
+    })
+
+    test('rejects an empty list of treatments', () => {
+      const { valid, errors } = validateAjv(
+        receiptWith({ ...wasteItem, treatments: [] })
+      )
+
+      expect(valid).toBe(false)
+      expect(errors).toContainEqual(
+        expect.objectContaining({
+          keyword: 'minItems',
+          instancePath: '/wasteItems/0/treatments'
         })
       )
     })
@@ -393,48 +381,35 @@ describe('record-receipt-request schema', () => {
     // Scenario: A Receipt isn't created when any one of several treatments is
     // declared with missing or invalid details.
     test('reports each invalid field of each invalid treatment, and nothing for a valid one', () => {
-      const { disposalOrRecoveryCode, ...noCode } = treatment
-      const { valid, errors } = validateAjv({
-        receiptDateTime,
-        carrier,
-        receiver,
-        physicalDetails,
-        treatments: [
-          treatment,
-          { ...noCode, weight: { ...treatment.weight, unit: 'Litres' } },
-          {
-            ...treatment,
-            disposalOrRecoveryCode: 'X1',
-            weight: { ...treatment.weight, amount: 0 }
-          }
-        ]
-      })
+      const { weight, ...noWeight } = treatment
+      const { valid, errors } = validateAjv(
+        receiptWith({
+          ...wasteItem,
+          treatments: [
+            treatment,
+            noWeight,
+            { ...treatment, disposalOrRecoveryCode: '' }
+          ]
+        })
+      )
 
       expect(valid).toBe(false)
       expect(errors).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
             keyword: 'required',
-            instancePath: '/treatments/1',
-            params: { missingProperty: 'disposalOrRecoveryCode' }
+            instancePath: '/wasteItems/0/treatments/1',
+            params: { missingProperty: 'weight' }
           }),
           expect.objectContaining({
             keyword: 'enum',
-            instancePath: '/treatments/1/weight/unit'
-          }),
-          expect.objectContaining({
-            keyword: 'enum',
-            instancePath: '/treatments/2/disposalOrRecoveryCode'
-          }),
-          expect.objectContaining({
-            keyword: 'exclusiveMinimum',
-            instancePath: '/treatments/2/weight/amount'
+            instancePath: '/wasteItems/0/treatments/2/disposalOrRecoveryCode'
           })
         ])
       )
       expect(
         errors.filter(({ instancePath }) =>
-          instancePath.startsWith('/treatments/0')
+          instancePath.startsWith('/wasteItems/0/treatments/0')
         )
       ).toEqual([])
     })
@@ -444,10 +419,10 @@ describe('record-receipt-request schema', () => {
     test('is optional', () => {
       const payload = {
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments,
+        wasteItems,
         supportingReferences: [supportingReference]
       }
       expect(validateAjv(payload).valid).toBe(true)
@@ -456,10 +431,10 @@ describe('record-receipt-request schema', () => {
     test('accepts a declared broker or dealer', () => {
       const payload = {
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments,
+        wasteItems,
         brokerOrDealer
       }
       expect(validateAjv(payload).valid).toBe(true)
@@ -470,10 +445,10 @@ describe('record-receipt-request schema', () => {
     test('rejects a payload whose broker or dealer is invalid', () => {
       const payload = {
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments,
+        wasteItems,
         brokerOrDealer: { isPresent: false, items: brokerOrDealer.items }
       }
       expect(validateAjv(payload).valid).toBe(false)
@@ -487,10 +462,10 @@ describe('record-receipt-request schema', () => {
     test('is optional', () => {
       const payload = {
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments,
+        wasteItems,
         brokerOrDealer
       }
       expect(validateAjv(payload).valid).toBe(true)
@@ -499,10 +474,10 @@ describe('record-receipt-request schema', () => {
     test('accepts valid supportingReferences', () => {
       const payload = {
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments,
+        wasteItems,
         supportingReferences: [supportingReference]
       }
       expect(validateAjv(payload).valid).toBe(true)
@@ -511,13 +486,96 @@ describe('record-receipt-request schema', () => {
     test('rejects a payload whose supportingReferences is invalid', () => {
       const payload = {
         receiptDateTime,
+        reasonForNoDeliveryId,
         carrier,
         receiver,
-        physicalDetails,
-        treatments,
+        wasteItems,
         supportingReferences: [{ ...supportingReference, label: 'Not A Label' }]
       }
       expect(validateAjv(payload).valid).toBe(false)
     })
+  })
+
+  // When hazardous waste needs a consignment note is checked by
+  // common/helpers/waste-reference-data-checks.js, not this schema — its business
+  // scenarios are in routes/record-receipt-undocumented.test.js.
+  // The note's own rules are in consignment-note.test.js; these confirm the
+  // $ref is live.
+  describe('consignmentNote', () => {
+    const hazardousWasteItems = [
+      { ...hazardousWasteItem, treatments: [treatment] }
+    ]
+
+    test('is optional', () => {
+      const payload = {
+        receiptDateTime,
+        reasonForNoDeliveryId,
+        carrier,
+        receiver,
+        wasteItems: hazardousWasteItems
+      }
+      expect(validateAjv(payload).valid).toBe(true)
+    })
+
+    test('accepts a valid consignment note', () => {
+      const payload = {
+        receiptDateTime,
+        reasonForNoDeliveryId,
+        carrier,
+        receiver,
+        wasteItems: hazardousWasteItems,
+        consignmentNote
+      }
+      expect(validateAjv(payload).valid).toBe(true)
+    })
+
+    test('rejects a payload whose consignment note is invalid', () => {
+      const { valid, errors } = validateAjv({
+        receiptDateTime,
+        reasonForNoDeliveryId,
+        carrier,
+        receiver,
+        wasteItems,
+        consignmentNote: { code: 'INVALID_FORMAT' }
+      })
+
+      expect(valid).toBe(false)
+      expect(errors).toContainEqual(
+        expect.objectContaining({
+          keyword: 'pattern',
+          instancePath: '/consignmentNote/code'
+        })
+      )
+    })
+  })
+
+  describe('Scenario: Free text longer than its length limit is rejected', () => {
+    test.each([
+      [
+        'reasonForNoDeliveryId',
+        longText,
+        { receiptDateTime, carrier, receiver, wasteItems }
+      ]
+    ])(
+      '%s is accepted at %i characters and rejected at one more',
+      (field, limit, base) => {
+        expect(validateAjv({ ...base, [field]: 'A'.repeat(limit) }).valid).toBe(
+          true
+        )
+
+        const { valid, errors } = validateAjv({
+          ...base,
+          [field]: 'A'.repeat(limit + 1)
+        })
+        expect(valid).toBe(false)
+        expect(errors).toContainEqual(
+          expect.objectContaining({
+            keyword: 'maxLength',
+            instancePath: `/${field}`,
+            params: { limit }
+          })
+        )
+      }
+    )
   })
 })

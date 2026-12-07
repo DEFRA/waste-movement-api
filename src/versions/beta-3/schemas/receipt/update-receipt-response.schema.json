@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Update receipt response",
+  "description": "Response returned when a Receipt is corrected with `PUT /deliveries/{deliveryId}/receipt`.",
+  "type": "object",
+  "required": ["data", "validation"],
+  "properties": {
+    "data": {
+      "type": "null",
+      "description": "Nothing is returned for a correction; always null.",
+      "examples": [null]
+    },
+    "validation": {
+      "$ref": "../common/validation.schema.json",
+      "description": "Data-quality feedback on the request."
+    }
+  },
+  "additionalProperties": false
+}

@@ -18,13 +18,13 @@ export const createMovement = (version) => ({
     app: { journeyStep: 'movement-created' },
     validate: {
       payload: withPayloadChecks(
-        version.validators.request('creation/create-movement-request'),
+        version.validators.request('movement/movement'),
         wasteReferenceDataChecks
       )
     },
     response: {
       status: {
-        201: version.validators.response('creation/create-movement-response')
+        201: version.validators.response('movement/create-movement-response')
       }
     }
   },

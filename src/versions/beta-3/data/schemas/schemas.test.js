@@ -324,7 +324,7 @@ describe('every API request example, stored through its data module', () => {
     await client.close()
   })
 
-  describe.each(apiExamples('creation/create-movement-request'))(
+  describe.each(apiExamples('movement/movement'))(
     'movement: %s',
     (name, { value }) => {
       test('is stored as sent', async () => {
@@ -348,7 +348,7 @@ describe('every API request example, stored through its data module', () => {
     }
   )
 
-  describe.each(apiExamples('collection/record-collection-request'))(
+  describe.each(apiExamples('collection/collection'))(
     'collection: %s',
     (name, { value }) => {
       test('is stored as sent', async () => {
@@ -416,10 +416,11 @@ describe('every API request example, stored through its data module', () => {
   )
 
   describe.each([
-    ...apiExamples('receipt/record-receipt-request'),
-    ...apiExamples('receipt/record-receipt-undocumented-request').map(
-      ([name, example]) => [`undocumented ${name}`, example]
-    )
+    ...apiExamples('receipt/receipt'),
+    ...apiExamples('receipt/receipt-undocumented').map(([name, example]) => [
+      `undocumented ${name}`,
+      example
+    ])
   ])('receipt: %s', (name, { value }) => {
     test('is stored as sent', async () => {
       const deliveryId = `receipt-${name}`

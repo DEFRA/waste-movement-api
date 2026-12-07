@@ -16,7 +16,7 @@ import {
   longText
 } from '../test-helpers.js'
 
-const validateAjv = validatorFor('creation/create-movement-request.schema.json')
+const validateAjv = validatorFor('movement/movement.schema.json')
 
 const intendedCarriers = [carrier]
 const intendedReceivers = [receiver]
@@ -30,7 +30,7 @@ const validMovement = {
   wasteItems
 }
 
-describe('create-movement-request schema', () => {
+describe('movement schema', () => {
   // apiCode is sent in the x-api-code header, not the body.
   test('rejects apiCode in the body', () => {
     const payload = {

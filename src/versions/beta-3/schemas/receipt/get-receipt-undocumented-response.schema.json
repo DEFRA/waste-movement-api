@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Get undocumented receipt response",
+  "description": "Response returned by `GET /receipts/{deliveryId}`.",
+  "type": "object",
+  "required": ["data", "meta"],
+  "properties": {
+    "data": {
+      "$ref": "receipt-undocumented.schema.json",
+      "description": "The undocumented Receipt in the shape `PUT /receipts/{deliveryId}` accepts: the body of the request that last recorded or corrected it."
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the undocumented Receipt's record."
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Record collection request",
-  "description": "Payload for `POST /movements/{movementId}/collection`.",
+  "title": "Collection",
+  "description": "A Collection: the body of `POST` and `PUT /movements/{movementId}/collection`, and the `data` its `GET` returns.",
   "type": "object",
   "properties": {
     "carrier": {

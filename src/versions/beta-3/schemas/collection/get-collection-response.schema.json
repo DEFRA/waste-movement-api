@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Get collection response",
+  "description": "Response returned by `GET /movements/{movementId}/collection`.",
+  "type": "object",
+  "required": ["data", "meta"],
+  "properties": {
+    "data": {
+      "$ref": "collection.schema.json",
+      "description": "The Collection in the shape `PUT /movements/{movementId}/collection` accepts: the body of the request that last recorded or corrected it."
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the Collection's record."
+    }
+  },
+  "additionalProperties": false
+}

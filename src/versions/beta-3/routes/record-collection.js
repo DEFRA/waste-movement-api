@@ -48,9 +48,7 @@ export const recordCollection = (version) => ({
       'Records the Collection for the given Movement. A Movement is collected once: the same request again succeeds without storing anything, and a different second Collection is a 409.',
     app: { journeyStep: 'collection-recorded' },
     validate: {
-      payload: version.validators.request(
-        'collection/record-collection-request'
-      ),
+      payload: version.validators.request('collection/collection'),
       params: version.validators.request('collection/movement-id-params')
     },
     response: {

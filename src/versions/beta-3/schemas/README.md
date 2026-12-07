@@ -1,6 +1,6 @@
 # Schemas
 
-Every `beta-3` request and 201 response body is defined once, as a JSON Schema file. That file is
+Every `beta-3` request and success response body is defined once, as a JSON Schema file. That file is
 the source of truth: the service validates against it, and the OpenAPI spec and documentation
 refer to it rather than restating it.
 
@@ -21,8 +21,11 @@ otherwise.
   pattern owned here may differ from older validators elsewhere, and that's accepted.
 - **One small file per resource**, and per variant of a resource, joined by `$ref`. Shared
   resources are reused, not copied.
-- **A whole body is named after its route**: `<route>-request` / `<route>-response`. Path
-  parameters are `-params`. Everything else is named after the resource.
+- **An event's body is named after the event** (`movement/movement`,
+  `receipt/receipt-undocumented`), in a folder named after it: its `POST` and `PUT` take it, and its
+  `GET` returns it as `data`, so no one verb owns it. A response only one route returns is named
+  after that route: `<route>-response` (`create-movement-response`, `get-movement-response`).
+  Path parameters are `-params`. Everything else is named after the resource.
 
 ## Shape
 
@@ -73,8 +76,8 @@ otherwise.
 - **Every schema and property has a `description`.** Generated docs are built from it. Name an
   endpoint as `` `POST /movements` ``, without the version prefix. Capitalise Movement,
   Collection, Delivery and Receipt when they mean the record the API keeps.
-- **Every body has named examples** in a `.examples.json` beside its schema; a response uses the
-  same example names as its request. Other schemas use the `examples` keyword. Every example must
+- **Every body has named examples** in a `.examples.json` beside its schema; an operation's
+  response uses the same example names as its request. Other schemas use the `examples` keyword. Every example must
   be valid.
 
 ## Beyond the schema

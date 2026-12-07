@@ -68,7 +68,7 @@ export const recordReceipt = (version) => ({
     },
     validate: {
       payload: withPayloadChecks(
-        version.validators.request('receipt/record-receipt-request'),
+        version.validators.request('receipt/receipt'),
         emptyIsNotProvided(receiptDateTime),
         notInFuture(receiptDateTime)
       ),

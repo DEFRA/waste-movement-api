@@ -1,0 +1,11 @@
+{
+  "withReason": {
+    "summary": "Receipt with no prior Delivery, with the reason why, of waste containing POPs",
+    "value": {
+      "data": null,
+      "validation": {
+        "warnings": []
+      }
+    }
+  }
+}
