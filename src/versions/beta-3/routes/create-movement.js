@@ -1,12 +1,5 @@
-import { randomUUID } from 'node:crypto'
-import { HTTP_STATUS } from '@defra/waste-movement-utils'
-import { getTraceId } from '@defra/hapi-tracing'
-import { recordRequest } from '#/common/data/record-request.js'
-import { storedRequestOf } from '#/common/stored-request.js'
+import { betaHandler } from '#/common/beta-handler.js'
 import { createMovementId } from '#/common/http/waste-tracking.js'
-import { getClient } from '#/common/client.js'
-import { getOrganisationId } from '#/common/organisation.js'
-import { handleBetaRouteError } from '#/common/route-errors.js'
 import { withPayloadChecks } from '#/common/validation/payload-checks.js'
 import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
 
@@ -28,43 +21,31 @@ export const createMovement = (version) => ({
       }
     }
   },
-  handler: async (request, h) => {
-    try {
-      // The trace ID, returned as x-request-id: it links what this request
-      // stores to the logs and to what the client sees
-      const requestId = getTraceId() || randomUUID()
-      const orgId = getOrganisationId(request)
-      const client = getClient(request)
-      const movementId = await createMovementId()
+  handler: betaHandler(version, async (context) => {
+    const { request, orgId, requestId, record, respond } = context
+    const movementId = await createMovementId()
 
-      // Finding the request or its movementId already stored is a 500: e.g.
-      // the request sent again with its trace ID
-      await recordRequest(
-        request.mongoClient,
+    // Finding the request or its movementId already stored is a 500: e.g.
+    // the request sent again with its trace ID
+    await record((session) =>
+      version.movements.createMovementRecord(
         request.db,
-        version.requests,
-        storedRequestOf(request, { requestId, orgId, client }),
-        (session) =>
-          version.movements.createMovementRecord(
-            request.db,
-            { movementId, orgId, requestId, payload: request.payload },
-            { session }
-          )
+        { movementId, orgId, requestId, payload: request.payload },
+        { session }
       )
+    )
 
-      version.logger.info(
-        { movementId },
-        `Successfully created waste movement with id ${movementId}`
-      )
-      request.app.journey = [{ movementId }]
+    version.logger.info(
+      { movementId },
+      `Successfully created waste movement with id ${movementId}`
+    )
 
-      return h
-        .response({ data: { movementId }, validation: { warnings: [] } })
-        .code(HTTP_STATUS.CREATED)
-        .header('x-request-id', requestId)
-        .message('Successfully created a waste movement')
-    } catch (error) {
-      return handleBetaRouteError(error)
-    }
-  }
+    return respond(
+      { movementId },
+      {
+        message: 'Successfully created a waste movement',
+        journey: [{ movementId }]
+      }
+    )
+  })
 })

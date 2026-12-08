@@ -1,13 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import { HTTP_STATUS } from '@defra/waste-movement-utils'
-import { getTraceId } from '@defra/hapi-tracing'
 import { notFound } from '@hapi/boom'
+import { betaHandler } from '#/common/beta-handler.js'
 import { insertOnce } from '#/common/data/insert-once.js'
-import { recordRequest } from '#/common/data/record-request.js'
-import { storedRequestOf } from '#/common/stored-request.js'
-import { getClient } from '#/common/client.js'
-import { getOrganisationId } from '#/common/organisation.js'
-import { handleBetaRouteError } from '#/common/route-errors.js'
 import { withPayloadChecks } from '#/common/validation/payload-checks.js'
 import {
   emptyIsNotProvided,
@@ -20,28 +13,22 @@ const receiptDateTime = ['receiptDateTime']
 // succeeds without storing anything, a different one is a 409
 const storeReceipt = (
   version,
-  request,
-  { requestId, orgId, client, deliveryId }
+  record,
+  { db, orgId, requestId, payload, deliveryId }
 ) =>
   insertOnce(version.logger, {
     insert: () =>
-      recordRequest(
-        request.mongoClient,
-        request.db,
-        version.requests,
-        storedRequestOf(request, { requestId, orgId, client }),
-        (session) =>
-          version.receipts.createReceiptRecord(
-            request.db,
-            { deliveryId, orgId, requestId },
-            { session }
-          )
+      record((session) =>
+        version.receipts.createReceiptRecord(
+          db,
+          { deliveryId, orgId, requestId },
+          { session }
+        )
       ),
-    findStored: () =>
-      version.receipts.findReceiptRecord(request.db, deliveryId),
+    findStored: () => version.receipts.findReceiptRecord(db, deliveryId),
     findRequest: (storedRequestId) =>
-      version.requests.findRequestRecord(request.db, storedRequestId),
-    request: { orgId, payload: request.payload },
+      version.requests.findRequestRecord(db, storedRequestId),
+    request: { orgId, payload },
     conflictMessage: `A receipt has already been recorded for delivery ID: ${deliveryId}`,
     context: { deliveryId }
   })
@@ -80,47 +67,41 @@ export const recordReceipt = (version) => ({
       }
     }
   },
-  handler: async (request, h) => {
+  handler: betaHandler(version, async (context) => {
+    const { request, orgId, requestId, record, respond } = context
     const { deliveryId } = request.params
 
-    try {
-      // The trace ID, returned as x-request-id: it links what this request
-      // stores to the logs and to what the client sees
-      const requestId = getTraceId() || randomUUID()
-      const orgId = getOrganisationId(request)
-      const client = getClient(request)
-      const movementIds = await version.deliveries.findDeliveryMovementIds(
-        request.db,
-        deliveryId
-      )
+    const movementIds = await version.deliveries.findDeliveryMovementIds(
+      request.db,
+      deliveryId
+    )
 
-      if (!movementIds) {
-        const message = `No delivery exists with delivery ID: ${deliveryId}`
-        version.logger.error({ deliveryId }, message)
+    if (!movementIds) {
+      const message = `No delivery exists with delivery ID: ${deliveryId}`
+      version.logger.error({ deliveryId }, message)
 
-        return notFound(message)
-      }
-
-      await storeReceipt(version, request, {
-        requestId,
-        orgId,
-        client,
-        deliveryId
-      })
-
-      version.logger.info(
-        { deliveryId },
-        `Successfully recorded receipt for delivery ${deliveryId}`
-      )
-      request.app.journey = receiptJourney(movementIds, deliveryId)
-
-      return h
-        .response({ data: { deliveryId }, validation: { warnings: [] } })
-        .code(HTTP_STATUS.CREATED)
-        .header('x-request-id', requestId)
-        .message('Successfully recorded a receipt')
-    } catch (error) {
-      return handleBetaRouteError(error)
+      throw notFound(message)
     }
-  }
+
+    await storeReceipt(version, record, {
+      db: request.db,
+      orgId,
+      requestId,
+      payload: request.payload,
+      deliveryId
+    })
+
+    version.logger.info(
+      { deliveryId },
+      `Successfully recorded receipt for delivery ${deliveryId}`
+    )
+
+    return respond(
+      { deliveryId },
+      {
+        message: 'Successfully recorded a receipt',
+        journey: receiptJourney(movementIds, deliveryId)
+      }
+    )
+  })
 })

@@ -23,6 +23,21 @@ encodes the contract stays in the version folder, even if it's currently identic
 **Why:** shared contract code is how versions drift into each other. Generic code changing for every
 version at once is what we want.
 
+## One handler wrapper for every beta route
+
+The one exception to the rule above: every beta route's handler is wrapped in `betaHandler`
+(`src/common/beta-handler.js`). It works out the request ID, organisation and client, gives the
+handler `record(work)` to store the request with what it writes, and `respond(data)`, which sets
+`x-request-id` and picks the status and body from the method: POST 201 and PUT 200 with
+`{ data, validation: { warnings } }`, GET 200 with `{ data, meta }` (the handler passes `meta`), and
+DELETE 204 with no body. Whatever the handler throws is mapped by `handleBetaRouteError`. The
+handler keeps only what's particular to its route.
+
+**Why:** every route repeated the same ~25 lines of this, and each version adds a create, get,
+update and delete per entity. The envelope and success statuses are contract, but they're the same
+for every beta version so far; if a version changes them, `betaHandler` takes that version's
+response shape as a parameter then, rather than every route copying it now.
+
 ## Data generations, reset by hand
 
 Each version stores data in its own collections, `<version>-g<DATA_GENERATION>-<name>`. Any change

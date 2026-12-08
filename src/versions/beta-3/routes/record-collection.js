@@ -1,40 +1,27 @@
-import { randomUUID } from 'node:crypto'
-import { HTTP_STATUS } from '@defra/waste-movement-utils'
-import { getTraceId } from '@defra/hapi-tracing'
 import { notFound } from '@hapi/boom'
+import { betaHandler } from '#/common/beta-handler.js'
 import { insertOnce } from '#/common/data/insert-once.js'
-import { recordRequest } from '#/common/data/record-request.js'
-import { storedRequestOf } from '#/common/stored-request.js'
-import { getClient } from '#/common/client.js'
-import { getOrganisationId } from '#/common/organisation.js'
-import { handleBetaRouteError } from '#/common/route-errors.js'
 
 // Stores the request and the Movement's Collection, once: the same request
 // again succeeds without storing anything, a different one is a 409
 const storeCollection = (
   version,
-  request,
-  { requestId, orgId, client, movementId }
+  record,
+  { db, orgId, requestId, payload, movementId }
 ) =>
   insertOnce(version.logger, {
     insert: () =>
-      recordRequest(
-        request.mongoClient,
-        request.db,
-        version.requests,
-        storedRequestOf(request, { requestId, orgId, client }),
-        (session) =>
-          version.collections.createCollectionRecord(
-            request.db,
-            { movementId, orgId, requestId },
-            { session }
-          )
+      record((session) =>
+        version.collections.createCollectionRecord(
+          db,
+          { movementId, orgId, requestId },
+          { session }
+        )
       ),
-    findStored: () =>
-      version.collections.findCollectionRecord(request.db, movementId),
+    findStored: () => version.collections.findCollectionRecord(db, movementId),
     findRequest: (storedRequestId) =>
-      version.requests.findRequestRecord(request.db, storedRequestId),
-    request: { orgId, payload: request.payload },
+      version.requests.findRequestRecord(db, storedRequestId),
+    request: { orgId, payload },
     conflictMessage: `A collection has already been recorded for movement ID: ${movementId}`,
     context: { movementId }
   })
@@ -59,44 +46,35 @@ export const recordCollection = (version) => ({
       }
     }
   },
-  handler: async (request, h) => {
+  handler: betaHandler(version, async (context) => {
+    const { request, orgId, requestId, record, respond } = context
     const { movementId } = request.params
 
-    try {
-      // The trace ID, returned as x-request-id: it links what this request
-      // stores to the logs and to what the client sees
-      const requestId = getTraceId() || randomUUID()
-      const orgId = getOrganisationId(request)
-      const client = getClient(request)
-      const movementRecord = await version.movements.getMovementRecord(
-        request.db,
-        movementId
-      )
+    const movementRecord = await version.movements.getMovementRecord(
+      request.db,
+      movementId
+    )
 
-      if (!movementRecord) {
-        return notFound('movementId not found')
-      }
-
-      await storeCollection(version, request, {
-        requestId,
-        orgId,
-        client,
-        movementId
-      })
-
-      version.logger.info(
-        { movementId },
-        `Successfully created waste movement collection for movement ${movementId}`
-      )
-      request.app.journey = [{ movementId }]
-
-      return h
-        .response({ data: null, validation: { warnings: [] } })
-        .code(HTTP_STATUS.CREATED)
-        .header('x-request-id', requestId)
-        .message('Successfully created a waste movement collection')
-    } catch (error) {
-      return handleBetaRouteError(error)
+    if (!movementRecord) {
+      throw notFound('movementId not found')
     }
-  }
+
+    await storeCollection(version, record, {
+      db: request.db,
+      orgId,
+      requestId,
+      payload: request.payload,
+      movementId
+    })
+
+    version.logger.info(
+      { movementId },
+      `Successfully created waste movement collection for movement ${movementId}`
+    )
+
+    return respond(null, {
+      message: 'Successfully created a waste movement collection',
+      journey: [{ movementId }]
+    })
+  })
 })
