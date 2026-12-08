@@ -1,6 +1,6 @@
 {
   "title": "Movement",
-  "description": "A Movement, as stored in `beta-3-g<N>-movements` for `POST /movements`.",
+  "description": "A Movement, as stored in `beta-3-g<N>-movements` for `POST /movements`, and changed by `PUT` and `DELETE /movements/{movementId}`.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,7 +11,8 @@
     "createdAt",
     "updatedAt",
     "movementId",
-    "isHazardous"
+    "isHazardous",
+    "isCancelled"
   ],
   "properties": {
     "_id": {
@@ -38,7 +39,11 @@
     },
     "isHazardous": {
       "type": "boolean",
-      "description": "Whether any of its waste items declares hazardous properties, which decides how `POST /deliveries` groups it."
+      "description": "Whether any of its waste items declares hazardous properties, which decides how `POST /deliveries` groups it. Worked out again from the body of each `PUT`."
+    },
+    "isCancelled": {
+      "type": "boolean",
+      "description": "Whether it has been cancelled by `DELETE /movements/{movementId}`: false when it is created. A cancelled Movement is kept, but can no longer be read, updated or cancelled again (a 410)."
     }
   }
 }

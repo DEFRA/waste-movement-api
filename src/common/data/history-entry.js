@@ -1,10 +1,10 @@
 import { ObjectId } from 'mongodb'
 
 /**
- * What a history entry says happened to its document. Only `created` is
- * written for now; the others are there for when documents can change.
- * `cancelled` is the same whether the document is kept and marked cancelled
- * (a Movement or Delivery) or removed (a Collection or Receipt).
+ * What a history entry says happened to its document: `created` by a `POST`,
+ * `updated` by a `PUT` and `cancelled` by a `DELETE`. `cancelled` is the same
+ * whether the document is kept and marked cancelled (a Movement or Delivery)
+ * or removed (a Collection or Receipt).
  */
 export const ACTION = Object.freeze({
   CREATED: 'created',
@@ -29,7 +29,9 @@ export const CREATED_REASON = 'Created'
  *
  * @param {string} entityType - e.g. 'delivery'
  * @param {{ _id: ObjectId, revision: number, requestId: string, updatedAt: Date }} document -
- * the live document as this change left it
+ * the live document as this change left it, with the `requestId` of the
+ * request that made the change: its own for a create, the changing
+ * request's otherwise (see entityStore's reviseOne)
  * @param {string} action - one of ACTION
  * @param {string} reason - why the user made the change: the `x-reason`
  * header every `PUT` and `DELETE` sends, or CREATED_REASON for `created`

@@ -255,3 +255,52 @@ change.
 request's payload, as an update sends the whole document. A duplicate key on the history index would
 be misread as "already stored" by `insertOnce`, but can't happen: a created document's `_id` is new,
 and an update's optimistic lock fails before its entry is written.
+
+## A Movement is changed by `PUT` and `DELETE`, each a new revision with its history entry
+
+`PUT /movements/{movementId}` updates a Movement: the whole body, validated as `POST /movements`
+is. `DELETE /movements/{movementId}` cancels it: a soft delete that sets `isCancelled`, so the
+document and its history stay. Each is stored as "Prepared for" under "History is event-only"
+describes: the request in `requests`, then `entityStore.reviseOne` sets the business fields worked
+out from the body (`isHazardous`, or `isCancelled`), locking on the `revision` read
+(`updateOne({ _id, revision }, { $set, $inc: { revision: 1 } })`), and writes the `updated` or
+`cancelled` entry for the new revision, all in `recordRequest`'s transaction. The document's own
+`requestId` stays the creating request's; the change's is on its entry.
+
+- **The latest body** is the payload of the request on the entry for the document's current
+  revision, so `GET` reads the Movement, that entry and that request. The API's `meta.revision`
+  counts from 1, the stored `revision` from 0.
+- **The same body again changes nothing.** A `PUT` whose `payloadHash` matches the current
+  revision's request is answered `200` and stores nothing, not even its request, as a resubmitted
+  Collection is.
+- **A `DELETE` sends no body,** so its stored request's `payload` is JSON `null`.
+- **Of two changes at once,** the second's lock matches nothing, so it's a `409` and its
+  transaction stores nothing.
+
+**Why:** it's the design history was prepared for, so history and the live document can't disagree,
+and personal data stays only in `requests`.
+
+## Every `PUT` and `DELETE` sends an `x-reason`, as a Display String
+
+The reason is required on every `PUT` and `DELETE`, however much changes, as the API schemas say
+(`schemas/common/reason.schema.json`): an RFC 9651 Display String, `%"…"`, with non-ASCII bytes, `%`
+and `"` percent-encoded as lower-case UTF-8 hex. The service checks it's valid UTF-8, not blank, and
+at most 280 characters once decoded, which the schema's pattern can't count, and stores the decoded
+text as the history entry's `reason`. A missing or invalid one is a `400` pointing at `/x-reason`.
+
+**Why:** a history entry's `reason` is required, so every change needs one, and a Display String
+carries any text, Welsh included, in a header, which only allows ASCII.
+
+**Rejected:** requiring a reason only when certain fields change (a waste item's `classification` or
+`physicalDetails`, `supportingReferences`, `specialHandlingRequirements` or `brokerOrDealer`), as
+DWTC-322's scenarios first asked: a change without one would need a made-up `reason`, and the API
+schemas require it for every change.
+
+## Another organisation's Movement is a 404, the same as an unknown ID; a cancelled one is a 410
+
+Reading, updating or cancelling a Movement another organisation created gets the same `404` as an ID
+that was never issued, word for word. A cancelled Movement's `GET` and `PUT` are `410 Gone`, and so
+is a second `DELETE`. A cancellation can't be undone.
+
+**Why:** a different answer would let anyone find out which Movement IDs exist. `410` tells a
+cancelled Movement apart from an ID that was never issued, as the API schemas' `openapi.json` does.

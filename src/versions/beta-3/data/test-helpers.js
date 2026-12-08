@@ -6,19 +6,41 @@ import {
   forwardedOrganisationId
 } from '#test/data/organisation-headers.js'
 import { randomUUID } from 'node:crypto'
+import { fromPayload } from '#/common/data/payload.js'
 import { recordRequest } from '#/common/data/record-request.js'
-import { wasteItem } from '../schemas/test-helpers.js'
+import {
+  carrier,
+  collectionDateTime,
+  collectionSite,
+  receiver,
+  wasteItem
+} from '../schemas/test-helpers.js'
 import { version } from '../index.js'
 
+// A whole, valid `POST /movements` body, for tests that read it back
+export const movementPayload = {
+  producer: { wasteSource: 'HOUSEHOLD' },
+  collectionDateTime,
+  collectionSite,
+  intendedCarriers: [carrier],
+  intendedReceivers: [receiver],
+  wasteItems: [wasteItem]
+}
+
 // Each seeded request has its own ID, as the requests collection's unique
-// index needs. None of the routes it stands in for has path parameters.
-const seededRequest = (orgId, path, payload) => ({
+// index needs
+const seededRequest = (
+  orgId,
+  path,
+  payload,
+  { method = 'POST', params = {} } = {}
+) => ({
   requestId: `seeded-${randomUUID()}`,
   orgId,
   ...forwardedClient,
-  method: 'POST',
+  method,
   path,
-  params: {},
+  params,
   payload
 })
 
@@ -28,19 +50,22 @@ const seededRequest = (orgId, path, payload) => ({
  *
  * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
  * @param {string[]} movementIds
- * @param {{ wasteItems?: object[], orgId?: string }} [options] - one
- * non-hazardous waste item by default
+ * @param {{ wasteItems?: object[], payload?: object, orgId?: string }} [options] -
+ * the body sent: `payload`, or else just `wasteItems`, one non-hazardous
+ * waste item by default
  */
 export const storeMovements = (
   { db, mongoClient },
   movementIds,
-  { wasteItems = [wasteItem], orgId = forwardedOrganisationId } = {}
+  {
+    wasteItems = [wasteItem],
+    payload = { wasteItems },
+    orgId = forwardedOrganisationId
+  } = {}
 ) =>
   Promise.all(
     movementIds.map((movementId) => {
-      const request = seededRequest(orgId, '/beta-3/movements', {
-        wasteItems
-      })
+      const request = seededRequest(orgId, '/beta-3/movements', payload)
 
       return recordRequest(
         mongoClient,
@@ -98,4 +123,103 @@ export const storeDelivery = (
           { session }
         )
   )
+}
+
+// A change to a stored Movement, as `PUT` or `DELETE /movements/{movementId}`
+// would make it: its request, and the change `write` makes under it
+const changeMovement = (
+  { db, mongoClient },
+  movementId,
+  { method, payload },
+  write
+) => {
+  const request = seededRequest(
+    forwardedOrganisationId,
+    '/beta-3/movements/{movementId}',
+    payload,
+    { method, params: { movementId } }
+  )
+
+  return recordRequest(
+    mongoClient,
+    db,
+    version.requests,
+    request,
+    async (session) =>
+      write(
+        await version.movements.getMovementRecord(db, movementId),
+        request.requestId,
+        { session }
+      )
+  )
+}
+
+/**
+ * Updates a stored Movement, as `PUT /movements/{movementId}` would.
+ *
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
+ * @param {string} movementId
+ * @param {object} payload - the body sent
+ * @returns {Promise<object>} the document as the update left it
+ */
+export const storeMovementUpdate = (server, movementId, payload) =>
+  changeMovement(
+    server,
+    movementId,
+    { method: 'PUT', payload },
+    (current, requestId, options) =>
+      version.movements.updateMovementRecord(
+        server.db,
+        current,
+        { requestId, payload, reason: 'Weighed at the weighbridge' },
+        options
+      )
+  )
+
+/**
+ * Stores a Movement and cancels it, as `POST /movements` and then
+ * `DELETE /movements/{movementId}` would.
+ *
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
+ * @param {string} movementId
+ * @returns {Promise<object>} the document as the cancellation left it
+ */
+export const storeCancelledMovement = async (server, movementId) => {
+  await storeMovements(server, [movementId])
+
+  return changeMovement(
+    server,
+    movementId,
+    { method: 'DELETE', payload: null },
+    (current, requestId, options) =>
+      version.movements.cancelMovementRecord(
+        server.db,
+        current,
+        { requestId, reason: 'Movement booked twice by mistake.' },
+        options
+      )
+  )
+}
+
+/**
+ * A stored Movement as the routes see it: its document, the body of the
+ * request that left it as it is, and its history, oldest first.
+ *
+ * @param {{ db: import('mongodb').Db }} server
+ * @param {string} movementId
+ * @returns {Promise<{ movement: object, body: unknown, history: object[] }>}
+ */
+export const readMovement = async ({ db }, movementId) => {
+  const movement = await version.movements.getMovementRecord(db, movementId)
+  const history = await version.history.findEntityHistory(
+    db,
+    'movement',
+    movement._id
+  )
+  const { requestId } = history.find(
+    ({ revision }) => revision === movement.revision
+  )
+  const request = await version.requests.findRequestRecord(db, requestId)
+
+  return { movement, body: fromPayload(request.payload), history }
 }

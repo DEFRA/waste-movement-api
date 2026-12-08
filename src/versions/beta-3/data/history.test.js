@@ -3,7 +3,7 @@ import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
 import { version } from '../index.js'
 
 const { history } = version
-const { findEntityHistory, findRequestHistory } = history
+const { findEntityHistory, findRevisionEntry, findRequestHistory } = history
 
 const entry = (fields) => ({
   _id: new ObjectId(),
@@ -63,6 +63,33 @@ describe('history data', () => {
       expect(await findEntityHistory(db, 'delivery', new ObjectId())).toEqual(
         []
       )
+    })
+  })
+
+  describe('findRevisionEntry', () => {
+    test('finds the entry for one revision of one document', async () => {
+      const entityId = new ObjectId()
+      const updated = entry({
+        entityType: 'movement',
+        entityId,
+        revision: 1,
+        action: 'updated'
+      })
+      await entries.insertMany([
+        entry({ entityType: 'movement', entityId }),
+        updated,
+        entry({ entityId, revision: 1 })
+      ])
+
+      expect(await findRevisionEntry(db, 'movement', entityId, 1)).toEqual(
+        updated
+      )
+    })
+
+    test('is null when there is no entry for that revision', async () => {
+      expect(
+        await findRevisionEntry(db, 'movement', new ObjectId(), 0)
+      ).toBeNull()
     })
   })
 

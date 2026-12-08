@@ -193,6 +193,13 @@ unknown is retried, both by the MongoDB driver; nothing else is retried. A dupli
 a movement, recording deliveries or recording an undocumented receipt is a 500: a minted ID taken
 twice, or the external API sending a stored request again with its trace ID (`requestId`).
 
+A Movement is changed by `PUT` (an update, sending the whole body) or `DELETE` (a cancellation, which
+keeps it and marks it `isCancelled`), each giving its reason in an `x-reason` header: an RFC 9651
+Display String, stored decoded on the change's history entry. A change is a new `revision`, locked on
+the one read: of two at once, the second is a 409 and stores nothing. The latest body is on the
+request of the history entry for the current revision. Another organisation's Movement is a 404, as
+for an unknown ID, and a cancelled one is a 410.
+
 ## Requirements
 
 ### Node.js
@@ -320,6 +327,9 @@ name in `x-dwt-client-name`), which waste-movement-external-api sets. A missing 
 | :------------------------------------------------ | :----------------------------------------- |
 | `GET: /health`                                    | Health (no auth)                           |
 | `POST: /beta-3/movements`                         | Create a Movement                          |
+| `GET: /beta-3/movements/{movementId}`             | Get a Movement                             |
+| `PUT: /beta-3/movements/{movementId}`             | Update a Movement (needs `x-reason`)       |
+| `DELETE: /beta-3/movements/{movementId}`          | Cancel a Movement (needs `x-reason`)       |
 | `POST: /beta-3/movements/{movementId}/collection` | Record the Collection for a Movement       |
 | `POST: /beta-3/deliveries`                        | Record a Delivery of one or more Movements |
 | `POST: /beta-3/deliveries/{deliveryId}/receipt`   | Record receipt of waste against a Delivery |

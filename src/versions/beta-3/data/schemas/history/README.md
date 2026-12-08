@@ -51,7 +51,7 @@ why. It holds no entity state, and no actor: who sent the request (`orgId`, `cli
 | `entityType` | `movement`, `collection`, `delivery` or `receipt`                                    |
 | `entityId`   | the live document's `_id`, not its public ID: a `deliveryId` can repeat              |
 | `revision`   | the live document's `revision` after this change; unique per document                |
-| `action`     | `created`; `updated` and `cancelled` are there for when documents can change         |
+| `action`     | `created` by a `POST`, `updated` by a `PUT`, `cancelled` by a `DELETE`               |
 | `requestId`  | the request the user sent, in `requests`                                             |
 | `reason`     | why: the `x-reason` header every `PUT` and `DELETE` sends; `Created` for a create    |
 | `createdAt`  | when the change happened: the live document's `updatedAt`, so the two never disagree |
@@ -68,9 +68,12 @@ is always its latest entry's, and its `requestId` stays that of the request that
 | `POST /deliveries` (n hazardous + any non-hazardous) | 1 delivery per group              | 1 `delivery / created` each, same `requestId` |
 | `POST /deliveries/{id}/receipt`                      | 1 receipt (delivery untouched)    | 1 `receipt / created`                         |
 | `POST /receipts` (undocumented)                      | 1 empty delivery + 1 receipt      | `delivery / created` + `receipt / created`    |
+| `PUT /movements/{id}`                                | 1 movement, next revision         | 1 `movement / updated`                        |
+| `DELETE /movements/{id}`                             | 1 movement, marked `isCancelled`  | 1 `movement / cancelled`                      |
 
 A resubmission answered from what's already stored (`insertOnce`), or a `409`, aborts the
-transaction. It leaves no history, just as it leaves no request.
+transaction. It leaves no history, just as it leaves no request. Nor does a `PUT` sending the
+Movement's current body again, which stores nothing.
 
 ## Writing history (in code)
 
@@ -79,6 +82,11 @@ documents are written, writes each document's entry with it, made by
 [newEntry](../../../../../common/data/history-entry.js):
 
 - `insertOne` and `insertMany` write one `created` entry per document, with the same session.
+- `reviseOne` writes a change: it sets the business fields with one more `revision`, locked on the
+  revision read (`updateOne({ _id, revision })`, a `ConcurrentChangeError`, so a `409`, when
+  nothing matched), then writes the entry for the new revision, with the changing request's
+  `requestId` and the decoded `x-reason` as its `reason`. The document's own `requestId` stays the
+  creating request's.
 - Both refuse to write anything without a session in an active transaction
   (`MissingTransactionError`), where the document could commit without its entry. A route's
   transaction is [recordRequest](../../../../../common/data/record-request.js)'s, which stores the
@@ -86,7 +94,9 @@ documents are written, writes each document's entry with it, made by
 - A data-module test writes through `withTransaction`, without storing a request.
 
 To read it back, `version.history.findEntityHistory(db, entityType, entityId)` (oldest revision
-first) and `version.history.findRequestHistory(db, requestId)` (everything one request changed,
+first), `version.history.findRevisionEntry(db, entityType, entityId, revision)` (one revision's
+entry: for the current one, its request holds the latest body, which is how `GET /movements/{id}`
+reads it) and `version.history.findRequestHistory(db, requestId)` (everything one request changed,
 including what the service created behind the scenes; changed together, so in no particular order).
 
 ## Looking history up (by hand)
@@ -154,14 +164,9 @@ db[`${prefix}-receipts`].find({ deliveryId: { $in: deliveryIds } })
 
 ## Prepared for, not built
 
-- **Update, cancel and delete.** A future
-  `entityStore.update(db, { _id, revision }, set, action, { session, requestId })` would run
-  `updateOne({ _id, revision }, { $set: { ...set, updatedAt }, $inc: { revision: 1 } })`, where
-  `set` is the whole document's business fields from the request's payload, treat
-  `matchedCount === 0` as a conflict (someone else changed the document first), and write the entry
-  for `revision + 1` with the user's `requestId` and the request's `x-reason` header as its
-  `reason`. Every `PUT` and `DELETE` sends one.
-  - **A Movement or Delivery is cancelled, not removed:** an update that sets a field such as
+- **Updating and cancelling the other entities.** Movements are changed through
+  `entityStore.reviseOne` (see above); the others will be too.
+  - **A Delivery is cancelled, not removed,** as a Movement is: a change that sets a field such as
     `isCancelled`, with `action: "cancelled"`.
   - **A Collection or Receipt is cancelled by deleting it:** `deleteOne({ _id, revision })`, with
     the same conflict check, and an entry for `revision + 1` with `action: "cancelled"`. The entry outlives the document:

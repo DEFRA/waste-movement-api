@@ -1,3 +1,4 @@
+import { ACTION } from '#/common/data/history-entry.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 import { isHazardous } from '../checks/waste-reference-data-checks.js'
 
@@ -7,7 +8,8 @@ const logger = createLogger()
  * The movement data access for one collection, e.g. `beta-3-g<N>-movements`.
  * Its schema and indexes are in schemas/movement/: syncDataSchemas creates
  * the collection with them, and a unique index on `movementId` stores a
- * Movement once.
+ * Movement once. Its body is never stored here: the latest is on the request
+ * of the history entry for its current revision (see find-own-movement.js).
  *
  * @param {ReturnType<typeof import('#/common/data/entity-store.js').entityStore>} store
  */
@@ -65,7 +67,8 @@ export const movementData = (store) => ({
         // Only what POST /deliveries reads
         store.newDocument(envelope, {
           movementId,
-          isHazardous: isHazardous(payload)
+          isHazardous: isHazardous(payload),
+          isCancelled: false
         }),
         options
       )
@@ -73,6 +76,71 @@ export const movementData = (store) => ({
       return { movementId }
     } catch (error) {
       logger.error({ error }, 'Failed to create movement')
+      throw error
+    }
+  },
+
+  /**
+   * Updates a Movement to its next revision, with an `updated` history entry.
+   * A ConcurrentChangeError, storing nothing, when `current` is no longer the
+   * stored revision.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {object} current - the stored document, as read
+   * @param {{ requestId: string, payload: object, reason: string }} update -
+   * `payload` is the `PUT /movements/{movementId}` request body, only read
+   * here: it's stored with the request (see recordRequest). `reason` is its
+   * `x-reason`, decoded
+   * @param {import('mongodb').UpdateOptions} options - with the session of
+   * recordRequest's transaction
+   * @returns {Promise<object>} the document as the update left it
+   */
+  updateMovementRecord: async (
+    db,
+    current,
+    { requestId, payload, reason },
+    options
+  ) => {
+    try {
+      return await store.reviseOne(
+        db,
+        current,
+        // Only what POST /deliveries reads
+        { isHazardous: isHazardous(payload) },
+        { action: ACTION.UPDATED, requestId, reason },
+        options
+      )
+    } catch (error) {
+      logger.error({ error }, 'Failed to update movement')
+      throw error
+    }
+  },
+
+  /**
+   * Cancels a Movement: marks its next revision cancelled, with a
+   * `cancelled` history entry. It's kept, not removed. A
+   * ConcurrentChangeError, storing nothing, when `current` is no longer the
+   * stored revision.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {object} current - the stored document, as read
+   * @param {{ requestId: string, reason: string }} cancellation - `reason` is
+   * the `DELETE /movements/{movementId}` request's `x-reason`, decoded
+   * @param {import('mongodb').UpdateOptions} options - with the session of
+   * recordRequest's transaction
+   * @returns {Promise<object>} the document as the cancellation left it
+   */
+  cancelMovementRecord: async (db, current, { requestId, reason }, options) => {
+    try {
+      return await store.reviseOne(
+        db,
+        current,
+        { isCancelled: true },
+        { action: ACTION.CANCELLED, requestId, reason },
+        options
+      )
+    } catch (error) {
+      logger.error({ error }, 'Failed to cancel movement')
       throw error
     }
   }

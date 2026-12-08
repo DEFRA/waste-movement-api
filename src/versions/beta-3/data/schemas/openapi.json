@@ -37,6 +37,9 @@
       "movementCommercial": {
         "$ref": "./movement/movement.examples.json#/commercial"
       },
+      "movementCancelled": {
+        "$ref": "./movement/movement.examples.json#/cancelled"
+      },
       "collectionWithBrokerAndReferences": {
         "$ref": "./collection/collection.examples.json#/withBrokerAndReferences"
       },
@@ -64,6 +67,12 @@
       "requestCommercial": {
         "$ref": "./request/request.examples.json#/commercial"
       },
+      "requestMovementUpdate": {
+        "$ref": "./request/request.examples.json#/movementUpdate"
+      },
+      "requestMovementCancellation": {
+        "$ref": "./request/request.examples.json#/movementCancellation"
+      },
       "requestCollectionWithBrokerAndReferences": {
         "$ref": "./request/request.examples.json#/collectionWithBrokerAndReferences"
       },
@@ -81,6 +90,12 @@
       },
       "historyMovementHousehold": {
         "$ref": "./history/history.examples.json#/movementHousehold"
+      },
+      "historyMovementHouseholdUpdated": {
+        "$ref": "./history/history.examples.json#/movementHouseholdUpdated"
+      },
+      "historyMovementHouseholdCancelled": {
+        "$ref": "./history/history.examples.json#/movementHouseholdCancelled"
       },
       "historyMovementCommercial": {
         "$ref": "./history/history.examples.json#/movementCommercial"

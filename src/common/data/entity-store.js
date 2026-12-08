@@ -1,3 +1,4 @@
+import { HTTP_STATUS } from '@defra/waste-movement-utils'
 import { ObjectId } from 'mongodb'
 import { documentStore } from './document-store.js'
 import { ACTION, CREATED_REASON, newEntry } from './history-entry.js'
@@ -28,6 +29,71 @@ export class MissingTransactionError extends Error {
 }
 
 /**
+ * Another request changed the document between this one reading it and
+ * writing its own change, so its `revision` no longer matched: a 409,
+ * through the route's error handling. Nothing this request sent is stored.
+ */
+export class ConcurrentChangeError extends Error {
+  constructor() {
+    super(
+      'It was changed by another request at the same time. Request it again before resending the change'
+    )
+    this.name = 'ConcurrentChangeError'
+    this.statusCode = HTTP_STATUS.CONFLICT
+  }
+}
+
+/**
+ * entityStore's reviseOne, for its `documents` and `history`: the update,
+ * locked on `current.revision`, then the entry for the revision it made.
+ *
+ * @param {{ documents: ReturnType<typeof documentStore>, history: ReturnType<typeof documentStore>, entityType: string }} store
+ * @param {import('mongodb').Db} db
+ * @param {{ current: { _id: ObjectId, revision: number }, fields: object, change: { action: string, requestId: string, reason: string } }} revision
+ * @param {import('mongodb').UpdateOptions & { session: import('mongodb').ClientSession }} options
+ * @returns {Promise<object>} the document as this change left it
+ */
+const revise = async (
+  { documents, history, entityType },
+  db,
+  { current, fields, change },
+  options
+) => {
+  const revised = {
+    ...current,
+    ...fields,
+    revision: current.revision + 1,
+    updatedAt: new Date()
+  }
+
+  const { matchedCount } = await documents.updateOne(
+    db,
+    { _id: current._id, revision: current.revision },
+    {
+      $set: { ...fields, updatedAt: revised.updatedAt },
+      $inc: { revision: 1 }
+    },
+    options
+  )
+  if (matchedCount === 0) {
+    throw new ConcurrentChangeError()
+  }
+
+  await history.insertOne(
+    db,
+    newEntry(
+      entityType,
+      { ...revised, requestId: change.requestId },
+      change.action,
+      change.reason
+    ),
+    { session: options.session }
+  )
+
+  return revised
+}
+
+/**
  * The one place an entity's documents are written: each is stamped with the
  * envelope every entity carries, then written through documentStore, with
  * its history entry in the same transaction. Every write must be in a
@@ -36,8 +102,8 @@ export class MissingTransactionError extends Error {
  * stored together.
  *
  * Every document starts at `revision` 0, and its `revision` is always that of
- * its latest history entry. Documents are only inserted for now; an update
- * will lock on `revision` and write the entry for the next one.
+ * its latest history entry. A change (reviseOne) locks on `revision` and
+ * writes the entry for the next one.
  *
  * @param {string} collectionName - e.g. `beta-3-g<N>-movements`
  * @param {import('./data-schemas.js').DataSchema} dataSchema
@@ -106,6 +172,32 @@ export const entityStore = (
         { session }
       )
     },
+
+    /**
+     * Writes a document's next revision: sets `fields` on it, with one more
+     * `revision` and a new `updatedAt`, and inserts its history entry. Its
+     * `requestId` stays that of the request that created it: the request
+     * behind this change is on the entry. Locks on `revision`, so when
+     * `current` is no longer the stored revision it's a
+     * ConcurrentChangeError, before any entry is written.
+     *
+     * @param {import('mongodb').Db} db
+     * @param {{ _id: ObjectId, revision: number }} current - the document as read
+     * @param {object} fields - the business fields to set
+     * @param {{ action: string, requestId: string, reason: string }} change -
+     * the entry's `action` (one of ACTION), the request making the change, and
+     * why the user made it
+     * @param {import('mongodb').UpdateOptions} options - with the session of
+     * recordRequest's transaction
+     * @returns {Promise<object>} the document as this change left it
+     */
+    reviseOne: async (db, current, fields, change, options) =>
+      revise(
+        { documents, history, entityType },
+        db,
+        { current, fields, change },
+        { ...options, session: sessionFor(options) }
+      ),
 
     /**
      * A new document: the envelope plus the entity's business fields. Its

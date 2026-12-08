@@ -47,8 +47,8 @@ A request that stored nothing, such as a `409`, aborts it and isn't kept.
   - `requestId` is the `requestId` of the request that created the document: its trace ID. It never
     changes, so it links the documents one request created, e.g. the Deliveries one
     `POST /deliveries` recorded, and finds that request.
-  - `revision` is the latest history entry's revision: 0 when the document is created. Documents are
-    only inserted for now.
+  - `revision` is the latest history entry's revision: 0 when the document is created, and one more
+    for each change. Only Movements are changed so far, by `PUT` and `DELETE /movements/{movementId}`.
 - **`payload`**: the request body as UTF-8 JSON bytes (`binData`). It's never queried or edited.
   The business fields can be worked out from it again, and a future read endpoint can build its
   response from it.
@@ -70,7 +70,7 @@ A request that stored nothing, such as a `409`, aborts it and isn't kept.
 | Collection  | Business fields                                            | Read by                                                                       |
 | ----------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | requests    | `requestId` (unique)                                       | a second Collection or Receipt, to tell a resubmission from a conflict        |
-| movements   | `movementId` (unique), `isHazardous`                       | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists  |
+| movements   | `movementId` (unique), `isHazardous`, `isCancelled`        | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists  |
 | collections | `movementId` (unique)                                      | its unique index: a Movement's Collection is recorded once, a second is a 409 |
 | deliveries  | `deliveryId`, `movementIds[]`, `wasteType`                 | `POST /deliveries/{id}/receipt`, for its Movements                            |
 | receipts    | `deliveryId` (unique)                                      | its unique index: a Delivery's Receipt is recorded once, a second is a 409    |
@@ -90,7 +90,7 @@ look one up by the `x-request-id` a client quotes, and its limitations are in
 ## The history collection
 
 Every document an entity's data module writes gets a history entry in the same transaction: what
-happened (`created` for now), to which document (`entityType`, `entityId`, its `_id`), at which
+happened (`created`, `updated` or `cancelled`), to which document (`entityType`, `entityId`, its `_id`), at which
 `revision`, because of which request (`requestId`), and why (`reason`). An entry holds no entity
 state and no actor, and is never changed. Every entry is a user's action: collecting, delivering or
 receiving a Movement leaves the Movement, and its history, untouched. The rule, what each request writes, how to look

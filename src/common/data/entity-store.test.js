@@ -2,7 +2,11 @@ import path from 'node:path'
 import { Binary, MongoClient, ObjectId } from 'mongodb'
 import { loadDataSchemas } from './data-schemas.js'
 import { documentStore, DocumentValidationError } from './document-store.js'
-import { entityStore, MissingTransactionError } from './entity-store.js'
+import {
+  ConcurrentChangeError,
+  entityStore,
+  MissingTransactionError
+} from './entity-store.js'
 import { syncDataSchemas } from './sync-data-schemas.js'
 import { withTransaction } from './with-transaction.js'
 
@@ -185,6 +189,117 @@ describe('entityStore', () => {
         await expect(
           inTransaction((options) => store.insertOne(db, document, options))
         ).rejects.toMatchObject({ code: 11000 })
+        expect(await stored()).toEqual({ widgets: 1, entries: 1 })
+      })
+    })
+
+    describe('reviseOne', () => {
+      const change = {
+        action: 'updated',
+        requestId: 'updating-request',
+        reason: 'Counted again'
+      }
+
+      // A stored widget, as read
+      const storedWidget = async () => {
+        const document = newWidget()
+        await inTransaction((options) => store.insertOne(db, document, options))
+        return document
+      }
+
+      const revise = (current, revisedFields = { count: 4 }) =>
+        inTransaction((options) =>
+          store.reviseOne(db, current, revisedFields, change, options)
+        )
+
+      beforeAll(() => vi.useFakeTimers({ toFake: ['Date'] }))
+      afterAll(() => vi.useRealTimers())
+
+      test("sets the fields on the next revision, keeping the creating request's requestId", async () => {
+        const current = await storedWidget()
+        vi.advanceTimersByTime(1000)
+
+        const revised = await revise(current)
+
+        expect(revised).toEqual({
+          ...current,
+          count: 4,
+          revision: 1,
+          updatedAt: new Date()
+        })
+        expect(await widgets.findOne({ _id: current._id })).toEqual(revised)
+      })
+
+      test("writes the next revision's entry, with the changing request and its reason", async () => {
+        const current = await storedWidget()
+
+        const revised = await revise(current)
+
+        expect(await entries.find({ revision: 1 }).toArray()).toEqual([
+          {
+            _id: expect.any(ObjectId),
+            entityType: 'widget',
+            entityId: current._id,
+            revision: 1,
+            action: 'updated',
+            requestId: 'updating-request',
+            reason: 'Counted again',
+            createdAt: revised.updatedAt
+          }
+        ])
+      })
+
+      test('is a ConcurrentChangeError, writing nothing, when the revision read is no longer stored', async () => {
+        const current = await storedWidget()
+        const afterFirst = await revise(current)
+
+        await expect(revise(current, { count: 5 })).rejects.toBeInstanceOf(
+          ConcurrentChangeError
+        )
+
+        expect(await widgets.findOne({ _id: current._id })).toEqual(afterFirst)
+        expect(await stored()).toEqual({ widgets: 1, entries: 2 })
+      })
+
+      test('is a 409', () => {
+        expect(new ConcurrentChangeError()).toMatchObject({
+          name: 'ConcurrentChangeError',
+          statusCode: 409
+        })
+      })
+
+      test('writes both in the session it is given', async () => {
+        const current = await storedWidget()
+
+        await expect(
+          inTransaction(async (options) => {
+            await store.reviseOne(db, current, { count: 4 }, change, options)
+            throw new Error('Aborted')
+          })
+        ).rejects.toThrow('Aborted')
+
+        expect(await widgets.findOne({ _id: current._id })).toEqual(current)
+        expect(await stored()).toEqual({ widgets: 1, entries: 1 })
+      })
+
+      test('is a MissingTransactionError, writing nothing, without a session in a transaction', async () => {
+        const current = await storedWidget()
+
+        await expect(
+          store.reviseOne(db, current, { count: 4 }, change)
+        ).rejects.toBeInstanceOf(MissingTransactionError)
+
+        expect(await widgets.findOne({ _id: current._id })).toEqual(current)
+      })
+
+      test('is a DocumentValidationError, writing nothing, when MongoDB rejects the change', async () => {
+        const current = await storedWidget()
+
+        await expect(
+          revise(current, { count: 'secret' })
+        ).rejects.toBeInstanceOf(DocumentValidationError)
+
+        expect(await widgets.findOne({ _id: current._id })).toEqual(current)
         expect(await stored()).toEqual({ widgets: 1, entries: 1 })
       })
     })

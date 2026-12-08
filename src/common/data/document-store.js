@@ -103,6 +103,24 @@ export const documentStore = (collectionName, dataSchema, logger) => {
       } catch (error) {
         throw rejected(error)
       }
+    },
+
+    /**
+     * @param {import('mongodb').Db} db
+     * @param {import('mongodb').Filter<object>} filter
+     * @param {import('mongodb').UpdateFilter<object>} update
+     * @param {import('mongodb').UpdateOptions} [options] - e.g. a session
+     * @returns {Promise<import('mongodb').UpdateResult>} with `matchedCount`
+     * 0 when nothing matched, so nothing was written
+     */
+    updateOne: async (db, filter, update, options) => {
+      try {
+        return await db
+          .collection(collectionName)
+          .updateOne(filter, update, options)
+      } catch (error) {
+        throw rejected(error)
+      }
     }
   }
 }

@@ -13,11 +13,14 @@ import { historyData } from './data/history.js'
 import { movementData } from './data/movements.js'
 import { receiptData } from './data/receipts.js'
 import { requestData } from './data/requests.js'
+import { cancelMovement } from './routes/cancel-movement.js'
 import { createMovement } from './routes/create-movement.js'
+import { getMovement } from './routes/get-movement.js'
 import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
 import { recordReceiptUndocumented } from './routes/record-receipt-undocumented.js'
+import { updateMovement } from './routes/update-movement.js'
 import { validators } from './schemas/validators.js'
 
 const apiVersion = 'beta-3'
@@ -72,6 +75,9 @@ export const version = {
 
 const routes = [
   createMovement,
+  getMovement,
+  updateMovement,
+  cancelMovement,
   recordCollection,
   recordDelivery,
   recordReceipt,

@@ -672,7 +672,8 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
       createdAt: expect.any(Date),
       updatedAt: recordInDb.createdAt,
       movementId: '26CLS001',
-      isHazardous: true
+      isHazardous: true,
+      isCancelled: false
     })
 
     const requestInDb = await version.requests.findRequestRecord(

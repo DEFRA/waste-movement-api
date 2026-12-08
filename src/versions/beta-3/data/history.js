@@ -27,6 +27,21 @@ export const historyData = (store) => ({
       .toArray(),
 
   /**
+   * The entry for one revision of a document: for its current revision, the
+   * change that left it as it is, whose request holds its latest body.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {string} entityType - e.g. 'movement'
+   * @param {import('mongodb').ObjectId} entityId - the live document's `_id`
+   * @param {number} revision
+   * @returns {Promise<object | null>}
+   */
+  findRevisionEntry: (db, entityType, entityId, revision) =>
+    db
+      .collection(store.collectionName)
+      .findOne({ entityType, entityId, revision }),
+
+  /**
    * Everything one request changed, including what the service created
    * behind the scenes, e.g. each Delivery of a `POST /deliveries`, or an
    * undocumented receipt's empty Delivery. They were changed together, in

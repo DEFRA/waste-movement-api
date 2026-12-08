@@ -15,7 +15,8 @@
         "$date": "2026-01-15T09:31:02Z"
       },
       "movementId": "25HRA0B2",
-      "isHazardous": false
+      "isHazardous": false,
+      "isCancelled": false
     }
   },
   "commercial": {
@@ -34,7 +35,28 @@
         "$date": "2026-01-15T09:40:00Z"
       },
       "movementId": "25HRZ9X7",
-      "isHazardous": true
+      "isHazardous": true,
+      "isCancelled": false
+    }
+  },
+  "cancelled": {
+    "summary": "A household Movement, updated once and then cancelled: kept, marked cancelled",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a12"
+      },
+      "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
+      "requestId": "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b",
+      "revision": 2,
+      "createdAt": {
+        "$date": "2026-01-15T09:31:02Z"
+      },
+      "updatedAt": {
+        "$date": "2026-01-16T08:15:00Z"
+      },
+      "movementId": "25HRA0B4",
+      "isHazardous": false,
+      "isCancelled": true
     }
   }
 }

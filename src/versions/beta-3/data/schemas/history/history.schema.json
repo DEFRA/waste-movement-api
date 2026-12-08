@@ -34,7 +34,7 @@
     "action": {
       "type": "string",
       "enum": ["created", "updated", "cancelled"],
-      "description": "What the change was. Only `created` is written for now. `cancelled` is the same whether the document is kept and marked cancelled (a Movement or Delivery) or removed (a Collection or Receipt)."
+      "description": "What the change was: `created` by a `POST`, `updated` by a `PUT` and `cancelled` by a `DELETE`. `cancelled` is the same whether the document is kept and marked cancelled (a Movement or Delivery) or removed (a Collection or Receipt)."
     },
     "requestId": {
       "type": "string",

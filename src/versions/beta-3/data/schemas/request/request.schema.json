@@ -1,6 +1,6 @@
 {
   "title": "Request",
-  "description": "A request that created something, as stored in `beta-3-g<N>-requests`: who sent it, where to, and its body, kept once and apart from the entities it created, which refer to it by `requestId`. Only a request that stored something is kept: one answered with a 409, or a resubmission that stored nothing again, is not. Never changed once stored.",
+  "description": "A request that created or changed something, as stored in `beta-3-g<N>-requests`: who sent it, where to, and its body, kept once and apart from the entities it created or changed, which refer to it by `requestId` (the history entry of a change does). Only a request that stored something is kept: one answered with a 409, or a resubmission that stored nothing again, is not. Never changed once stored.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -39,7 +39,7 @@
     "method": {
       "type": "string",
       "enum": ["POST", "PUT", "DELETE"],
-      "description": "The HTTP method it was sent with: `POST` creates, and `PUT` (an update, sending the whole document) and `DELETE` are there for when documents can change. Only `POST` routes exist for now."
+      "description": "The HTTP method it was sent with: `POST` creates, `PUT` updates, sending the whole document, and `DELETE` cancels."
     },
     "path": {
       "type": "string",
@@ -51,7 +51,7 @@
       "properties": {
         "movementId": {
           "type": "string",
-          "description": "The Movement a `POST /movements/{movementId}/collection` was for."
+          "description": "The Movement a `POST /movements/{movementId}/collection`, `PUT /movements/{movementId}` or `DELETE /movements/{movementId}` was for."
         },
         "deliveryId": {
           "type": "string",
@@ -66,7 +66,7 @@
     },
     "payload": {
       "bsonType": "binData",
-      "description": "The request body as UTF-8 JSON: the parsed body serialised again, so the same data as sent though not necessarily the same bytes. Never queried or edited; the entities' business fields can be worked out from it again. Stored once however many entities the request created, and kept apart from them, as it may hold personal data."
+      "description": "The request body as UTF-8 JSON (`null` for a `DELETE`, which sends none): the parsed body serialised again, so the same data as sent though not necessarily the same bytes. Never queried or edited; the entities' business fields can be worked out from it again. Stored once however many entities the request created, and kept apart from them, as it may hold personal data."
     },
     "payloadHash": {
       "type": "string",
