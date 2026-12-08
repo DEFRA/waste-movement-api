@@ -1,4 +1,4 @@
-import { ALL_CARRIER_REGISTRATION_NUMBER_REGEXES } from '@defra/waste-movement-utils'
+import { ALL_CARRIER_REGISTRATION_NUMBER_REGEXES } from '@defra/waste-movement-reference-data'
 import { validatorFor } from '../test-helpers.js'
 
 const validateAjv = validatorFor('common/registration-number.schema.json')

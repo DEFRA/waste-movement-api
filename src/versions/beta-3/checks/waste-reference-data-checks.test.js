@@ -1,4 +1,4 @@
-import { validPopNames } from '@defra/waste-movement-utils'
+import { validPopNames } from '@defra/waste-movement-reference-data'
 import {
   findMissingConsignmentNote,
   findUnrecognisedEwcCodes,
