@@ -1,4 +1,4 @@
-import { ALL_SITE_AUTHORISATION_NUMBER_REGEXES } from '@defra/waste-movement-utils'
+import { ALL_SITE_AUTHORISATION_NUMBER_REGEXES } from '@defra/waste-movement-reference-data'
 import { validatorFor } from '../test-helpers.js'
 
 const validateAjv = validatorFor('common/authorisation-number.schema.json')

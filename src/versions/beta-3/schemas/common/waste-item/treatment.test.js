@@ -1,4 +1,4 @@
-import { DISPOSAL_OR_RECOVERY_CODES } from '@defra/waste-movement-utils'
+import { DISPOSAL_OR_RECOVERY_CODES } from '@defra/waste-movement-reference-data'
 import { validators } from '../../validators.js'
 import { treatment, validatorFor, weight } from '../../test-helpers.js'
 
