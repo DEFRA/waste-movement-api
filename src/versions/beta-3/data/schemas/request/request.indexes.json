@@ -5,5 +5,11 @@
       "requestId": 1
     },
     "unique": true
+  },
+  {
+    "name": "params.movementId_1",
+    "key": {
+      "params.movementId": 1
+    }
   }
 ]

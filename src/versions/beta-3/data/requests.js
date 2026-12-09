@@ -27,6 +27,25 @@ export const requestData = (store) => ({
     db.collection(store.collectionName).findOne({ requestId }),
 
   /**
+   * Looks up a request an organisation sent to a route for a Movement, e.g.
+   * the `DELETE` that cancelled its Collection, which outlives the
+   * Collection. Only a request that stored something is kept, so it's one
+   * that succeeded. The latest, when there are several.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {{ orgId: string, method: string, path: string, movementId: string }} sent -
+   * `path` is the route's, e.g. `/beta-3/movements/{movementId}/collection`
+   * @returns {Promise<object | null>} the stored document
+   */
+  findMovementRequest: async (db, { orgId, method, path, movementId }) =>
+    db
+      .collection(store.collectionName)
+      .findOne(
+        { 'params.movementId': movementId, orgId, method, path },
+        { sort: { _id: -1 } }
+      ),
+
+  /**
    * Persists a request: who sent it, and its body. A `requestId` already
    * stored is a duplicate key error.
    *

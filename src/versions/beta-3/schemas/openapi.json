@@ -999,7 +999,7 @@
       "delete": {
         "tags": ["Collection"],
         "summary": "Cancel the Collection for a Movement",
-        "description": "Cancels the Collection. It can't be corrected or restored: its `GET`, `PUT` and `DELETE` return 410 until a new Collection is recorded for the Movement with `POST /movements/{movementId}/collection`. Not charge-gated: an event recorded in error can always be withdrawn.",
+        "description": "Cancels the Collection. It can't be corrected or restored: its `GET`, `PUT` and `DELETE` return 410 until a new Collection is recorded for the Movement with `POST /movements/{movementId}/collection`. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
         "operationId": "cancelCollection",
         "parameters": [
           {

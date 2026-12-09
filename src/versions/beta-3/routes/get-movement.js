@@ -1,17 +1,7 @@
 import { betaHandler } from '#/common/beta-handler.js'
 import { fromPayload } from '#/common/data/payload.js'
-import { findCurrentRequest, findOwnMovement } from './find-own-movement.js'
-
-/**
- * @param {object} movement - the stored document
- * @returns {object} the 200 response's meta
- */
-const toMeta = ({ revision, createdAt, updatedAt }) => ({
-  // The API counts from 1, the stored revision from 0
-  revision: revision + 1,
-  createdAt: createdAt.toISOString(),
-  updatedAt: updatedAt.toISOString()
-})
+import { findCurrentRequest, toMeta } from './current-request.js'
+import { findOwnMovement } from './find-own-movement.js'
 
 export const getMovement = (version) => ({
   method: 'GET',
@@ -41,6 +31,7 @@ export const getMovement = (version) => ({
     const currentRequest = await findCurrentRequest(
       version,
       request.db,
+      'movement',
       movement
     )
 

@@ -79,6 +79,12 @@
       "requestCollectionMinimal": {
         "$ref": "./request/request.examples.json#/collectionMinimal"
       },
+      "requestCollectionUpdate": {
+        "$ref": "./request/request.examples.json#/collectionUpdate"
+      },
+      "requestCollectionCancellation": {
+        "$ref": "./request/request.examples.json#/collectionCancellation"
+      },
       "requestDeliveries": {
         "$ref": "./request/request.examples.json#/deliveries"
       },
@@ -105,6 +111,12 @@
       },
       "historyCollectionMinimal": {
         "$ref": "./history/history.examples.json#/collectionMinimal"
+      },
+      "historyCollectionMinimalUpdated": {
+        "$ref": "./history/history.examples.json#/collectionMinimalUpdated"
+      },
+      "historyCollectionMinimalCancelled": {
+        "$ref": "./history/history.examples.json#/collectionMinimalCancelled"
       },
       "historyDeliveryNonHazardous": {
         "$ref": "./history/history.examples.json#/deliveryNonHazardous"

@@ -27,6 +27,17 @@ export const movementPayload = {
   wasteItems: [wasteItem]
 }
 
+// A whole, valid `POST /movements/{movementId}/collection` body, for tests
+// that read it back
+export const collectionPayload = {
+  carrier,
+  collectionDateTime,
+  collectionSite,
+  isDutyOfCareConfirmed: true
+}
+
+const collectionPath = '/beta-3/movements/{movementId}/collection'
+
 // Each seeded request has its own ID, as the requests collection's unique
 // index needs
 const seededRequest = (
@@ -222,4 +233,133 @@ export const readMovement = async ({ db }, movementId) => {
   const request = await version.requests.findRequestRecord(db, requestId)
 
   return { movement, body: fromPayload(request.payload), history }
+}
+
+/**
+ * Stores a Movement's Collection, as `POST /movements/{movementId}/collection`
+ * would, with its request. The Movement isn't needed: store it apart.
+ *
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
+ * @param {string} movementId
+ * @param {{ payload?: object, orgId?: string }} [options] - the body sent,
+ * collectionPayload by default, and the organisation recording it
+ * @returns {Promise<object>} the stored document
+ */
+export const storeCollection = (
+  { db, mongoClient },
+  movementId,
+  { payload = collectionPayload, orgId = forwardedOrganisationId } = {}
+) => {
+  const request = seededRequest(orgId, collectionPath, payload, {
+    params: { movementId }
+  })
+
+  return recordRequest(mongoClient, db, version.requests, request, (session) =>
+    version.collections.createCollectionRecord(
+      db,
+      { movementId, orgId, requestId: request.requestId },
+      { session }
+    )
+  )
+}
+
+// A change to a stored Collection, as `PUT` or
+// `DELETE /movements/{movementId}/collection` would make it: its request, and
+// the change `write` makes under it
+const changeCollection = (
+  { db, mongoClient },
+  movementId,
+  { method, payload },
+  write
+) => {
+  const request = seededRequest(
+    forwardedOrganisationId,
+    collectionPath,
+    payload,
+    { method, params: { movementId } }
+  )
+
+  return recordRequest(
+    mongoClient,
+    db,
+    version.requests,
+    request,
+    async (session) =>
+      write(
+        await version.collections.findCollectionRecord(db, movementId),
+        request.requestId,
+        { session }
+      )
+  )
+}
+
+/**
+ * Corrects a stored Collection, as `PUT /movements/{movementId}/collection`
+ * would.
+ *
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
+ * @param {string} movementId
+ * @param {object} payload - the body sent
+ * @returns {Promise<object>} the document as the update left it
+ */
+export const storeCollectionUpdate = (server, movementId, payload) =>
+  changeCollection(
+    server,
+    movementId,
+    { method: 'PUT', payload },
+    (current, requestId, options) =>
+      version.collections.updateCollectionRecord(
+        server.db,
+        current,
+        { requestId, reason: 'Carrier details corrected' },
+        options
+      )
+  )
+
+/**
+ * Cancels a stored Collection, as `DELETE /movements/{movementId}/collection`
+ * would, removing it.
+ *
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
+ * @param {string} movementId
+ * @returns {Promise<object>} its last revision, as the cancellation left it
+ */
+export const storeCollectionCancellation = (server, movementId) =>
+  changeCollection(
+    server,
+    movementId,
+    { method: 'DELETE', payload: null },
+    (current, requestId, options) =>
+      version.collections.cancelCollectionRecord(
+        server.db,
+        current,
+        { requestId, reason: 'Collection recorded by mistake.' },
+        options
+      )
+  )
+
+/**
+ * A stored Collection as the routes see it: its document, the body of the
+ * request that left it as it is, and its history, oldest first.
+ *
+ * @param {{ db: import('mongodb').Db }} server
+ * @param {string} movementId
+ * @returns {Promise<{ collection: object, body: unknown, history: object[] }>}
+ */
+export const readCollection = async ({ db }, movementId) => {
+  const collection = await version.collections.findCollectionRecord(
+    db,
+    movementId
+  )
+  const history = await version.history.findEntityHistory(
+    db,
+    'collection',
+    collection._id
+  )
+  const { requestId } = history.find(
+    ({ revision }) => revision === collection.revision
+  )
+  const request = await version.requests.findRequestRecord(db, requestId)
+
+  return { collection, body: fromPayload(request.payload), history }
 }

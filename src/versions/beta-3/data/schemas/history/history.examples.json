@@ -113,6 +113,44 @@
       }
     }
   },
+  "collectionMinimalUpdated": {
+    "summary": "The minimal Collection corrected by a `PUT /movements/{movementId}/collection`, for its `x-reason`",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a3c"
+      },
+      "entityType": "collection",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a13"
+      },
+      "revision": 1,
+      "action": "updated",
+      "requestId": "e5f6a7b8-2930-44b5-a6d7-e8f9a0b1c2d3",
+      "reason": "Collected later than recorded",
+      "createdAt": {
+        "$date": "2026-01-15T11:00:00Z"
+      }
+    }
+  },
+  "collectionMinimalCancelled": {
+    "summary": "The same Collection then cancelled by a `DELETE /movements/{movementId}/collection`, which removes it: this entry outlives it",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a3d"
+      },
+      "entityType": "collection",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a13"
+      },
+      "revision": 2,
+      "action": "cancelled",
+      "requestId": "f6a7b8c9-3a41-45c6-b7e8-f9a0b1c2d3e4",
+      "reason": "Collection recorded by mistake.",
+      "createdAt": {
+        "$date": "2026-01-15T12:00:00Z"
+      }
+    }
+  },
   "deliveryNonHazardous": {
     "summary": "The non-hazardous Delivery one `POST /deliveries` recorded: the first of its entries",
     "value": {

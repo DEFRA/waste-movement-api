@@ -319,3 +319,36 @@ is a second `DELETE`. A cancellation can't be undone.
 
 **Why:** a different answer would let anyone find out which Movement IDs exist. `410` tells a
 cancelled Movement apart from an ID that was never issued, as the API schemas' `openapi.json` does.
+
+## A Collection is changed by `PUT` and `DELETE`, a cancelled one removed and found by its `DELETE`
+
+`PUT /movements/{movementId}/collection` corrects a Collection as `PUT /movements/{movementId}`
+updates a Movement: the whole body, validated as its `POST` is, a new revision through
+`entityStore.reviseOne` with an `updated` entry, and the same body again changing nothing. It has no
+business fields to work out again, so only `revision` and `updatedAt` change.
+`DELETE /movements/{movementId}/collection` cancels it as "Prepared for" under "History is
+event-only" describes: `entityStore.removeOne` deletes it, locking on the `revision` read
+(`deleteOne({ _id, revision })`, a `409` when nothing matched), and writes the `cancelled` entry for
+the next revision, which outlives it. Removing it frees its unique `movementId`, so a new Collection
+can be recorded for the Movement, as the API schemas say.
+
+- **A cancelled Collection is a `410`** for its `GET`, `PUT` and `DELETE`, until a new one is
+  recorded. With the document gone, it's found by the stored `DELETE` that cancelled it: the
+  organisation's request to that route for that Movement (`requests.findMovementRequest`, on a
+  `params.movementId` index). Only a request that stored something is kept, so it's one that
+  succeeded.
+- **Another organisation's Collection is a `404`, word for word as for an ID never issued**, as for a
+  Movement. So is a missing Collection for a Movement the organisation didn't create, and another
+  organisation's cancellation isn't a `410`.
+- **A Movement of the organisation's with no Collection is a `404` saying none has been recorded,**
+  as the API schemas' `collectionNotRecorded` example does: that doesn't tell anyone else anything.
+- **A cancelled Movement still has its Collection,** as the API schemas say, so these routes don't
+  check whether the Movement is cancelled.
+
+**Why:** it's the design history was prepared for, and it keeps a Movement to one Collection at a
+time with the unique index that already does so.
+
+**Rejected:** a soft delete (`isCancelled`) as for a Movement: the unique index on `movementId` would
+need to become partial for a new Collection to be recorded, and every read would need to skip
+cancelled ones; and history entries carrying the `movementId`, which would put an entity's business
+field on every entry, against "History is event-only".

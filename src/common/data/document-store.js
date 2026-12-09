@@ -121,6 +121,17 @@ export const documentStore = (collectionName, dataSchema, logger) => {
       } catch (error) {
         throw rejected(error)
       }
-    }
+    },
+
+    /**
+     * @param {import('mongodb').Db} db
+     * @param {import('mongodb').Filter<object>} filter
+     * @param {import('mongodb').DeleteOptions} [options] - e.g. a session
+     * @returns {Promise<import('mongodb').DeleteResult>} with `deletedCount`
+     * 0 when nothing matched, so nothing was removed. No document is
+     * written, so it can't fail validation: its errors are MongoDB's own.
+     */
+    deleteOne: (db, filter, options) =>
+      db.collection(collectionName).deleteOne(filter, options)
   }
 }

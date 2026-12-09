@@ -20,14 +20,17 @@ describe('#router', () => {
 
     expect(routes).toEqual([
       'DELETE /beta-3/movements/{movementId}',
+      'DELETE /beta-3/movements/{movementId}/collection',
       'GET /beta-3/movements/{movementId}',
+      'GET /beta-3/movements/{movementId}/collection',
       'GET /health',
       'POST /beta-3/deliveries',
       'POST /beta-3/deliveries/{deliveryId}/receipt',
       'POST /beta-3/movements',
       'POST /beta-3/movements/{movementId}/collection',
       'POST /beta-3/receipts',
-      'PUT /beta-3/movements/{movementId}'
+      'PUT /beta-3/movements/{movementId}',
+      'PUT /beta-3/movements/{movementId}/collection'
     ])
   })
 
