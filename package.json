@@ -35,7 +35,7 @@
     "@aws-sdk/credential-providers": "3.1170.0",
     "@defra/hapi-secure-context": "0.4.2",
     "@defra/hapi-tracing": "1.30.2",
-    "@defra/waste-movement-utils": "1.24.0",
+    "@defra/waste-movement-utils": "1.24.2",
     "@elastic/ecs-pino-format": "1.5.0",
     "@hapi/boom": "10.0.1",
     "@hapi/hapi": "21.4.13",
