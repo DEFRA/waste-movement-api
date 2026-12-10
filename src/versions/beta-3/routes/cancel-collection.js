@@ -9,7 +9,7 @@ export const cancelCollection = (version) => ({
   options: {
     description: 'Cancel the Collection for a Movement',
     notes:
-      'Cancels the Collection, giving the reason in an `x-reason` header. It is removed, keeping its history, so a new Collection can be recorded for the Movement; until then its `GET`, `PUT` and `DELETE` are a 410.',
+      'Cancels the Collection, giving the reason in an `x-reason` header. It is removed, keeping its request and history, so its `GET`, `PUT` and `DELETE` are then a 404, as if none had been recorded, and a new Collection can be recorded for the Movement.',
     app: { journeyStep: 'collection-cancelled' },
     validate: {
       headers: validateReasonHeader(version.validators),
@@ -24,9 +24,7 @@ export const cancelCollection = (version) => ({
 
     const current = await findOwnCollection(version, request.db, {
       movementId,
-      orgId,
-      path: request.route.path,
-      cancelledMessage: `The Collection for Movement ${movementId} has already been cancelled`
+      orgId
     })
 
     const { revision } = await record((session) =>

@@ -44,9 +44,7 @@ export const updateCollection = (version) => ({
 
     const current = await findOwnCollection(version, request.db, {
       movementId,
-      orgId,
-      path: request.route.path,
-      cancelledMessage: `The Collection for Movement ${movementId} has been cancelled, so it can't be updated`
+      orgId
     })
     const currentRequest = await findCurrentRequest(
       version,

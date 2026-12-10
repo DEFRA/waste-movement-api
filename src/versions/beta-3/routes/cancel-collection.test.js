@@ -20,8 +20,6 @@ const { apiVersion } = version
 
 const collectionService = version.collections
 
-// Not in HTTP_STATUS
-const HTTP_STATUS_GONE = 410
 const traceId = 'cancel-collection-trace-id-123'
 const goodMovementId = '25HRA0B2'
 const otherOrganisationId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
@@ -240,7 +238,7 @@ describe(`cancel collection Route Tests version: ${apiVersion}`, () => {
     })
 
     describe("Scenario: A Collection isn't cancelled twice", () => {
-      test('returns a 410, saying the Collection has already been cancelled, storing nothing', async ({
+      test('returns a 404, saying no Collection has been recorded, storing nothing', async ({
         server,
         cancelCollection
       }) => {
@@ -251,11 +249,11 @@ describe(`cancel collection Route Tests version: ${apiVersion}`, () => {
 
         const { statusCode, result } = await cancelCollection()
 
-        expect(statusCode).toEqual(HTTP_STATUS_GONE)
+        expect(statusCode).toEqual(HTTP_STATUS.NOT_FOUND)
         expect(result).toEqual({
-          type: `${expectedTypeBase}gone`,
-          title: 'Gone',
-          detail: `The Collection for Movement ${goodMovementId} has already been cancelled`,
+          type: `${expectedTypeBase}not-found`,
+          title: 'Not Found',
+          detail: `No Collection has been recorded for Movement ${goodMovementId}`,
           instance: `/${apiVersion}/movements/${goodMovementId}/collection`,
           requestId: traceId
         })
@@ -310,31 +308,6 @@ describe(`cancel collection Route Tests version: ${apiVersion}`, () => {
     expect(
       await collectionService.findCollectionRecord(server.db, goodMovementId)
     ).toMatchObject({ orgId: otherOrganisationId, revision: 0 })
-  })
-
-  test("isn't a 410 because another organisation cancelled its Collection for the Movement", async ({
-    server,
-    cancelCollection
-  }) => {
-    await storeMovements(server, [goodMovementId])
-    await storeCollection(server, goodMovementId, {
-      orgId: otherOrganisationId
-    })
-    await storeCollectionCancellation(server, goodMovementId)
-    // Cancelled by the organisation that recorded it
-    await server.db
-      .collection(collectionName('requests'))
-      .updateMany(
-        { method: 'DELETE' },
-        { $set: { orgId: otherOrganisationId } }
-      )
-
-    const { statusCode, result } = await cancelCollection()
-
-    expect(statusCode).toEqual(HTTP_STATUS.NOT_FOUND)
-    expect(result.detail).toEqual(
-      `No Collection has been recorded for Movement ${goodMovementId}`
-    )
   })
 
   test('returns a 409, storing nothing, when another request changed the Collection at the same time', async ({

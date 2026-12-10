@@ -7,8 +7,7 @@ import { collectionName as versionCollectionName, version } from '../index.js'
 
 const collectionName = versionCollectionName('requests')
 
-const { createRequestRecord, findMovementRequest, findRequestRecord } =
-  version.requests
+const { createRequestRecord, findRequestRecord } = version.requests
 
 const request = {
   requestId: 'a8f2c3e1-4b5d-4c6e-9f70-1a2b3c4d5e6f',
@@ -116,49 +115,6 @@ describe('request data', () => {
 
     it('returns null when none is stored', async () => {
       expect(await findRequestRecord(db, 'unknown')).toBeNull()
-    })
-  })
-
-  describe('findMovementRequest', () => {
-    const cancellation = {
-      ...request,
-      requestId: 'b9c8d7e6-f5a4-4b3c-8d2e-1f0a9b8c7d6e',
-      method: 'DELETE',
-      payload: null
-    }
-    const sent = {
-      orgId: request.orgId,
-      method: 'DELETE',
-      path: '/beta-3/movements/{movementId}/collection',
-      movementId: '26ABC123'
-    }
-
-    it('finds the request the organisation sent to the route for the Movement', async () => {
-      await createRequestRecord(db, request)
-      const stored = await createRequestRecord(db, cancellation)
-
-      expect(await findMovementRequest(db, sent)).toEqual(stored)
-    })
-
-    it('finds the latest, when there are several', async () => {
-      await createRequestRecord(db, cancellation)
-      const latest = await createRequestRecord(db, {
-        ...cancellation,
-        requestId: 'c0d1e2f3-a4b5-4c6d-8e7f-9a0b1c2d3e4f'
-      })
-
-      expect(await findMovementRequest(db, sent)).toEqual(latest)
-    })
-
-    it.each([
-      ['another organisation', { orgId: 'another-org' }],
-      ['another method', { method: 'PUT' }],
-      ['another route', { path: '/beta-3/movements/{movementId}' }],
-      ['another Movement', { params: { movementId: '26ABC124' } }]
-    ])('returns null for a request from %s', async (_, differs) => {
-      await createRequestRecord(db, { ...cancellation, ...differs })
-
-      expect(await findMovementRequest(db, sent)).toBeNull()
     })
   })
 })

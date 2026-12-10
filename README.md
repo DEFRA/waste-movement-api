@@ -201,10 +201,10 @@ request of the history entry for the current revision. Another organisation's Mo
 for an unknown ID, and a cancelled one is a 410.
 
 A Collection is changed the same way at `/movements/{movementId}/collection`, except that a `DELETE`
-removes it, keeping its history, so a new one can be recorded with `POST`. Until then its `GET`, `PUT`
-and `DELETE` are a 410, found by the stored `DELETE` that cancelled it. Another organisation's
-Collection is a 404, as for an unknown ID; a Movement of the caller's with no Collection is a 404
-saying none has been recorded.
+removes it, keeping its request and history, so a new one can be recorded with `POST`. Until then its
+`GET`, `PUT` and `DELETE` are a 404, as if none had been recorded. Another organisation's Collection
+is a 404, as for an unknown ID; a Movement of the caller's with no Collection is a 404 saying none has
+been recorded.
 
 ## Requirements
 

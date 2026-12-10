@@ -1,26 +1,22 @@
-import { notFound, resourceGone } from '@hapi/boom'
+import { notFound } from '@hapi/boom'
 
 /**
  * The stored Collection a request is for: the Movement's, recorded by the
  * organisation. Another organisation's Collection is reported exactly as an
  * ID that has never been issued, a 404, so no one can learn which IDs exist.
- * Cancelling a Collection removes it, so one the organisation cancelled, and
- * hasn't recorded again since, is found by the `DELETE` that cancelled it: a
- * 410. Otherwise it's a 404 saying none has been recorded when the
- * organisation created the Movement, and the same 404 as an unknown ID when
- * it didn't.
+ * Cancelling a Collection removes it, so a cancelled one is as if none had
+ * been recorded: a 404 saying so when the organisation created the Movement,
+ * and the same 404 as an unknown ID when it didn't.
  *
  * @param {object} version
  * @param {import('mongodb').Db} db
- * @param {{ movementId: string, orgId: string, path: string, cancelledMessage: string }} lookup -
- * `path` is the route's (its `GET`, `PUT` and `DELETE` share it), and
- * `cancelledMessage` is the 410's detail
+ * @param {{ movementId: string, orgId: string }} lookup
  * @returns {Promise<object>} the stored document
  */
 export const findOwnCollection = async (
-  { logger, collections, movements, requests },
+  { logger, collections, movements },
   db,
-  { movementId, orgId, path, cancelledMessage }
+  { movementId, orgId }
 ) => {
   const notRecognised = () =>
     notFound(`Movement ID not recognised: ${movementId}`)
@@ -36,16 +32,6 @@ export const findOwnCollection = async (
       `The Collection for Movement ${movementId} was recorded by another organisation`
     )
     throw notRecognised()
-  }
-
-  const cancellation = await requests.findMovementRequest(db, {
-    orgId,
-    method: 'DELETE',
-    path,
-    movementId
-  })
-  if (cancellation) {
-    throw resourceGone(cancelledMessage)
   }
 
   const movement = await movements.getMovementRecord(db, movementId)

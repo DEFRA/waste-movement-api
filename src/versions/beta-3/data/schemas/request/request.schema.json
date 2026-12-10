@@ -51,7 +51,7 @@
       "properties": {
         "movementId": {
           "type": "string",
-          "description": "The Movement a `PUT` or `DELETE /movements/{movementId}`, or a `POST`, `PUT` or `DELETE /movements/{movementId}/collection`, was for. Indexed, so a cancelled Collection, which is removed, is found by its `DELETE`."
+          "description": "The Movement a `PUT` or `DELETE /movements/{movementId}`, or a `POST`, `PUT` or `DELETE /movements/{movementId}/collection`, was for."
         },
         "deliveryId": {
           "type": "string",

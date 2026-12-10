@@ -2014,7 +2014,7 @@ describe(apiVersion, () => {
       ])
     })
 
-    test('cancels a Collection, which then cannot be read, updated or cancelled again until a new one is recorded', async ({
+    test('cancels a Collection, which is then not found, as if none had been recorded, until a new one is', async ({
       api,
       service,
       movementId
@@ -2033,28 +2033,20 @@ describe(apiVersion, () => {
       expectStandardHeaders(headers, { contentType: null })
       expect(body).toBeNull()
 
-      for (const [options, detail] of [
-        [{}, `The Collection for Movement ${movementId} has been cancelled`],
-        [
-          {
-            method: 'PUT',
-            body: collection,
-            headers: { 'x-reason': xReason }
-          },
-          `The Collection for Movement ${movementId} has been cancelled, so it can't be updated`
-        ],
-        [
-          { method: 'DELETE', headers: { 'x-reason': '%"Again"' } },
-          `The Collection for Movement ${movementId} has already been cancelled`
-        ]
+      for (const options of [
+        {},
+        { method: 'PUT', body: collection, headers: { 'x-reason': xReason } },
+        { method: 'DELETE', headers: { 'x-reason': '%"Again"' } }
       ]) {
         const response = await call(endpoint, options)
         expectProblemResponse(response, {
-          status: 410,
-          type: 'gone',
+          status: 404,
+          type: 'not-found',
           instance: endpoint
         })
-        expect(response.body.detail).toEqual(detail)
+        expect(response.body.detail).toEqual(
+          `No Collection has been recorded for Movement ${movementId}`
+        )
       }
 
       // It's removed, its history kept

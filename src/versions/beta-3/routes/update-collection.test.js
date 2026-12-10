@@ -28,8 +28,6 @@ const { apiVersion } = version
 
 const collectionService = version.collections
 
-// Not in HTTP_STATUS
-const HTTP_STATUS_GONE = 410
 const traceId = 'update-collection-trace-id-123'
 const goodMovementId = '25HRA0B2'
 const otherOrganisationId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
@@ -345,7 +343,7 @@ describe(`update collection Route Tests version: ${apiVersion}`, () => {
     })
 
     describe("Scenario: A cancelled Collection isn't updated", () => {
-      test('returns a 410, saying the Collection has been cancelled, storing nothing', async ({
+      test('returns a 404, saying no Collection has been recorded, storing nothing', async ({
         server,
         updateCollection
       }) => {
@@ -355,11 +353,11 @@ describe(`update collection Route Tests version: ${apiVersion}`, () => {
 
         const { statusCode, result } = await updateCollection(correctedPayload)
 
-        expect(statusCode).toEqual(HTTP_STATUS_GONE)
+        expect(statusCode).toEqual(HTTP_STATUS.NOT_FOUND)
         expect(result).toEqual({
-          type: `${expectedTypeBase}gone`,
-          title: 'Gone',
-          detail: `The Collection for Movement ${goodMovementId} has been cancelled, so it can't be updated`,
+          type: `${expectedTypeBase}not-found`,
+          title: 'Not Found',
+          detail: `No Collection has been recorded for Movement ${goodMovementId}`,
           instance: `/${apiVersion}/movements/${goodMovementId}/collection`,
           requestId: traceId
         })

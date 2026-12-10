@@ -9,7 +9,7 @@ export const getCollection = (version) => ({
   options: {
     description: 'Get the Collection for a Movement',
     notes:
-      'Returns the latest version of the Collection the organisation recorded for a Movement, in the shape `PUT` accepts, with its revision and when it was last changed. Another organisation’s Collection is a 404, as for an ID that has not been issued; a Movement of the organisation’s with none recorded is a 404 saying so; and a cancelled one is a 410 until a new one is recorded.',
+      'Returns the latest version of the Collection the organisation recorded for a Movement, in the shape `PUT` accepts, with its revision and when it was last changed. Another organisation’s Collection is a 404, as for an ID that has not been issued; a Movement of the organisation’s with none recorded, or whose Collection was cancelled, is a 404 saying none has been recorded.',
     validate: {
       params: version.validators.request('collection/movement-id-params')
     },
@@ -25,9 +25,7 @@ export const getCollection = (version) => ({
 
     const collection = await findOwnCollection(version, request.db, {
       movementId,
-      orgId,
-      path: request.route.path,
-      cancelledMessage: `The Collection for Movement ${movementId} has been cancelled`
+      orgId
     })
     const currentRequest = await findCurrentRequest(
       version,

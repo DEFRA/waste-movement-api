@@ -801,7 +801,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "Movement not found, or it has no Collection recorded.",
+            "description": "Movement not found, or it has no Collection recorded: none ever was, or it was cancelled.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -829,33 +829,6 @@
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-not-recorded",
                       "title": "Collection not recorded",
                       "detail": "No Collection has been recorded for Movement 25HRA0B2.",
-                      "instance": "/movements/25HRA0B2/collection",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "The Collection has been cancelled, and no new one has been recorded since.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "collectionCancelled": {
-                    "summary": "Cancelled Collection",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-cancelled",
-                      "title": "Collection cancelled",
-                      "detail": "The Collection for Movement 25HRA0B2 has been cancelled.",
                       "instance": "/movements/25HRA0B2/collection",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
@@ -928,7 +901,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "Movement not found, or it has no Collection recorded.",
+            "description": "Movement not found, or it has no Collection recorded: none ever was, or it was cancelled.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -964,33 +937,6 @@
               }
             }
           },
-          "410": {
-            "description": "The Collection has been cancelled, and no new one has been recorded since.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "collectionCancelled": {
-                    "summary": "Cancelled Collection",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-cancelled",
-                      "title": "Collection cancelled",
-                      "detail": "The Collection for Movement 25HRA0B2 has been cancelled.",
-                      "instance": "/movements/25HRA0B2/collection",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
           "500": {
             "$ref": "#/components/responses/500"
           }
@@ -999,7 +945,7 @@
       "delete": {
         "tags": ["Collection"],
         "summary": "Cancel the Collection for a Movement",
-        "description": "Cancels the Collection. It can't be corrected or restored: its `GET`, `PUT` and `DELETE` return 410 until a new Collection is recorded for the Movement with `POST /movements/{movementId}/collection`. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
+        "description": "Cancels the Collection, removing it: its `GET`, `PUT` and `DELETE` then return 404, as if none had been recorded, until a new Collection is recorded for the Movement with `POST /movements/{movementId}/collection`. The cancellation's request and history are kept. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
         "operationId": "cancelCollection",
         "parameters": [
           {
@@ -1022,7 +968,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "Movement not found, or it has no Collection recorded.",
+            "description": "Movement not found, or it has no Collection recorded: none ever was, or it was cancelled.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1050,33 +996,6 @@
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-not-recorded",
                       "title": "Collection not recorded",
                       "detail": "No Collection has been recorded for Movement 25HRA0B2.",
-                      "instance": "/movements/25HRA0B2/collection",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "The Collection has been cancelled, and no new one has been recorded since.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "collectionCancelled": {
-                    "summary": "Cancelled Collection",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/collection-cancelled",
-                      "title": "Collection cancelled",
-                      "detail": "The Collection for Movement 25HRA0B2 has been cancelled.",
                       "instance": "/movements/25HRA0B2/collection",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
