@@ -354,3 +354,31 @@ cancelled ones; and history entries carrying the `movementId`, which would put a
 field on every entry, against "History is event-only". And a `410` for a cancelled Collection, as for
 a cancelled Movement: with the document removed, it needed the cancelling `DELETE` found on an extra
 `params.movementId` index on `requests`.
+
+## A Receipt is changed by `PUT` and `DELETE`, at its kind's own path, a cancelled one removed and then a `404`
+
+A Receipt is corrected and cancelled as a Collection is: a `PUT` replaces the whole body, validated
+as its `POST` is, through `entityStore.reviseOne` with an `updated` entry, and the same body again
+changes nothing; a `DELETE` removes it with `entityStore.removeOne`, writing the `cancelled` entry,
+and its request and history are kept. Its Delivery is untouched. Each kind has its own path, as the
+API schemas say: one recorded against a Delivery at `/deliveries/{deliveryId}/receipt`, and an
+undocumented one at `/receipts/{deliveryId}`. One set of routes serves both (`receipt-routes.js`),
+told apart by what differs: the path, the body's schema and checks, and the response schemas.
+
+- **A Receipt's kind is its Delivery's:** an undocumented Receipt's empty Delivery has no Movements,
+  and a Delivery `POST /deliveries` records has at least one. Either path reports the other kind's
+  Receipt as not recognised, a `404` word for word as for a Delivery ID never issued.
+- **Another organisation's Receipt is a `404` as for an ID never issued**, as is a missing Receipt
+  for a Delivery the organisation didn't record.
+- **A cancelled Receipt is a `404` saying none has been recorded,** as is a Delivery of the
+  organisation's with no Receipt: the document is gone, and nothing is looked up to tell the two
+  apart. A Receipt against a Delivery can then be recorded again with its `POST`; an undocumented
+  one can't, as `POST /receipts` mints a new Delivery ID.
+- **A change is logged against the Delivery's Movements,** as its `POST` is, or the Delivery alone
+  for an undocumented Receipt.
+
+**Why:** the same model as a Collection, so the two events recorded against another are changed the
+same way, and one set of routes keeps the two kinds from drifting apart.
+
+**Not done:** correcting an undocumented Receipt's waste items doesn't work out its empty Delivery's
+`wasteType` again. It isn't read back yet (see the data schemas' README).

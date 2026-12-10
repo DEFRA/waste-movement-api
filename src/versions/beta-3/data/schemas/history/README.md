@@ -61,17 +61,19 @@ is always its latest entry's, and its `requestId` stays that of the request that
 
 ## What a request writes
 
-| Request                                              | Live documents                    | History entries                               |
-| ---------------------------------------------------- | --------------------------------- | --------------------------------------------- |
-| `POST /movements`                                    | 1 movement                        | 1 `movement / created`                        |
-| `POST /movements/{id}/collection`                    | 1 collection (movement untouched) | 1 `collection / created`                      |
-| `POST /deliveries` (n hazardous + any non-hazardous) | 1 delivery per group              | 1 `delivery / created` each, same `requestId` |
-| `POST /deliveries/{id}/receipt`                      | 1 receipt (delivery untouched)    | 1 `receipt / created`                         |
-| `POST /receipts` (undocumented)                      | 1 empty delivery + 1 receipt      | `delivery / created` + `receipt / created`    |
-| `PUT /movements/{id}`                                | 1 movement, next revision         | 1 `movement / updated`                        |
-| `DELETE /movements/{id}`                             | 1 movement, marked `isCancelled`  | 1 `movement / cancelled`                      |
-| `PUT /movements/{id}/collection`                     | 1 collection, next revision       | 1 `collection / updated`                      |
-| `DELETE /movements/{id}/collection`                  | 1 collection, removed             | 1 `collection / cancelled`                    |
+| Request                                                    | Live documents                          | History entries                               |
+| ---------------------------------------------------------- | --------------------------------------- | --------------------------------------------- |
+| `POST /movements`                                          | 1 movement                              | 1 `movement / created`                        |
+| `POST /movements/{id}/collection`                          | 1 collection (movement untouched)       | 1 `collection / created`                      |
+| `POST /deliveries` (n hazardous + any non-hazardous)       | 1 delivery per group                    | 1 `delivery / created` each, same `requestId` |
+| `POST /deliveries/{id}/receipt`                            | 1 receipt (delivery untouched)          | 1 `receipt / created`                         |
+| `POST /receipts` (undocumented)                            | 1 empty delivery + 1 receipt            | `delivery / created` + `receipt / created`    |
+| `PUT /movements/{id}`                                      | 1 movement, next revision               | 1 `movement / updated`                        |
+| `DELETE /movements/{id}`                                   | 1 movement, marked `isCancelled`        | 1 `movement / cancelled`                      |
+| `PUT /movements/{id}/collection`                           | 1 collection, next revision             | 1 `collection / updated`                      |
+| `DELETE /movements/{id}/collection`                        | 1 collection, removed                   | 1 `collection / cancelled`                    |
+| `PUT /deliveries/{id}/receipt`, `PUT /receipts/{id}`       | 1 receipt, next revision                | 1 `receipt / updated`                         |
+| `DELETE /deliveries/{id}/receipt`, `DELETE /receipts/{id}` | 1 receipt, removed (delivery untouched) | 1 `receipt / cancelled`                       |
 
 A resubmission answered from what's already stored (`insertOnce`), or a `409`, aborts the
 transaction. It leaves no history, just as it leaves no request. Nor does a `PUT` sending the
@@ -170,11 +172,10 @@ db[`${prefix}-receipts`].find({ deliveryId: { $in: deliveryIds } })
 
 ## Prepared for, not built
 
-- **Updating and cancelling Deliveries and Receipts.** Movements and Collections are changed
-  through `entityStore.reviseOne` and `removeOne` (see above); the others will be too.
+- **Updating and cancelling Deliveries.** Movements, Collections and Receipts are changed through
+  `entityStore.reviseOne` and `removeOne` (see above); Deliveries will be too.
   - **A Delivery is cancelled, not removed,** as a Movement is: a change that sets a field such as
     `isCancelled`, with `action: "cancelled"`.
-  - **A Receipt is cancelled by removing it,** as a Collection is, with `removeOne`.
 - **Outbox.** Written in the same transaction as the change and its entry, most likely by
   `entityStore`, next to the history write. A message can be built at any time from an entry and the
   request it refers to, as both are immutable, plus the live document for the IDs not in the body

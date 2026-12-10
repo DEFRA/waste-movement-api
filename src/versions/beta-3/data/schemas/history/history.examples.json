@@ -227,6 +227,44 @@
       }
     }
   },
+  "receiptWithBrokerAndReferencesUpdated": {
+    "summary": "The same Receipt corrected by a `PUT /deliveries/{deliveryId}/receipt`, for its `x-reason`",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a3e"
+      },
+      "entityType": "receipt",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a17"
+      },
+      "revision": 1,
+      "action": "updated",
+      "requestId": "b7c8d9e0-a5b6-4d7e-8f80-9c0d1e2f3a4b",
+      "reason": "Received later than recorded",
+      "createdAt": {
+        "$date": "2026-01-16T09:00:00Z"
+      }
+    }
+  },
+  "receiptWithBrokerAndReferencesCancelled": {
+    "summary": "The same Receipt then cancelled by a `DELETE /deliveries/{deliveryId}/receipt`, which removes it: this entry outlives it",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a3f"
+      },
+      "entityType": "receipt",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a17"
+      },
+      "revision": 2,
+      "action": "cancelled",
+      "requestId": "c8d9e0f1-b6c7-4e8f-9091-ad1e2f3a4b5c",
+      "reason": "Receipt recorded by mistake.",
+      "createdAt": {
+        "$date": "2026-01-16T10:00:00Z"
+      }
+    }
+  },
   "receiptUndocumented": {
     "summary": "The undocumented Receipt created by the same `POST /receipts` as its empty Delivery",
     "value": {

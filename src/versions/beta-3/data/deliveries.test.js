@@ -14,6 +14,7 @@ const collectionName = versionCollectionName('deliveries')
 const { deliveries: data } = version
 const {
   findDeliveryMovementIds,
+  findDeliverySummary,
   createDeliveryRecords,
   createUndocumentedDeliveryRecord
 } = data
@@ -106,6 +107,41 @@ describe('delivery data', () => {
       const result = await findDeliveryMovementIds(db, '25KMT4Z9')
 
       expect(result).toBeNull()
+    })
+  })
+
+  describe('findDeliverySummary', () => {
+    it('returns who recorded the delivery and the movement ids it delivered', async () => {
+      await store('25KMT4Z9', ['25HRA0B2', '25HRA0B3'])
+
+      expect(await findDeliverySummary(db, '25KMT4Z9')).toEqual({
+        orgIds: [orgId],
+        movementIds: ['25HRA0B2', '25HRA0B3']
+      })
+    })
+
+    it('combines and deduplicates every record with the delivery id', async () => {
+      // A resubmitted hazardous movement stores a second record
+      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
+      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
+
+      expect(await findDeliverySummary(db, '25HRZ9X7')).toEqual({
+        orgIds: [orgId],
+        movementIds: ['25HRZ9X7']
+      })
+    })
+
+    it("has no movement ids for an undocumented receipt's delivery", async () => {
+      await createUndocumentedIn(db, undocumented)
+
+      expect(await findDeliverySummary(db, '25KMT4Z9')).toEqual({
+        orgIds: [orgId],
+        movementIds: []
+      })
+    })
+
+    it('returns null when no delivery with the given id exists', async () => {
+      expect(await findDeliverySummary(db, '25KMT4Z9')).toBeNull()
     })
   })
 
