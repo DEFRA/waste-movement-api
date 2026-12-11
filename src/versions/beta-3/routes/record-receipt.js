@@ -6,6 +6,7 @@ import {
   emptyIsNotProvided,
   notInFuture
 } from '#/common/validation/date-time-checks.js'
+import { receiptJourney } from './find-own-receipt.js'
 
 const receiptDateTime = ['receiptDateTime']
 
@@ -32,13 +33,6 @@ const storeReceipt = (
     conflictMessage: `A receipt has already been recorded for delivery ID: ${deliveryId}`,
     context: { deliveryId }
   })
-
-// Logged against each delivered Movement, or the Delivery alone when it has
-// none (an undocumented Receipt's)
-const receiptJourney = (movementIds, deliveryId) =>
-  movementIds.length > 0
-    ? movementIds.map((movementId) => ({ movementId, deliveryId }))
-    : [{ deliveryId }]
 
 export const recordReceipt = (version) => ({
   method: 'POST',

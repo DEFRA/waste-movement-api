@@ -15,5 +15,11 @@ export const expectedRoutes = [
   { method: 'delete', path: '/beta-3/movements/{movementId}/collection' },
   { method: 'post', path: '/beta-3/deliveries' },
   { method: 'post', path: '/beta-3/deliveries/{deliveryId}/receipt' },
-  { method: 'post', path: '/beta-3/receipts' }
+  { method: 'get', path: '/beta-3/deliveries/{deliveryId}/receipt' },
+  { method: 'put', path: '/beta-3/deliveries/{deliveryId}/receipt' },
+  { method: 'delete', path: '/beta-3/deliveries/{deliveryId}/receipt' },
+  { method: 'post', path: '/beta-3/receipts' },
+  { method: 'get', path: '/beta-3/receipts/{deliveryId}' },
+  { method: 'put', path: '/beta-3/receipts/{deliveryId}' },
+  { method: 'delete', path: '/beta-3/receipts/{deliveryId}' }
 ]

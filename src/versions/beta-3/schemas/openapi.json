@@ -1293,7 +1293,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "Delivery not found, or it has no Receipt recorded against it. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
+            "description": "Delivery not found, or it has no Receipt recorded against it: none ever was, or it was cancelled. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1321,33 +1321,6 @@
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-recorded",
                       "title": "Receipt not recorded",
                       "detail": "No Receipt has been recorded for Delivery 25KMT4Z9.",
-                      "instance": "/deliveries/25KMT4Z9/receipt",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "The Receipt has been cancelled, and no new one has been recorded since.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "receiptCancelled": {
-                    "summary": "Cancelled Receipt",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
-                      "title": "Receipt cancelled",
-                      "detail": "The Receipt for Delivery 25KMT4Z9 has been cancelled.",
                       "instance": "/deliveries/25KMT4Z9/receipt",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
@@ -1414,7 +1387,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "Delivery not found, or it has no Receipt recorded against it. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
+            "description": "Delivery not found, or it has no Receipt recorded against it: none ever was, or it was cancelled. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1450,33 +1423,6 @@
               }
             }
           },
-          "410": {
-            "description": "The Receipt has been cancelled, and no new one has been recorded since.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "receiptCancelled": {
-                    "summary": "Cancelled Receipt",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
-                      "title": "Receipt cancelled",
-                      "detail": "The Receipt for Delivery 25KMT4Z9 has been cancelled.",
-                      "instance": "/deliveries/25KMT4Z9/receipt",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
           "500": {
             "$ref": "#/components/responses/500"
           }
@@ -1485,7 +1431,7 @@
       "delete": {
         "tags": ["Receipt"],
         "summary": "Cancel the Receipt for a Delivery",
-        "description": "Cancels the Receipt. It can't be corrected or restored: its `GET`, `PUT` and `DELETE` return 410 until a new Receipt is recorded for the Delivery with `POST /deliveries/{deliveryId}/receipt`. Not charge-gated: an event recorded in error can always be withdrawn.",
+        "description": "Cancels the Receipt, removing it: its `GET`, `PUT` and `DELETE` then return 404, as if none had been recorded, until a new Receipt is recorded for the Delivery with `POST /deliveries/{deliveryId}/receipt`. The cancellation's request and history are kept, and the Delivery is untouched. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
         "operationId": "cancelReceipt",
         "parameters": [
           {
@@ -1508,7 +1454,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "Delivery not found, or it has no Receipt recorded against it. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
+            "description": "Delivery not found, or it has no Receipt recorded against it: none ever was, or it was cancelled. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1536,33 +1482,6 @@
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-recorded",
                       "title": "Receipt not recorded",
                       "detail": "No Receipt has been recorded for Delivery 25KMT4Z9.",
-                      "instance": "/deliveries/25KMT4Z9/receipt",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "The Receipt has been cancelled, and no new one has been recorded since.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "receiptCancelled": {
-                    "summary": "Cancelled Receipt",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
-                      "title": "Receipt cancelled",
-                      "detail": "The Receipt for Delivery 25KMT4Z9 has been cancelled.",
                       "instance": "/deliveries/25KMT4Z9/receipt",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
@@ -1623,7 +1542,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "No undocumented Receipt has this Delivery ID. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
+            "description": "No undocumented Receipt has this Delivery ID, or it was cancelled. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1641,33 +1560,6 @@
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-found",
                       "title": "Receipt not found",
                       "detail": "No undocumented Receipt exists with Delivery ID 25KMT4Z9.",
-                      "instance": "/receipts/25KMT4Z9",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "The undocumented Receipt has been cancelled.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "receiptCancelled": {
-                    "summary": "Cancelled Receipt",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
-                      "title": "Receipt cancelled",
-                      "detail": "The undocumented Receipt with Delivery ID 25KMT4Z9 has been cancelled.",
                       "instance": "/receipts/25KMT4Z9",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
@@ -1734,7 +1626,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "No undocumented Receipt has this Delivery ID. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
+            "description": "No undocumented Receipt has this Delivery ID, or it was cancelled. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1760,33 +1652,6 @@
               }
             }
           },
-          "410": {
-            "description": "The undocumented Receipt has been cancelled.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "receiptCancelled": {
-                    "summary": "Cancelled Receipt",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
-                      "title": "Receipt cancelled",
-                      "detail": "The undocumented Receipt with Delivery ID 25KMT4Z9 has been cancelled.",
-                      "instance": "/receipts/25KMT4Z9",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
           "500": {
             "$ref": "#/components/responses/500"
           }
@@ -1795,7 +1660,7 @@
       "delete": {
         "tags": ["Receipt"],
         "summary": "Cancel an undocumented Receipt",
-        "description": "Cancels the Receipt. It can't be corrected or restored, and its `GET`, `PUT` and `DELETE` return 410 from then on. A new undocumented Receipt is recorded with `POST /receipts`, which returns a new Delivery ID. Not charge-gated: an event recorded in error can always be withdrawn.",
+        "description": "Cancels the Receipt, removing it: its `GET`, `PUT` and `DELETE` then return 404. A new undocumented Receipt is recorded with `POST /receipts`, which returns a new Delivery ID. The cancellation's request and history are kept. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
         "operationId": "cancelReceiptUndocumented",
         "parameters": [
           {
@@ -1818,7 +1683,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "No undocumented Receipt has this Delivery ID. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
+            "description": "No undocumented Receipt has this Delivery ID, or it was cancelled. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1836,33 +1701,6 @@
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-found",
                       "title": "Receipt not found",
                       "detail": "No undocumented Receipt exists with Delivery ID 25KMT4Z9.",
-                      "instance": "/receipts/25KMT4Z9",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "The undocumented Receipt has been cancelled.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "receiptCancelled": {
-                    "summary": "Cancelled Receipt",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-cancelled",
-                      "title": "Receipt cancelled",
-                      "detail": "The undocumented Receipt with Delivery ID 25KMT4Z9 has been cancelled.",
                       "instance": "/receipts/25KMT4Z9",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
