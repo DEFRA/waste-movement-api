@@ -1871,4 +1871,245 @@ describe(apiVersion, () => {
       })
     })
   })
+
+  describe(`GET, PUT and DELETE /${apiVersion}/movements/{movementId}/collection`, () => {
+    // As the external API calls it, with a request ID for its problem responses
+    const traced =
+      (api) =>
+      (path, options = {}) =>
+        api(path, { requestId: randomUUID(), ...options })
+    const otherOrganisation = {
+      'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+    }
+    const xReason = '%"Carrier details corrected, d%c5%b5r gwastraff"'
+    const collection = {
+      carrier,
+      collectionDateTime,
+      collectionSite,
+      isDutyOfCareConfirmed
+    }
+    const update = {
+      ...collection,
+      specialHandlingRequirements: 'Keep upright'
+    }
+
+    // A Collection's history entries, oldest first
+    const historyOf = (service, { _id }) =>
+      version.history.findEntityHistory(service.db, 'collection', _id)
+    const storedCollection = (service, movementId) =>
+      version.collections.findCollectionRecord(service.db, movementId)
+
+    // A Movement with its Collection recorded, returning the Movement's ID
+    const collectedMovementId = async (api, movementId) => {
+      await api(`/${apiVersion}/movements/${movementId}/collection`, {
+        method: 'POST',
+        body: collection
+      })
+      return movementId
+    }
+
+    test('returns the Collection as it was recorded', async ({
+      api,
+      movementId
+    }) => {
+      await collectedMovementId(api, movementId)
+
+      const { status, body, headers } = await traced(api)(
+        `/${apiVersion}/movements/${movementId}/collection`
+      )
+
+      expect(status).toEqual(HTTP_STATUS.OK)
+      expectStandardHeaders(headers)
+      expect(body).toEqual({
+        data: collection,
+        meta: {
+          revision: 1,
+          createdAt: expect.any(String),
+          updatedAt: body.meta.createdAt
+        }
+      })
+    })
+
+    test('returns 404 for a Movement with no Collection recorded', async ({
+      api,
+      movementId
+    }) => {
+      const endpoint = `/${apiVersion}/movements/${movementId}/collection`
+      const response = await traced(api)(endpoint)
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+      expect(response.body.detail).toEqual(
+        `No Collection has been recorded for Movement ${movementId}`
+      )
+    })
+
+    test('updates a Collection, which is then returned as updated', async ({
+      api,
+      service,
+      movementId
+    }) => {
+      await collectedMovementId(api, movementId)
+      const call = traced(api)
+      const endpoint = `/${apiVersion}/movements/${movementId}/collection`
+      const recorded = await call(endpoint)
+
+      const { status, body, headers } = await call(endpoint, {
+        method: 'PUT',
+        body: update,
+        headers: { 'x-reason': xReason }
+      })
+
+      expect(status).toEqual(HTTP_STATUS.OK)
+      expectStandardHeaders(headers)
+      expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
+      expect(body).toEqual({ data: null, validation: { warnings: [] } })
+
+      const updated = await call(endpoint)
+      expect(updated.body.data).toEqual(update)
+      expect(updated.body.meta).toMatchObject({
+        revision: 2,
+        createdAt: recorded.body.meta.createdAt
+      })
+
+      const [createdEntry, updatedEntry] = await historyOf(
+        service,
+        await storedCollection(service, movementId)
+      )
+      expect(createdEntry).toMatchObject({ revision: 0, action: 'created' })
+      expect(updatedEntry).toMatchObject({
+        revision: 1,
+        action: 'updated',
+        reason: 'Carrier details corrected, dŵr gwastraff'
+      })
+      expect(await sentPayload(service, updatedEntry)).toEqual(update)
+    })
+
+    test('rejects an update without an x-reason', async ({
+      api,
+      movementId
+    }) => {
+      await collectedMovementId(api, movementId)
+      const endpoint = `/${apiVersion}/movements/${movementId}/collection`
+      const response = await traced(api)(endpoint, {
+        method: 'PUT',
+        body: update
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.BAD_REQUEST,
+        type: 'bad-request',
+        instance: endpoint,
+        shape: 'VALIDATION-ERROR'
+      })
+      expect(response.body.errors).toEqual([
+        {
+          errorType: 'NotProvided',
+          message: "'x-reason' is required",
+          pointer: '/x-reason'
+        }
+      ])
+    })
+
+    test('cancels a Collection, which is then not found, as if none had been recorded, until a new one is', async ({
+      api,
+      service,
+      movementId
+    }) => {
+      await collectedMovementId(api, movementId)
+      const call = traced(api)
+      const endpoint = `/${apiVersion}/movements/${movementId}/collection`
+      const cancelled = await storedCollection(service, movementId)
+
+      const { status, body, headers } = await call(endpoint, {
+        method: 'DELETE',
+        headers: { 'x-reason': '%"Recorded twice by mistake"' }
+      })
+
+      expect(status).toEqual(HTTP_STATUS.NO_CONTENT)
+      expectStandardHeaders(headers, { contentType: null })
+      expect(body).toBeNull()
+
+      for (const options of [
+        {},
+        { method: 'PUT', body: collection, headers: { 'x-reason': xReason } },
+        { method: 'DELETE', headers: { 'x-reason': '%"Again"' } }
+      ]) {
+        const response = await call(endpoint, options)
+        expectProblemResponse(response, {
+          status: 404,
+          type: 'not-found',
+          instance: endpoint
+        })
+        expect(response.body.detail).toEqual(
+          `No Collection has been recorded for Movement ${movementId}`
+        )
+      }
+
+      // It's removed, its history kept
+      expect(await storedCollection(service, movementId)).toBeNull()
+      expect((await historyOf(service, cancelled)).at(-1)).toMatchObject({
+        revision: 1,
+        action: 'cancelled',
+        reason: 'Recorded twice by mistake'
+      })
+
+      // A new Collection can then be recorded, and is returned
+      await collectedMovementId(api, movementId)
+      const recordedAgain = await call(endpoint)
+      expect(recordedAgain.status).toEqual(HTTP_STATUS.OK)
+      expect(recordedAgain.body.meta.revision).toEqual(1)
+    })
+
+    test('rejects a cancellation without an x-reason', async ({
+      api,
+      movementId
+    }) => {
+      await collectedMovementId(api, movementId)
+      const endpoint = `/${apiVersion}/movements/${movementId}/collection`
+      const response = await traced(api)(endpoint, { method: 'DELETE' })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.BAD_REQUEST,
+        type: 'bad-request',
+        instance: endpoint,
+        shape: 'VALIDATION-ERROR'
+      })
+      expect(response.body.errors).toEqual([
+        {
+          errorType: 'NotProvided',
+          message: "'x-reason' is required",
+          pointer: '/x-reason'
+        }
+      ])
+    })
+
+    test.for([
+      ['GET', {}],
+      ['PUT', { method: 'PUT', body: collection }],
+      ['DELETE', { method: 'DELETE' }]
+    ])(
+      "%s treats another organisation's Collection as not recognised",
+      async ([, options], { api, movementId }) => {
+        await collectedMovementId(api, movementId)
+        const endpoint = `/${apiVersion}/movements/${movementId}/collection`
+        const response = await traced(api)(endpoint, {
+          ...options,
+          headers: { 'x-reason': xReason, ...otherOrganisation }
+        })
+
+        expectProblemResponse(response, {
+          status: HTTP_STATUS.NOT_FOUND,
+          type: 'not-found',
+          instance: endpoint
+        })
+        expect(response.body.detail).toEqual(
+          `Movement ID not recognised: ${movementId}`
+        )
+      }
+    )
+  })
 })

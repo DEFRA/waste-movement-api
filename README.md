@@ -200,6 +200,12 @@ the one read: of two at once, the second is a 409 and stores nothing. The latest
 request of the history entry for the current revision. Another organisation's Movement is a 404, as
 for an unknown ID, and a cancelled one is a 410.
 
+A Collection is changed the same way at `/movements/{movementId}/collection`, except that a `DELETE`
+removes it, keeping its request and history, so a new one can be recorded with `POST`. Until then its
+`GET`, `PUT` and `DELETE` are a 404, as if none had been recorded. Another organisation's Collection
+is a 404, as for an unknown ID; a Movement of the caller's with no Collection is a 404 saying none has
+been recorded.
+
 ## Requirements
 
 ### Node.js
@@ -323,17 +329,20 @@ Every route but `/health` needs HTTP Basic auth, and every error is an RFC 9457 
 name in `x-dwt-client-name`), which waste-movement-external-api sets. A missing organisation is a 400
 (an invalid API code); a missing client ID is a 500, as the external API always sends one.
 
-| Endpoint                                          | Description                                |
-| :------------------------------------------------ | :----------------------------------------- |
-| `GET: /health`                                    | Health (no auth)                           |
-| `POST: /beta-3/movements`                         | Create a Movement                          |
-| `GET: /beta-3/movements/{movementId}`             | Get a Movement                             |
-| `PUT: /beta-3/movements/{movementId}`             | Update a Movement (needs `x-reason`)       |
-| `DELETE: /beta-3/movements/{movementId}`          | Cancel a Movement (needs `x-reason`)       |
-| `POST: /beta-3/movements/{movementId}/collection` | Record the Collection for a Movement       |
-| `POST: /beta-3/deliveries`                        | Record a Delivery of one or more Movements |
-| `POST: /beta-3/deliveries/{deliveryId}/receipt`   | Record receipt of waste against a Delivery |
-| `POST: /beta-3/receipts`                          | Record receipt of undocumented waste       |
+| Endpoint                                            | Description                                |
+| :-------------------------------------------------- | :----------------------------------------- |
+| `GET: /health`                                      | Health (no auth)                           |
+| `POST: /beta-3/movements`                           | Create a Movement                          |
+| `GET: /beta-3/movements/{movementId}`               | Get a Movement                             |
+| `PUT: /beta-3/movements/{movementId}`               | Update a Movement (needs `x-reason`)       |
+| `DELETE: /beta-3/movements/{movementId}`            | Cancel a Movement (needs `x-reason`)       |
+| `POST: /beta-3/movements/{movementId}/collection`   | Record the Collection for a Movement       |
+| `GET: /beta-3/movements/{movementId}/collection`    | Get the Collection for a Movement          |
+| `PUT: /beta-3/movements/{movementId}/collection`    | Correct a Collection (needs `x-reason`)    |
+| `DELETE: /beta-3/movements/{movementId}/collection` | Cancel a Collection (needs `x-reason`)     |
+| `POST: /beta-3/deliveries`                          | Record a Delivery of one or more Movements |
+| `POST: /beta-3/deliveries/{deliveryId}/receipt`     | Record receipt of waste against a Delivery |
+| `POST: /beta-3/receipts`                            | Record receipt of undocumented waste       |
 
 The request and response bodies are defined in [src/versions/beta-3/schemas](src/versions/beta-3/schemas),
 described by its [openapi.json](src/versions/beta-3/schemas/openapi.json).

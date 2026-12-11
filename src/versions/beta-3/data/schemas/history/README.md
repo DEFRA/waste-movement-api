@@ -70,10 +70,12 @@ is always its latest entry's, and its `requestId` stays that of the request that
 | `POST /receipts` (undocumented)                      | 1 empty delivery + 1 receipt      | `delivery / created` + `receipt / created`    |
 | `PUT /movements/{id}`                                | 1 movement, next revision         | 1 `movement / updated`                        |
 | `DELETE /movements/{id}`                             | 1 movement, marked `isCancelled`  | 1 `movement / cancelled`                      |
+| `PUT /movements/{id}/collection`                     | 1 collection, next revision       | 1 `collection / updated`                      |
+| `DELETE /movements/{id}/collection`                  | 1 collection, removed             | 1 `collection / cancelled`                    |
 
 A resubmission answered from what's already stored (`insertOnce`), or a `409`, aborts the
 transaction. It leaves no history, just as it leaves no request. Nor does a `PUT` sending the
-Movement's current body again, which stores nothing.
+Movement's or Collection's current body again, which stores nothing.
 
 ## Writing history (in code)
 
@@ -87,7 +89,11 @@ documents are written, writes each document's entry with it, made by
   nothing matched), then writes the entry for the new revision, with the changing request's
   `requestId` and the decoded `x-reason` as its `reason`. The document's own `requestId` stays the
   creating request's.
-- Both refuse to write anything without a session in an active transaction
+- `removeOne` cancels by removing, as for a Collection: `deleteOne({ _id, revision })`, the same
+  `ConcurrentChangeError` when nothing matched, then the `cancelled` entry for `revision + 1`, which
+  outlives the document. Its `entityId` then finds nothing, but the request that created it still
+  says what it was for, in `params`.
+- They all refuse to write anything without a session in an active transaction
   (`MissingTransactionError`), where the document could commit without its entry. A route's
   transaction is [recordRequest](../../../../../common/data/record-request.js)'s, which stores the
   user's request first, so the request an entry names is stored with it.
@@ -96,7 +102,7 @@ documents are written, writes each document's entry with it, made by
 To read it back, `version.history.findEntityHistory(db, entityType, entityId)` (oldest revision
 first), `version.history.findRevisionEntry(db, entityType, entityId, revision)` (one revision's
 entry: for the current one, its request holds the latest body, which is how `GET /movements/{id}`
-reads it) and `version.history.findRequestHistory(db, requestId)` (everything one request changed,
+and `GET /movements/{id}/collection` read it) and `version.history.findRequestHistory(db, requestId)` (everything one request changed,
 including what the service created behind the scenes; changed together, so in no particular order).
 
 ## Looking history up (by hand)
@@ -164,14 +170,11 @@ db[`${prefix}-receipts`].find({ deliveryId: { $in: deliveryIds } })
 
 ## Prepared for, not built
 
-- **Updating and cancelling the other entities.** Movements are changed through
-  `entityStore.reviseOne` (see above); the others will be too.
+- **Updating and cancelling Deliveries and Receipts.** Movements and Collections are changed
+  through `entityStore.reviseOne` and `removeOne` (see above); the others will be too.
   - **A Delivery is cancelled, not removed,** as a Movement is: a change that sets a field such as
     `isCancelled`, with `action: "cancelled"`.
-  - **A Collection or Receipt is cancelled by deleting it:** `deleteOne({ _id, revision })`, with
-    the same conflict check, and an entry for `revision + 1` with `action: "cancelled"`. The entry outlives the document:
-    its `entityId` then finds nothing, but the request that created it still says what it was for,
-    in `params`.
+  - **A Receipt is cancelled by removing it,** as a Collection is, with `removeOne`.
 - **Outbox.** Written in the same transaction as the change and its entry, most likely by
   `entityStore`, next to the history write. A message can be built at any time from an entry and the
   request it refers to, as both are immutable, plus the live document for the IDs not in the body

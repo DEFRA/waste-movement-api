@@ -94,6 +94,53 @@ const revise = async (
 }
 
 /**
+ * entityStore's removeOne, for its `documents` and `history`: the delete,
+ * locked on `current.revision`, then the entry for the revision it would
+ * have been, which outlives the document.
+ *
+ * @param {{ documents: ReturnType<typeof documentStore>, history: ReturnType<typeof documentStore>, entityType: string }} store
+ * @param {import('mongodb').Db} db
+ * @param {{ current: { _id: ObjectId, revision: number }, change: { action: string, requestId: string, reason: string } }} removal
+ * @param {import('mongodb').DeleteOptions & { session: import('mongodb').ClientSession }} options
+ * @returns {Promise<object>} the document as it would have been after the
+ * change: its last revision, never stored
+ */
+const remove = async (
+  { documents, history, entityType },
+  db,
+  { current, change },
+  options
+) => {
+  const removed = {
+    ...current,
+    revision: current.revision + 1,
+    updatedAt: new Date()
+  }
+
+  const { deletedCount } = await documents.deleteOne(
+    db,
+    { _id: current._id, revision: current.revision },
+    options
+  )
+  if (deletedCount === 0) {
+    throw new ConcurrentChangeError()
+  }
+
+  await history.insertOne(
+    db,
+    newEntry(
+      entityType,
+      { ...removed, requestId: change.requestId },
+      change.action,
+      change.reason
+    ),
+    { session: options.session }
+  )
+
+  return removed
+}
+
+/**
  * The one place an entity's documents are written: each is stamped with the
  * envelope every entity carries, then written through documentStore, with
  * its history entry in the same transaction. Every write must be in a
@@ -102,8 +149,9 @@ const revise = async (
  * stored together.
  *
  * Every document starts at `revision` 0, and its `revision` is always that of
- * its latest history entry. A change (reviseOne) locks on `revision` and
- * writes the entry for the next one.
+ * its latest history entry. A change (reviseOne, or removeOne for an entity
+ * cancelled by removing it) locks on `revision` and writes the entry for the
+ * next one.
  *
  * @param {string} collectionName - e.g. `beta-3-g<N>-movements`
  * @param {import('./data-schemas.js').DataSchema} dataSchema
@@ -196,6 +244,31 @@ export const entityStore = (
         { documents, history, entityType },
         db,
         { current, fields, change },
+        { ...options, session: sessionFor(options) }
+      ),
+
+    /**
+     * Removes a document, as a Collection or Receipt is cancelled, and
+     * inserts the entry for its next revision, which outlives it. Locks on
+     * `revision`, so when `current` is no longer the stored revision, or is
+     * already removed, it's a ConcurrentChangeError, before any entry is
+     * written.
+     *
+     * @param {import('mongodb').Db} db
+     * @param {{ _id: ObjectId, revision: number }} current - the document as read
+     * @param {{ action: string, requestId: string, reason: string }} change -
+     * the entry's `action` (one of ACTION), the request making the change, and
+     * why the user made it
+     * @param {import('mongodb').DeleteOptions} options - with the session of
+     * recordRequest's transaction
+     * @returns {Promise<object>} the document as the change would have left
+     * it: its last revision, never stored
+     */
+    removeOne: async (db, current, change, options) =>
+      remove(
+        { documents, history, entityType },
+        db,
+        { current, change },
         { ...options, session: sessionFor(options) }
       ),
 

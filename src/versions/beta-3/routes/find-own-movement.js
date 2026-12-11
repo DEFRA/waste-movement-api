@@ -1,5 +1,4 @@
 import { notFound, resourceGone } from '@hapi/boom'
-import { MissingRequestError } from '#/common/data/insert-once.js'
 
 /**
  * The stored Movement a request is for. Another organisation's Movement is
@@ -35,42 +34,4 @@ export const findOwnMovement = async (
   }
 
   return movement
-}
-
-/**
- * The request that left a Movement as it is: the one its current revision's
- * history entry refers to, whose body is the Movement's latest. Not finding
- * it is our fault, as the two are written in one transaction, so a 500.
- *
- * @param {object} version
- * @param {import('mongodb').Db} db
- * @param {object} movement - the stored document, not cancelled
- * @returns {Promise<object>} the stored request
- */
-export const findCurrentRequest = async (
-  { logger, history, requests },
-  db,
-  movement
-) => {
-  const entry = await history.findRevisionEntry(
-    db,
-    'movement',
-    movement._id,
-    movement.revision
-  )
-  const request =
-    entry && (await requests.findRequestRecord(db, entry.requestId))
-
-  if (!request) {
-    const error = new MissingRequestError(
-      entry?.requestId ?? `of revision ${movement.revision}`
-    )
-    logger.error(
-      { movementId: movement.movementId, revision: movement.revision },
-      error.message
-    )
-    throw error
-  }
-
-  return request
 }

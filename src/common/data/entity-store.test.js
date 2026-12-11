@@ -304,6 +304,118 @@ describe('entityStore', () => {
       })
     })
 
+    describe('removeOne', () => {
+      const change = {
+        action: 'cancelled',
+        requestId: 'cancelling-request',
+        reason: 'Recorded by mistake'
+      }
+
+      // A stored widget, as read
+      const storedWidget = async () => {
+        const document = newWidget()
+        await inTransaction((options) => store.insertOne(db, document, options))
+        return document
+      }
+
+      const remove = (current) =>
+        inTransaction((options) =>
+          store.removeOne(db, current, change, options)
+        )
+
+      beforeAll(() => vi.useFakeTimers({ toFake: ['Date'] }))
+      afterAll(() => vi.useRealTimers())
+
+      test('removes the document, returning the revision it would have been', async () => {
+        const current = await storedWidget()
+        vi.advanceTimersByTime(1000)
+
+        const removed = await remove(current)
+
+        expect(removed).toEqual({
+          ...current,
+          revision: 1,
+          updatedAt: new Date()
+        })
+        expect(await widgets.findOne({ _id: current._id })).toBeNull()
+      })
+
+      test("writes the next revision's entry, which outlives the document", async () => {
+        const current = await storedWidget()
+
+        const removed = await remove(current)
+
+        expect(await entries.find({ revision: 1 }).toArray()).toEqual([
+          {
+            _id: expect.any(ObjectId),
+            entityType: 'widget',
+            entityId: current._id,
+            revision: 1,
+            action: 'cancelled',
+            requestId: 'cancelling-request',
+            reason: 'Recorded by mistake',
+            createdAt: removed.updatedAt
+          }
+        ])
+        expect(await stored()).toEqual({ widgets: 0, entries: 2 })
+      })
+
+      test('is a ConcurrentChangeError, writing nothing, when the revision read is no longer stored', async () => {
+        const current = await storedWidget()
+        const revised = await inTransaction((options) =>
+          store.reviseOne(
+            db,
+            current,
+            { count: 4 },
+            { ...change, action: 'updated' },
+            options
+          )
+        )
+
+        await expect(remove(current)).rejects.toBeInstanceOf(
+          ConcurrentChangeError
+        )
+
+        expect(await widgets.findOne({ _id: current._id })).toEqual(revised)
+        expect(await stored()).toEqual({ widgets: 1, entries: 2 })
+      })
+
+      test('is a ConcurrentChangeError, writing nothing, when it is already removed', async () => {
+        const current = await storedWidget()
+        await remove(current)
+
+        await expect(remove(current)).rejects.toBeInstanceOf(
+          ConcurrentChangeError
+        )
+
+        expect(await stored()).toEqual({ widgets: 0, entries: 2 })
+      })
+
+      test('writes both in the session it is given', async () => {
+        const current = await storedWidget()
+
+        await expect(
+          inTransaction(async (options) => {
+            await store.removeOne(db, current, change, options)
+            throw new Error('Aborted')
+          })
+        ).rejects.toThrow('Aborted')
+
+        expect(await widgets.findOne({ _id: current._id })).toEqual(current)
+        expect(await stored()).toEqual({ widgets: 1, entries: 1 })
+      })
+
+      test('is a MissingTransactionError, removing nothing, without a session in a transaction', async () => {
+        const current = await storedWidget()
+
+        await expect(
+          store.removeOne(db, current, change)
+        ).rejects.toBeInstanceOf(MissingTransactionError)
+
+        expect(await widgets.findOne({ _id: current._id })).toEqual(current)
+      })
+    })
+
     describe('insertMany', () => {
       test('inserts the documents and one created entry each', async () => {
         const documents = [newWidget(), newWidget(), newWidget()]

@@ -51,7 +51,7 @@
       "properties": {
         "movementId": {
           "type": "string",
-          "description": "The Movement a `POST /movements/{movementId}/collection`, `PUT /movements/{movementId}` or `DELETE /movements/{movementId}` was for."
+          "description": "The Movement a `PUT` or `DELETE /movements/{movementId}`, or a `POST`, `PUT` or `DELETE /movements/{movementId}/collection`, was for."
         },
         "deliveryId": {
           "type": "string",

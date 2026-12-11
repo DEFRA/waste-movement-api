@@ -13,13 +13,16 @@ import { historyData } from './data/history.js'
 import { movementData } from './data/movements.js'
 import { receiptData } from './data/receipts.js'
 import { requestData } from './data/requests.js'
+import { cancelCollection } from './routes/cancel-collection.js'
 import { cancelMovement } from './routes/cancel-movement.js'
 import { createMovement } from './routes/create-movement.js'
+import { getCollection } from './routes/get-collection.js'
 import { getMovement } from './routes/get-movement.js'
 import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
 import { recordReceiptUndocumented } from './routes/record-receipt-undocumented.js'
+import { updateCollection } from './routes/update-collection.js'
 import { updateMovement } from './routes/update-movement.js'
 import { validators } from './schemas/validators.js'
 
@@ -79,6 +82,9 @@ const routes = [
   updateMovement,
   cancelMovement,
   recordCollection,
+  getCollection,
+  updateCollection,
+  cancelCollection,
   recordDelivery,
   recordReceipt,
   recordReceiptUndocumented

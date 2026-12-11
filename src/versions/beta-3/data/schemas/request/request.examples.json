@@ -157,6 +157,60 @@
       "payloadHash": "544dbc7afc8a16407039cf32a1ea24e0fde1458c9675ab73433609361d4f159c"
     }
   },
+  "collectionUpdate": {
+    "summary": "A `PUT /movements/{movementId}/collection` request correcting the minimal Collection: its collection time",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a2c"
+      },
+      "requestId": "e5f6a7b8-2930-44b5-a6d7-e8f9a0b1c2d3",
+      "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
+      "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
+      "clientName": "Acme Waste Systems Ltd",
+      "method": "PUT",
+      "path": "/beta-3/movements/{movementId}/collection",
+      "params": {
+        "movementId": "25HRA0B3"
+      },
+      "createdAt": {
+        "$date": "2026-01-15T11:00:00Z"
+      },
+      "payload": {
+        "$binary": {
+          "base64": "eyJjYXJyaWVyIjp7Im9yZ2FuaXNhdGlvbk5hbWUiOiJDYXJyaWVyIERlbW8gTHRkIiwicmVnaXN0cmF0aW9uTnVtYmVyIjoiQ0JEVTEyMzQ1NiIsIm1lYW5zT2ZUcmFuc3BvcnQiOiJST0FEIiwidmVoaWNsZVJlZ2lzdHJhdGlvbiI6IkFCMTIgQ0RFIiwiY29udGFjdERldGFpbHMiOnsiZW1haWxBZGRyZXNzIjoiY2FycmllckBleGFtcGxlLmNvbSIsInBob25lTnVtYmVyIjoiMDEyMzQ1Njc4OTAifSwiYWRkcmVzcyI6eyJmdWxsQWRkcmVzcyI6IjQgQ2FycmllciBMYW5lLCBUZXN0IENpdHkiLCJwb3N0Y29kZSI6IlRFMSA0Q1IifX0sImNvbGxlY3Rpb25EYXRlVGltZSI6IjIwMjYtMDEtMTVUMTA6MTU6MDBaIiwiY29sbGVjdGlvblNpdGUiOnsiYWRkcmVzcyI6eyJmdWxsQWRkcmVzcyI6IjEwIEluZHVzdHJpYWwgV2F5LCBUZXN0IENpdHkiLCJwb3N0Y29kZSI6IlRFMSAyUFEifSwiY29udGFjdERldGFpbHMiOnsiZW1haWxBZGRyZXNzIjoic2l0ZUBleGFtcGxlLmNvbSIsInBob25lTnVtYmVyIjoiMDEyMzQ1Njc4OTAifX0sImlzRHV0eU9mQ2FyZUNvbmZpcm1lZCI6dHJ1ZX0=",
+          "subType": "00"
+        }
+      },
+      "payloadHash": "6cc74a1307ba8dfe99d05c0b0c3d80b7e77b471699947b38b963661b4fbd2cbd"
+    }
+  },
+  "collectionCancellation": {
+    "summary": "A `DELETE /movements/{movementId}/collection` request cancelling it: it sends no body, so `payload` is `null`",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a2d"
+      },
+      "requestId": "f6a7b8c9-3a41-45c6-b7e8-f9a0b1c2d3e4",
+      "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
+      "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
+      "clientName": "Acme Waste Systems Ltd",
+      "method": "DELETE",
+      "path": "/beta-3/movements/{movementId}/collection",
+      "params": {
+        "movementId": "25HRA0B3"
+      },
+      "createdAt": {
+        "$date": "2026-01-15T12:00:00Z"
+      },
+      "payload": {
+        "$binary": {
+          "base64": "bnVsbA==",
+          "subType": "00"
+        }
+      },
+      "payloadHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    }
+  },
   "deliveries": {
     "summary": "The `POST /deliveries` request that recorded both a non-hazardous and a hazardous Delivery",
     "value": {
