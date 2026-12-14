@@ -44,6 +44,36 @@ export const deliveryData = (store) => ({
   },
 
   /**
+   * Who recorded a Delivery, and what it delivered, for the routes that read
+   * or change its Receipt. Reads every record with that id, as
+   * findDeliveryMovementIds does.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {string} deliveryId
+   * @returns {Promise<{ orgIds: string[], movementIds: string[] } | null>}
+   * each deduplicated; `movementIds` is empty for an undocumented Receipt's
+   * Delivery, as a Delivery recorded by `POST /deliveries` has at least one;
+   * null when no Delivery exists
+   */
+  findDeliverySummary: async (db, deliveryId) => {
+    const deliveries = await db
+      .collection(store.collectionName)
+      .find({ deliveryId }, { projection: { orgId: 1, movementIds: 1 } })
+      .toArray()
+
+    if (deliveries.length === 0) {
+      return null
+    }
+
+    return {
+      orgIds: [...new Set(deliveries.map(({ orgId }) => orgId))],
+      movementIds: [
+        ...new Set(deliveries.flatMap(({ movementIds }) => movementIds))
+      ]
+    }
+  },
+
+  /**
    * Persists the empty delivery an undocumented receipt creates. It refers to
    * that receipt's request, as the receipt does, and its waste type comes
    * from that request's waste items, as a movement's does.

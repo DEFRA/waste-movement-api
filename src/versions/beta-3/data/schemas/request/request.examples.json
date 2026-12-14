@@ -287,5 +287,59 @@
       },
       "payloadHash": "a10df40023954a4963720c6ff2ab585b2f363a5b7200ff532a1158a9d02ec694"
     }
+  },
+  "receiptUpdate": {
+    "summary": "A `PUT /deliveries/{deliveryId}/receipt` request correcting that Receipt: its receipt time",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a2e"
+      },
+      "requestId": "b7c8d9e0-a5b6-4d7e-8f80-9c0d1e2f3a4b",
+      "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
+      "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
+      "clientName": "Acme Waste Systems Ltd",
+      "method": "PUT",
+      "path": "/beta-3/deliveries/{deliveryId}/receipt",
+      "params": {
+        "deliveryId": "25KMT4Z9"
+      },
+      "createdAt": {
+        "$date": "2026-01-16T09:00:00Z"
+      },
+      "payload": {
+        "$binary": {
+          "base64": "eyJyZWNlaXB0RGF0ZVRpbWUiOiIyMDI2LTEwLTE0VDEwOjE1OjAwWiIsImNhcnJpZXIiOnsib3JnYW5pc2F0aW9uTmFtZSI6IkNhcnJpZXIgRGVtbyBMdGQiLCJyZWdpc3RyYXRpb25OdW1iZXIiOiJDQkRVMTIzNDU2IiwibWVhbnNPZlRyYW5zcG9ydCI6IlJPQUQiLCJ2ZWhpY2xlUmVnaXN0cmF0aW9uIjoiQUIxMiBDREUiLCJjb250YWN0RGV0YWlscyI6eyJlbWFpbEFkZHJlc3MiOiJjYXJyaWVyQGV4YW1wbGUuY29tIiwicGhvbmVOdW1iZXIiOiIwMTIzNDU2Nzg5MCJ9LCJhZGRyZXNzIjp7ImZ1bGxBZGRyZXNzIjoiNCBDYXJyaWVyIExhbmUsIFRlc3QgQ2l0eSIsInBvc3Rjb2RlIjoiVEUxIDRDUiJ9fSwicmVjZWl2ZXIiOnsic2l0ZU5hbWUiOiJSZWNlaXZlciBTaXRlIEx0ZCIsImF1dGhvcmlzYXRpb25OdW1iZXIiOiJFQVMvUC8xMjM0NTYiLCJyZWNlaXB0QWRkcmVzcyI6eyJmdWxsQWRkcmVzcyI6IjMgUmVjZWl2ZXIgUm9hZCwgVGVzdCBDaXR5IiwicG9zdGNvZGUiOiJURTEgM1JDIn0sImNvbnRhY3REZXRhaWxzIjp7ImVtYWlsQWRkcmVzcyI6InJlY2VpdmVyQGV4YW1wbGUuY29tIiwicGhvbmVOdW1iZXIiOiIwMTIzNDU2Nzg5MCJ9fSwicGh5c2ljYWxEZXRhaWxzIjp7ImZvcm0iOiJTT0xJRCIsImNvbnRhaW5lclR5cGUiOiJEUlUiLCJjb250YWluZXJDb3VudCI6NCwidG90YWxXZWlnaHQiOnsiYW1vdW50IjoyNDguMiwidW5pdCI6IktJTE9HUkFNUyIsImlzRXN0aW1hdGUiOmZhbHNlfX0sInRyZWF0bWVudHMiOlt7ImRpc3Bvc2FsT3JSZWNvdmVyeUNvZGUiOiJSMyIsIndlaWdodCI6eyJhbW91bnQiOjI0OC4yLCJ1bml0IjoiS0lMT0dSQU1TIiwiaXNFc3RpbWF0ZSI6ZmFsc2V9fV0sImJyb2tlck9yRGVhbGVyIjp7ImlzUHJlc2VudCI6dHJ1ZSwiaXRlbXMiOlt7Im9yZ2FuaXNhdGlvbk5hbWUiOiJCcm9rZXIgRGVtbyBMdGQiLCJyZWdpc3RyYXRpb25OdW1iZXIiOiJDQkRVNjU0MzIxIiwiY29udGFjdERldGFpbHMiOnsiZW1haWxBZGRyZXNzIjoiYnJva2VyQGV4YW1wbGUuY29tIiwicGhvbmVOdW1iZXIiOiIwMTExMjIyMzMzMyJ9LCJhZGRyZXNzIjp7ImZ1bGxBZGRyZXNzIjoiMiBCcm9rZXIgWWFyZCwgVGVzdCBDaXR5IiwicG9zdGNvZGUiOiJURTEgMVNUIn19XX0sInN1cHBvcnRpbmdSZWZlcmVuY2VzIjpbeyJsYWJlbCI6IldFSUdIQlJJREdFX05VTUJFUiIsInJlZmVyZW5jZSI6IldCLTAwNDIifV19",
+          "subType": "00"
+        }
+      },
+      "payloadHash": "eceef3befd99f75d88bf293a4a21d4f47bf4a630c95e27be28391f81357a2e14"
+    }
+  },
+  "receiptCancellation": {
+    "summary": "A `DELETE /deliveries/{deliveryId}/receipt` request cancelling it: it sends no body, so `payload` is `null`",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a2f"
+      },
+      "requestId": "c8d9e0f1-b6c7-4e8f-9091-ad1e2f3a4b5c",
+      "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
+      "clientId": "4sfn2ij4qnnpqbe4ok3u0rgc5o",
+      "clientName": "Acme Waste Systems Ltd",
+      "method": "DELETE",
+      "path": "/beta-3/deliveries/{deliveryId}/receipt",
+      "params": {
+        "deliveryId": "25KMT4Z9"
+      },
+      "createdAt": {
+        "$date": "2026-01-16T10:00:00Z"
+      },
+      "payload": {
+        "$binary": {
+          "base64": "bnVsbA==",
+          "subType": "00"
+        }
+      },
+      "payloadHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    }
   }
 }

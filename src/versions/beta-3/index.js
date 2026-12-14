@@ -22,6 +22,14 @@ import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
 import { recordReceiptUndocumented } from './routes/record-receipt-undocumented.js'
+import {
+  cancelReceipt,
+  cancelReceiptUndocumented,
+  getReceipt,
+  getReceiptUndocumented,
+  updateReceipt,
+  updateReceiptUndocumented
+} from './routes/receipt-routes.js'
 import { updateCollection } from './routes/update-collection.js'
 import { updateMovement } from './routes/update-movement.js'
 import { validators } from './schemas/validators.js'
@@ -87,7 +95,13 @@ const routes = [
   cancelCollection,
   recordDelivery,
   recordReceipt,
-  recordReceiptUndocumented
+  getReceipt,
+  updateReceipt,
+  cancelReceipt,
+  recordReceiptUndocumented,
+  getReceiptUndocumented,
+  updateReceiptUndocumented,
+  cancelReceiptUndocumented
 ]
 
 /**

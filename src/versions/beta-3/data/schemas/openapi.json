@@ -94,6 +94,12 @@
       "requestReceipt": {
         "$ref": "./request/request.examples.json#/receipt"
       },
+      "requestReceiptUpdate": {
+        "$ref": "./request/request.examples.json#/receiptUpdate"
+      },
+      "requestReceiptCancellation": {
+        "$ref": "./request/request.examples.json#/receiptCancellation"
+      },
       "historyMovementHousehold": {
         "$ref": "./history/history.examples.json#/movementHousehold"
       },
@@ -129,6 +135,12 @@
       },
       "historyReceiptWithBrokerAndReferences": {
         "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferences"
+      },
+      "historyReceiptWithBrokerAndReferencesUpdated": {
+        "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferencesUpdated"
+      },
+      "historyReceiptWithBrokerAndReferencesCancelled": {
+        "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferencesCancelled"
       },
       "historyReceiptUndocumented": {
         "$ref": "./history/history.examples.json#/receiptUndocumented"

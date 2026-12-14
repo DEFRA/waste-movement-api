@@ -2112,4 +2112,295 @@ describe(apiVersion, () => {
       }
     )
   })
+
+  describe(`GET, PUT and DELETE a Receipt, at /${apiVersion}/deliveries/{deliveryId}/receipt or, undocumented, /${apiVersion}/receipts/{deliveryId}`, () => {
+    // As the external API calls it, with a request ID for its problem responses
+    const traced =
+      (api) =>
+      (path, options = {}) =>
+        api(path, { requestId: randomUUID(), ...options })
+    const otherOrganisation = {
+      'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+    }
+    const xReason = '%"Receipt time corrected, d%c5%b5r gwastraff"'
+
+    // A Receipt's history entries, oldest first
+    const historyOf = (service, { _id }) =>
+      version.history.findEntityHistory(service.db, 'receipt', _id)
+    const storedReceipt = (service, deliveryId) =>
+      version.receipts.findReceiptRecord(service.db, deliveryId)
+
+    const documentedReceipt = {
+      receiptDateTime,
+      carrier,
+      receiver,
+      physicalDetails,
+      treatments
+    }
+    const undocumentedReceipt = {
+      receiptDateTime,
+      reasonForNoDeliveryId: 'No prior movement trail',
+      carrier,
+      receiver,
+      wasteItems: receiptWasteItems
+    }
+
+    const kinds = [
+      {
+        name: 'a Receipt recorded against a Delivery',
+        endpoint: (deliveryId) =>
+          `/${apiVersion}/deliveries/${deliveryId}/receipt`,
+        receipt: documentedReceipt,
+        update: { ...documentedReceipt, receiptDateTime: collectionDateTime },
+        // Records a Delivery of a new Movement, and its Receipt, returning
+        // the Delivery's ID
+        record: async (api) => {
+          const movement = await api(`/${apiVersion}/movements`, {
+            method: 'POST',
+            body: minimalMovement
+          })
+          const delivery = await api(`/${apiVersion}/deliveries`, {
+            method: 'POST',
+            body: {
+              movementIds: [movement.body.data.movementId],
+              ...deliveryDetails
+            }
+          })
+          const { deliveryId } = delivery.body.data.deliveries[0]
+          await api(`/${apiVersion}/deliveries/${deliveryId}/receipt`, {
+            method: 'POST',
+            body: documentedReceipt
+          })
+          return deliveryId
+        }
+      },
+      {
+        name: 'an undocumented Receipt',
+        endpoint: (deliveryId) => `/${apiVersion}/receipts/${deliveryId}`,
+        receipt: undocumentedReceipt,
+        // Its waste items' classification corrected
+        update: {
+          ...undocumentedReceipt,
+          wasteItems: [
+            {
+              ...receiptWasteItems[0],
+              classification: {
+                ...receiptWasteItems[0].classification,
+                wasteDescription: 'Mixed municipal waste, sorted'
+              }
+            }
+          ]
+        },
+        // Records it, returning the Delivery ID it was given
+        record: async (api) => {
+          const { body } = await api(`/${apiVersion}/receipts`, {
+            method: 'POST',
+            body: undocumentedReceipt
+          })
+          return body.data.deliveryId
+        }
+      }
+    ]
+
+    describe.each(kinds)('for $name', (kind) => {
+      test('returns the Receipt as it was recorded', async ({ api }) => {
+        const deliveryId = await kind.record(api)
+
+        const { status, body, headers } = await traced(api)(
+          kind.endpoint(deliveryId)
+        )
+
+        expect(status).toEqual(HTTP_STATUS.OK)
+        expectStandardHeaders(headers)
+        expect(body).toEqual({
+          data: kind.receipt,
+          meta: {
+            revision: 1,
+            createdAt: expect.any(String),
+            updatedAt: body.meta.createdAt
+          }
+        })
+      })
+
+      test('updates a Receipt, which is then returned as updated', async ({
+        api,
+        service
+      }) => {
+        const deliveryId = await kind.record(api)
+        const call = traced(api)
+        const endpoint = kind.endpoint(deliveryId)
+        const recorded = await call(endpoint)
+
+        const { status, body, headers } = await call(endpoint, {
+          method: 'PUT',
+          body: kind.update,
+          headers: { 'x-reason': xReason }
+        })
+
+        expect(status).toEqual(HTTP_STATUS.OK)
+        expectStandardHeaders(headers)
+        expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
+        expect(body).toEqual({ data: null, validation: { warnings: [] } })
+
+        const updated = await call(endpoint)
+        expect(updated.body.data).toEqual(kind.update)
+        expect(updated.body.meta).toMatchObject({
+          revision: 2,
+          createdAt: recorded.body.meta.createdAt
+        })
+
+        const [createdEntry, updatedEntry] = await historyOf(
+          service,
+          await storedReceipt(service, deliveryId)
+        )
+        expect(createdEntry).toMatchObject({ revision: 0, action: 'created' })
+        expect(updatedEntry).toMatchObject({
+          revision: 1,
+          action: 'updated',
+          reason: 'Receipt time corrected, dŵr gwastraff'
+        })
+        expect(await sentPayload(service, updatedEntry)).toEqual(kind.update)
+      })
+
+      test('rejects an update without an x-reason', async ({ api }) => {
+        const deliveryId = await kind.record(api)
+        const endpoint = kind.endpoint(deliveryId)
+        const response = await traced(api)(endpoint, {
+          method: 'PUT',
+          body: kind.update
+        })
+
+        expectProblemResponse(response, {
+          status: HTTP_STATUS.BAD_REQUEST,
+          type: 'bad-request',
+          instance: endpoint,
+          shape: 'VALIDATION-ERROR'
+        })
+        expect(response.body.errors).toEqual([
+          {
+            errorType: 'NotProvided',
+            message: "'x-reason' is required",
+            pointer: '/x-reason'
+          }
+        ])
+      })
+
+      test('cancels a Receipt, which is then not found, as if none had been recorded, keeping its request and history', async ({
+        api,
+        service
+      }) => {
+        const deliveryId = await kind.record(api)
+        const call = traced(api)
+        const endpoint = kind.endpoint(deliveryId)
+        const cancelled = await storedReceipt(service, deliveryId)
+
+        const { status, body, headers } = await call(endpoint, {
+          method: 'DELETE',
+          headers: { 'x-reason': '%"Recorded twice by mistake"' }
+        })
+
+        expect(status).toEqual(HTTP_STATUS.NO_CONTENT)
+        expectStandardHeaders(headers, { contentType: null })
+        expect(body).toBeNull()
+
+        for (const options of [
+          {},
+          {
+            method: 'PUT',
+            body: kind.update,
+            headers: { 'x-reason': xReason }
+          },
+          { method: 'DELETE', headers: { 'x-reason': '%"Again"' } }
+        ]) {
+          const response = await call(endpoint, options)
+          expectProblemResponse(response, {
+            status: HTTP_STATUS.NOT_FOUND,
+            type: 'not-found',
+            instance: endpoint
+          })
+          expect(response.body.detail).toEqual(
+            `No Receipt has been recorded for Delivery ${deliveryId}`
+          )
+        }
+
+        // It's removed, its history kept, with the request that cancelled it
+        expect(await storedReceipt(service, deliveryId)).toBeNull()
+        const cancelledEntry = (await historyOf(service, cancelled)).at(-1)
+        expect(cancelledEntry).toMatchObject({
+          revision: 1,
+          action: 'cancelled',
+          reason: 'Recorded twice by mistake'
+        })
+        expect(await sentPayload(service, cancelledEntry)).toBeNull()
+      })
+
+      test.for([
+        ['GET', {}],
+        ['PUT', { method: 'PUT' }],
+        ['DELETE', { method: 'DELETE' }]
+      ])(
+        "%s treats another organisation's Receipt as not recognised",
+        async ([, options], { api }) => {
+          const deliveryId = await kind.record(api)
+          const endpoint = kind.endpoint(deliveryId)
+          const response = await traced(api)(endpoint, {
+            ...options,
+            ...(options.method === 'PUT' && { body: kind.update }),
+            headers: { 'x-reason': xReason, ...otherOrganisation }
+          })
+
+          expectProblemResponse(response, {
+            status: HTTP_STATUS.NOT_FOUND,
+            type: 'not-found',
+            instance: endpoint
+          })
+          expect(response.body.detail).toEqual(
+            `Delivery ID not recognised: ${deliveryId}`
+          )
+        }
+      )
+
+      test('treats the other kind of Receipt as not recognised', async ({
+        api
+      }) => {
+        const otherKind = kinds.find((other) => other !== kind)
+        const deliveryId = await otherKind.record(api)
+        const endpoint = kind.endpoint(deliveryId)
+
+        const response = await traced(api)(endpoint)
+
+        expectProblemResponse(response, {
+          status: HTTP_STATUS.NOT_FOUND,
+          type: 'not-found',
+          instance: endpoint
+        })
+        expect(response.body.detail).toEqual(
+          `Delivery ID not recognised: ${deliveryId}`
+        )
+      })
+    })
+
+    test('returns 404 for a Delivery with no Receipt recorded', async ({
+      api,
+      movementId
+    }) => {
+      const delivery = await api(`/${apiVersion}/deliveries`, {
+        method: 'POST',
+        body: { movementIds: [movementId], ...deliveryDetails }
+      })
+      const { deliveryId } = delivery.body.data.deliveries[0]
+      const endpoint = `/${apiVersion}/deliveries/${deliveryId}/receipt`
+
+      const response = await traced(api)(endpoint)
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+      expect(response.body.detail).toEqual(
+        `No Receipt has been recorded for Delivery ${deliveryId}`
+      )
+    })
+  })
 })
