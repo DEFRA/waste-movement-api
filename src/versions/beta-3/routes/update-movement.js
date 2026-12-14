@@ -3,7 +3,8 @@ import { hashPayload } from '#/common/data/payload.js'
 import { withPayloadChecks } from '#/common/validation/payload-checks.js'
 import { reasonOf, validateReasonHeader } from '#/common/validation/reason.js'
 import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
-import { findCurrentRequest, findOwnMovement } from './find-own-movement.js'
+import { findCurrentRequest } from './current-request.js'
+import { findOwnMovement } from './find-own-movement.js'
 
 // Stores the request and the Movement's next revision, both or neither:
 // a 409, storing nothing, when another request changed it first
@@ -56,6 +57,7 @@ export const updateMovement = (version) => ({
     const currentRequest = await findCurrentRequest(
       version,
       request.db,
+      'movement',
       current
     )
 

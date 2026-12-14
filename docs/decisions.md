@@ -319,3 +319,66 @@ is a second `DELETE`. A cancellation can't be undone.
 
 **Why:** a different answer would let anyone find out which Movement IDs exist. `410` tells a
 cancelled Movement apart from an ID that was never issued, as the API schemas' `openapi.json` does.
+
+## A Collection is changed by `PUT` and `DELETE`, a cancelled one removed and then a `404`
+
+`PUT /movements/{movementId}/collection` corrects a Collection as `PUT /movements/{movementId}`
+updates a Movement: the whole body, validated as its `POST` is, a new revision through
+`entityStore.reviseOne` with an `updated` entry, and the same body again changing nothing. It has no
+business fields to work out again, so only `revision` and `updatedAt` change.
+`DELETE /movements/{movementId}/collection` cancels it as "Prepared for" under "History is
+event-only" describes: `entityStore.removeOne` deletes it, locking on the `revision` read
+(`deleteOne({ _id, revision })`, a `409` when nothing matched), and writes the `cancelled` entry for
+the next revision, which outlives it. Removing it frees its unique `movementId`, so a new Collection
+can be recorded for the Movement, as the API schemas say.
+
+- **A cancelled Collection is a `404`** for its `GET`, `PUT` and `DELETE`, the same as if none had
+  been recorded, until a new one is. With the document gone, nothing is looked up to tell the two
+  apart. The cancellation is still audited: its `DELETE` request and its `cancelled` history entry
+  are kept.
+- **Another organisation's Collection is a `404`, word for word as for an ID never issued**, as for a
+  Movement. So is a missing Collection for a Movement the organisation didn't create.
+- **A Movement of the organisation's with no Collection, never recorded or cancelled, is a `404`
+  saying none has been recorded,** as the API schemas' `collectionNotRecorded` example does: that
+  doesn't tell anyone else anything.
+- **A cancelled Movement still has its Collection,** as the API schemas say, so these routes don't
+  check whether the Movement is cancelled.
+
+**Why:** it's the design history was prepared for, and it keeps a Movement to one Collection at a
+time with the unique index that already does so. A `404` for a cancelled Collection needs no lookup
+beyond the Collection itself.
+
+**Rejected:** a soft delete (`isCancelled`) as for a Movement: the unique index on `movementId` would
+need to become partial for a new Collection to be recorded, and every read would need to skip
+cancelled ones; and history entries carrying the `movementId`, which would put an entity's business
+field on every entry, against "History is event-only". And a `410` for a cancelled Collection, as for
+a cancelled Movement: with the document removed, it needed the cancelling `DELETE` found on an extra
+`params.movementId` index on `requests`.
+
+## A Receipt is changed by `PUT` and `DELETE`, at its kind's own path, a cancelled one removed and then a `404`
+
+A Receipt is corrected and cancelled as a Collection is: a `PUT` replaces the whole body, validated
+as its `POST` is, through `entityStore.reviseOne` with an `updated` entry, and the same body again
+changes nothing; a `DELETE` removes it with `entityStore.removeOne`, writing the `cancelled` entry,
+and its request and history are kept. Its Delivery is untouched. Each kind has its own path, as the
+API schemas say: one recorded against a Delivery at `/deliveries/{deliveryId}/receipt`, and an
+undocumented one at `/receipts/{deliveryId}`. One set of routes serves both (`receipt-routes.js`),
+told apart by what differs: the path, the body's schema and checks, and the response schemas.
+
+- **A Receipt's kind is its Delivery's:** an undocumented Receipt's empty Delivery has no Movements,
+  and a Delivery `POST /deliveries` records has at least one. Either path reports the other kind's
+  Receipt as not recognised, a `404` word for word as for a Delivery ID never issued.
+- **Another organisation's Receipt is a `404` as for an ID never issued**, as is a missing Receipt
+  for a Delivery the organisation didn't record.
+- **A cancelled Receipt is a `404` saying none has been recorded,** as is a Delivery of the
+  organisation's with no Receipt: the document is gone, and nothing is looked up to tell the two
+  apart. A Receipt against a Delivery can then be recorded again with its `POST`; an undocumented
+  one can't, as `POST /receipts` mints a new Delivery ID.
+- **A change is logged against the Delivery's Movements,** as its `POST` is, or the Delivery alone
+  for an undocumented Receipt.
+
+**Why:** the same model as a Collection, so the two events recorded against another are changed the
+same way, and one set of routes keeps the two kinds from drifting apart.
+
+**Not done:** correcting an undocumented Receipt's waste items doesn't work out its empty Delivery's
+`wasteType` again. It isn't read back yet (see the data schemas' README).

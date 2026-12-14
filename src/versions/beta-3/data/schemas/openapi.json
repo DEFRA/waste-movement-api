@@ -79,6 +79,12 @@
       "requestCollectionMinimal": {
         "$ref": "./request/request.examples.json#/collectionMinimal"
       },
+      "requestCollectionUpdate": {
+        "$ref": "./request/request.examples.json#/collectionUpdate"
+      },
+      "requestCollectionCancellation": {
+        "$ref": "./request/request.examples.json#/collectionCancellation"
+      },
       "requestDeliveries": {
         "$ref": "./request/request.examples.json#/deliveries"
       },
@@ -87,6 +93,12 @@
       },
       "requestReceipt": {
         "$ref": "./request/request.examples.json#/receipt"
+      },
+      "requestReceiptUpdate": {
+        "$ref": "./request/request.examples.json#/receiptUpdate"
+      },
+      "requestReceiptCancellation": {
+        "$ref": "./request/request.examples.json#/receiptCancellation"
       },
       "historyMovementHousehold": {
         "$ref": "./history/history.examples.json#/movementHousehold"
@@ -106,6 +118,12 @@
       "historyCollectionMinimal": {
         "$ref": "./history/history.examples.json#/collectionMinimal"
       },
+      "historyCollectionMinimalUpdated": {
+        "$ref": "./history/history.examples.json#/collectionMinimalUpdated"
+      },
+      "historyCollectionMinimalCancelled": {
+        "$ref": "./history/history.examples.json#/collectionMinimalCancelled"
+      },
       "historyDeliveryNonHazardous": {
         "$ref": "./history/history.examples.json#/deliveryNonHazardous"
       },
@@ -117,6 +135,12 @@
       },
       "historyReceiptWithBrokerAndReferences": {
         "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferences"
+      },
+      "historyReceiptWithBrokerAndReferencesUpdated": {
+        "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferencesUpdated"
+      },
+      "historyReceiptWithBrokerAndReferencesCancelled": {
+        "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferencesCancelled"
       },
       "historyReceiptUndocumented": {
         "$ref": "./history/history.examples.json#/receiptUndocumented"

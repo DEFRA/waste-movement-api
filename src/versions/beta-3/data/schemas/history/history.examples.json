@@ -113,6 +113,44 @@
       }
     }
   },
+  "collectionMinimalUpdated": {
+    "summary": "The minimal Collection corrected by a `PUT /movements/{movementId}/collection`, for its `x-reason`",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a3c"
+      },
+      "entityType": "collection",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a13"
+      },
+      "revision": 1,
+      "action": "updated",
+      "requestId": "e5f6a7b8-2930-44b5-a6d7-e8f9a0b1c2d3",
+      "reason": "Collected later than recorded",
+      "createdAt": {
+        "$date": "2026-01-15T11:00:00Z"
+      }
+    }
+  },
+  "collectionMinimalCancelled": {
+    "summary": "The same Collection then cancelled by a `DELETE /movements/{movementId}/collection`, which removes it: this entry outlives it",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a3d"
+      },
+      "entityType": "collection",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a13"
+      },
+      "revision": 2,
+      "action": "cancelled",
+      "requestId": "f6a7b8c9-3a41-45c6-b7e8-f9a0b1c2d3e4",
+      "reason": "Collection recorded by mistake.",
+      "createdAt": {
+        "$date": "2026-01-15T12:00:00Z"
+      }
+    }
+  },
   "deliveryNonHazardous": {
     "summary": "The non-hazardous Delivery one `POST /deliveries` recorded: the first of its entries",
     "value": {
@@ -186,6 +224,44 @@
       "reason": "Created",
       "createdAt": {
         "$date": "2026-01-16T07:30:00Z"
+      }
+    }
+  },
+  "receiptWithBrokerAndReferencesUpdated": {
+    "summary": "The same Receipt corrected by a `PUT /deliveries/{deliveryId}/receipt`, for its `x-reason`",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a3e"
+      },
+      "entityType": "receipt",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a17"
+      },
+      "revision": 1,
+      "action": "updated",
+      "requestId": "b7c8d9e0-a5b6-4d7e-8f80-9c0d1e2f3a4b",
+      "reason": "Received later than recorded",
+      "createdAt": {
+        "$date": "2026-01-16T09:00:00Z"
+      }
+    }
+  },
+  "receiptWithBrokerAndReferencesCancelled": {
+    "summary": "The same Receipt then cancelled by a `DELETE /deliveries/{deliveryId}/receipt`, which removes it: this entry outlives it",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a3f"
+      },
+      "entityType": "receipt",
+      "entityId": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a17"
+      },
+      "revision": 2,
+      "action": "cancelled",
+      "requestId": "c8d9e0f1-b6c7-4e8f-9091-ad1e2f3a4b5c",
+      "reason": "Receipt recorded by mistake.",
+      "createdAt": {
+        "$date": "2026-01-16T10:00:00Z"
       }
     }
   },
