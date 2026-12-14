@@ -1,8 +1,8 @@
 import {
-  ERROR_TYPE,
   isValidEwcCode,
   isValidPopCode
-} from '@defra/waste-movement-utils'
+} from '@defra/waste-movement-reference-data'
+import { ERROR_TYPE } from '@defra/waste-movement-utils'
 
 // The JSON Schema only checks an EWC code's format (six digits): the list of
 // recognised codes is too long to inline there. These check each well-formed

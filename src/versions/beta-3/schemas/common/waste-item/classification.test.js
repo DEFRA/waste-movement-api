@@ -1,4 +1,4 @@
-import { validEwcCodes } from '@defra/waste-movement-utils'
+import { validEwcCodes } from '@defra/waste-movement-reference-data'
 import { classification, validatorFor, longText } from '../../test-helpers.js'
 
 const validateAjv = validatorFor('common/waste-item/classification.schema.json')
