@@ -19,6 +19,7 @@ import { cancelMovement } from './routes/cancel-movement.js'
 import { createMovement } from './routes/create-movement.js'
 import { getCollection } from './routes/get-collection.js'
 import { getMovement } from './routes/get-movement.js'
+import { getMovementDetails } from './routes/get-movement-details.js'
 import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
@@ -109,7 +110,8 @@ const routes = [
   recordUndocumentedReceipt,
   getUndocumentedReceipt,
   updateUndocumentedReceipt,
-  cancelUndocumentedReceipt
+  cancelUndocumentedReceipt,
+  getMovementDetails
 ]
 
 /**

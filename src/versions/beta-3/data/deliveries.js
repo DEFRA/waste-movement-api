@@ -70,6 +70,21 @@ export const deliveryData = (store) => ({
   },
 
   /**
+   * Every Delivery a Movement was delivered in, oldest first: one per stored
+   * record, so a resubmitted hazardous Movement has one per submission.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {string} movementId
+   * @returns {Promise<object[]>} the stored documents
+   */
+  findMovementDeliveries: async (db, movementId) =>
+    db
+      .collection(store.collectionName)
+      .find({ movementIds: movementId })
+      .sort({ createdAt: 1, _id: 1 })
+      .toArray(),
+
+  /**
    * Persists the deliveries one `POST /deliveries` request recorded, in
    * order, all referring to it by its `requestId`. Pass the session of
    * recordRequest's transaction, so a failure leaves none of them behind,

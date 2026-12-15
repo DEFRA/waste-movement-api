@@ -12,6 +12,7 @@ import {
   carrier,
   collectionDateTime,
   collectionSite,
+  deliveryDateTime,
   physicalDetails,
   receiptDateTime,
   receiver,
@@ -136,7 +137,10 @@ export const storeDelivery = (
   movementIds = ['25HRA0B2'],
   { orgId = forwardedOrganisationId } = {}
 ) => {
-  const request = seededRequest(orgId, '/beta-3/deliveries', { movementIds })
+  const request = seededRequest(orgId, '/beta-3/deliveries', {
+    movementIds,
+    deliveryDateTime
+  })
   const envelope = { orgId: request.orgId, requestId: request.requestId }
 
   return recordRequest(mongoClient, db, version.requests, request, (session) =>
@@ -206,10 +210,12 @@ export const storeMovementUpdate = (server, movementId, payload) =>
  *
  * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
  * @param {string} movementId
+ * @param {{ payload?: object }} [options] - the body it was created with, as
+ * for storeMovements
  * @returns {Promise<object>} the document as the cancellation left it
  */
-export const storeCancelledMovement = async (server, movementId) => {
-  await storeMovements(server, [movementId])
+export const storeCancelledMovement = async (server, movementId, options) => {
+  await storeMovements(server, [movementId], options)
 
   return changeMovement(
     server,

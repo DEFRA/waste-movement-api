@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Get movement details response",
+  "description": "Response returned by `GET /info/movement-details/{movementId}`.",
+  "type": "object",
+  "required": ["data"],
+  "properties": {
+    "data": {
+      "$ref": "movement-details.schema.json",
+      "description": "A summary of the Movement's whole journey."
+    }
+  },
+  "additionalProperties": false
+}

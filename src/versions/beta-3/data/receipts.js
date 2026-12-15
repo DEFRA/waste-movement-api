@@ -28,6 +28,21 @@ export const receiptData = (store) => ({
     db.collection(store.collectionName).findOne({ deliveryId }),
 
   /**
+   * The Receipts of the given Deliveries, oldest first: a Delivery has one at
+   * a time, so at most one each.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {string[]} deliveryIds
+   * @returns {Promise<object[]>} the stored documents
+   */
+  findReceiptRecords: async (db, deliveryIds) =>
+    db
+      .collection(store.collectionName)
+      .find({ deliveryId: { $in: deliveryIds } })
+      .sort({ createdAt: 1, _id: 1 })
+      .toArray(),
+
+  /**
    * Persists a Delivery's Receipt. A Delivery has one at a time: a
    * `deliveryId` already stored is a duplicate key error.
    *

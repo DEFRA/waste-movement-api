@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Movement details delivery",
+  "description": "A Delivery the Movement was part of, in `GET /info/movement-details/{movementId}`, without the other Movements' IDs.",
+  "type": "object",
+  "properties": {
+    "deliveryId": {
+      "$ref": "../common/delivery-id.schema.json",
+      "description": "The Delivery ID."
+    },
+    "wasteType": {
+      "$ref": "../common/waste-type.schema.json",
+      "description": "Whether the Movements in the Delivery carry hazardous or non-hazardous waste."
+    },
+    "deliveryDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The actual time the waste was delivered, as `POST /deliveries` recorded it."
+    },
+    "movementCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many other Movements were delivered in the same Delivery: 0 when the Movement was delivered alone."
+    }
+  },
+  "required": ["deliveryId", "wasteType", "deliveryDateTime", "movementCount"],
+  "additionalProperties": false
+}

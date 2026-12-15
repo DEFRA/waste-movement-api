@@ -1,0 +1,203 @@
+{
+  "fullJourney": {
+    "summary": "Collected, delivered and received, after a Collection and a Receipt were cancelled",
+    "value": {
+      "data": {
+        "movementId": "25HRA0B2",
+        "isCancelled": false,
+        "collectionDateTime": "2026-01-15T09:30:00Z",
+        "specialHandlingRequirements": "Handle with care and keep upright.",
+        "wasteItems": [
+          {
+            "classification": {
+              "wasteDescription": "Fluorescent tubes",
+              "ewcCodes": ["200121"],
+              "pops": {
+                "isPresent": false
+              },
+              "hazardous": {
+                "isPresent": true,
+                "codes": ["HP_4"],
+                "componentsSource": "OWN_TESTING",
+                "isComponentsNotApplicable": false,
+                "components": [
+                  {
+                    "name": "Mercury",
+                    "unit": "MG_PER_KG",
+                    "amount": 5
+                  }
+                ]
+              }
+            },
+            "physicalDetails": {
+              "form": "SOLID",
+              "containerType": "DRU",
+              "containerCount": 4,
+              "totalWeight": {
+                "amount": 250.5,
+                "unit": "KILOGRAMS",
+                "isEstimate": false
+              }
+            }
+          }
+        ],
+        "consignmentNote": {
+          "code": "CJTILE/A0001"
+        },
+        "collection": {
+          "collectionDateTime": "2026-01-15T10:15:00Z",
+          "isDutyOfCareConfirmed": true
+        },
+        "cancelledCollections": [
+          {
+            "collectionDateTime": "2026-01-15T09:45:00Z",
+            "isDutyOfCareConfirmed": true,
+            "cancelledDateTime": "2026-01-15T10:05:12.418Z"
+          }
+        ],
+        "deliveries": [
+          {
+            "deliveryId": "25HRA0B2",
+            "wasteType": "HAZARDOUS",
+            "deliveryDateTime": "2026-01-15T12:12:28Z",
+            "movementCount": 0
+          }
+        ],
+        "receipt": {
+          "receiptDateTime": "2026-01-15T14:45:00Z",
+          "physicalDetails": {
+            "form": "SOLID",
+            "containerType": "DRU",
+            "containerCount": 4,
+            "totalWeight": {
+              "amount": 250.5,
+              "unit": "KILOGRAMS",
+              "isEstimate": false
+            }
+          },
+          "treatments": [
+            {
+              "disposalOrRecoveryCode": "R3",
+              "weight": {
+                "amount": 250.5,
+                "unit": "KILOGRAMS",
+                "isEstimate": false
+              }
+            }
+          ]
+        },
+        "cancelledReceipts": [
+          {
+            "receiptDateTime": "2026-01-15T14:30:00Z",
+            "physicalDetails": {
+              "form": "SOLID",
+              "containerType": "DRU",
+              "containerCount": 4,
+              "totalWeight": {
+                "amount": 250.5,
+                "unit": "KILOGRAMS",
+                "isEstimate": false
+              }
+            },
+            "treatments": [
+              {
+                "disposalOrRecoveryCode": "R3",
+                "weight": {
+                  "amount": 250.5,
+                  "unit": "KILOGRAMS",
+                  "isEstimate": false
+                }
+              }
+            ],
+            "cancelledDateTime": "2026-01-15T14:40:02.120Z"
+          }
+        ]
+      }
+    }
+  },
+  "created": {
+    "summary": "Created, not yet collected",
+    "value": {
+      "data": {
+        "movementId": "25HRA0B3",
+        "isCancelled": false,
+        "collectionDateTime": "2026-01-15T09:30:00Z",
+        "wasteItems": [
+          {
+            "classification": {
+              "wasteDescription": "Mixed municipal waste",
+              "ewcCodes": ["200301"],
+              "pops": {
+                "isPresent": false
+              },
+              "hazardous": {
+                "isPresent": false
+              }
+            },
+            "physicalDetails": {
+              "form": "SOLID",
+              "containerType": "DRU",
+              "containerCount": 4,
+              "totalWeight": {
+                "amount": 250.5,
+                "unit": "KILOGRAMS",
+                "isEstimate": false
+              }
+            }
+          }
+        ],
+        "cancelledCollections": [],
+        "deliveries": [],
+        "cancelledReceipts": []
+      }
+    }
+  },
+  "cancelled": {
+    "summary": "A cancelled Movement, delivered with two others",
+    "value": {
+      "data": {
+        "movementId": "25HRA0B4",
+        "isCancelled": true,
+        "collectionDateTime": "2026-01-15T09:30:00Z",
+        "wasteItems": [
+          {
+            "classification": {
+              "wasteDescription": "Mixed municipal waste",
+              "ewcCodes": ["200301"],
+              "pops": {
+                "isPresent": false
+              },
+              "hazardous": {
+                "isPresent": false
+              }
+            },
+            "physicalDetails": {
+              "form": "SOLID",
+              "containerType": "DRU",
+              "containerCount": 4,
+              "totalWeight": {
+                "amount": 250.5,
+                "unit": "KILOGRAMS",
+                "isEstimate": false
+              }
+            }
+          }
+        ],
+        "collection": {
+          "collectionDateTime": "2026-01-15T10:15:00Z",
+          "isDutyOfCareConfirmed": true
+        },
+        "cancelledCollections": [],
+        "deliveries": [
+          {
+            "deliveryId": "25KMT4Z9",
+            "wasteType": "NON_HAZARDOUS",
+            "deliveryDateTime": "2026-01-15T12:12:28Z",
+            "movementCount": 2
+          }
+        ],
+        "cancelledReceipts": []
+      }
+    }
+  }
+}

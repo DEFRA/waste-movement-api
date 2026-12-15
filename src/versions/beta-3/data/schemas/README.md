@@ -68,15 +68,17 @@ A request that stored nothing, such as a `409`, aborts it and isn't kept.
 - **Business fields**: only what lookups and rules need. Each data module in [..](..) picks them
   explicitly from the request when it builds the document; nothing is copied wholesale.
 
-| Collection            | Business fields                                            | Read by                                                                      |
-| --------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| requests              | `requestId` (unique)                                       | a second Collection or Receipt, to tell a resubmission from a conflict       |
-| movements             | `movementId` (unique), `isHazardous`, `isCancelled`        | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists |
-| collections           | `movementId` (unique)                                      | its unique index: a Movement has one Collection at a time, a second is a 409 |
-| deliveries            | `deliveryId`, `movementIds[]`, `wasteType`                 | `POST /deliveries/{id}/receipt`, for its Movements                           |
-| receipts              | `deliveryId` (unique)                                      | its unique index: a Delivery has one Receipt at a time, a second is a 409    |
-| undocumented-receipts | `undocumentedReceiptId` (unique)                           | its routes, `/receipts/{undocumentedReceiptId}`                              |
-| history               | `{ entityType, entityId, revision }` (unique), `requestId` | a document's history in order; everything one request changed                |
+| Collection            | Business fields                                            | Read by                                                                       |
+| --------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| requests              | `requestId` (unique)                                       | a second Collection or Receipt, to tell a resubmission from a conflict        |
+| requests              | `params.movementId`, `params.deliveryId`                   | `GET /info/movement-details/{id}`, to find cancelled Collections and Receipts |
+| movements             | `movementId` (unique), `isHazardous`, `isCancelled`        | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists  |
+| collections           | `movementId` (unique)                                      | its unique index: a Movement has one Collection at a time, a second is a 409  |
+| deliveries            | `deliveryId`, `movementIds[]`, `wasteType`                 | `POST /deliveries/{id}/receipt`, for its Movements                            |
+| deliveries            | `movementIds[]`                                            | `GET /info/movement-details/{id}`, for a Movement's Deliveries                |
+| receipts              | `deliveryId` (unique)                                      | its unique index: a Delivery has one Receipt at a time, a second is a 409     |
+| undocumented-receipts | `undocumentedReceiptId` (unique)                           | its routes, `/receipts/{undocumentedReceiptId}`                               |
+| history               | `{ entityType, entityId, revision }` (unique), `requestId` | a document's history in order; everything one request changed                 |
 
 A delivery's `wasteType` isn't read back yet, but it's worked out from the Movements rather than
 sent, so it's the only record of how they were grouped. An undocumented Receipt has no Delivery and

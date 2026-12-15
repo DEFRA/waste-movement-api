@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Movement details receipt",
+  "description": "A Receipt of a Delivery the Movement was part of, in `GET /info/movement-details/{movementId}`: its current one, or one that was cancelled, with when.",
+  "type": "object",
+  "properties": {
+    "receiptDateTime": {
+      "$ref": "../common/receipt-date-time.schema.json",
+      "description": "When the waste was received at the receiver's site."
+    },
+    "physicalDetails": {
+      "$ref": "../common/waste-item/physical-details.schema.json",
+      "description": "The physical form, containers and total weight of the waste received."
+    },
+    "treatments": {
+      "$ref": "../common/waste-item/treatments.schema.json",
+      "description": "The disposal or recovery operations applied to the waste received."
+    },
+    "cancelledDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the Receipt was cancelled by `DELETE /deliveries/{deliveryId}/receipt`. Only for a cancelled Receipt."
+    }
+  },
+  "required": ["receiptDateTime", "physicalDetails", "treatments"],
+  "additionalProperties": false
+}

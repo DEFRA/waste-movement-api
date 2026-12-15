@@ -33,6 +33,10 @@
     {
       "name": "Receipt",
       "description": "Record receipt of waste at a receiver site."
+    },
+    {
+      "name": "Info",
+      "description": "Look up a Movement's journey, whichever organisation recorded it."
     }
   ],
   "components": {
@@ -211,6 +215,9 @@
       },
       "updateUndocumentedReceiptResponse": {
         "$ref": "./receipt/update-undocumented-receipt-response.schema.json"
+      },
+      "getMovementDetailsResponse": {
+        "$ref": "./info/get-movement-details-response.schema.json"
       }
     },
     "responses": {
@@ -1715,6 +1722,83 @@
                       "title": "Receipt not found",
                       "detail": "No undocumented Receipt exists with undocumented receipt ID 25RCP7Q4.",
                       "instance": "/receipts/25RCP7Q4",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/info/movement-details/{movementId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/movementIdPath"
+        }
+      ],
+      "get": {
+        "tags": ["Info"],
+        "summary": "Get the details of a Movement's journey",
+        "description": "Returns a summary of a Movement's whole journey to any authenticated user, whichever organisation recorded it: the planned collection and waste items from its creation, its Collection, the Deliveries it was in and their Receipt, and any Collections and Receipts that were cancelled. A cancelled Movement is returned as usual, with `isCancelled` true.",
+        "operationId": "getMovementDetails",
+        "responses": {
+          "200": {
+            "description": "The Movement's journey.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getMovementDetailsResponse"
+                },
+                "examples": {
+                  "fullJourney": {
+                    "$ref": "./info/get-movement-details-response.examples.json#/fullJourney"
+                  },
+                  "created": {
+                    "$ref": "./info/get-movement-details-response.examples.json#/created"
+                  },
+                  "cancelled": {
+                    "$ref": "./info/get-movement-details-response.examples.json#/cancelled"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Movement not found.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "movementNotFound": {
+                    "summary": "No Movement with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-not-found",
+                      "title": "Waste movement not found",
+                      "detail": "No waste movement exists with Movement ID 25HRA0B2.",
+                      "instance": "/info/movement-details/25HRA0B2",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
                   }
