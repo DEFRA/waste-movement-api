@@ -1,35 +1,32 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Record delivery request",
-  "description": "Payload for `POST /deliveries`.",
+  "description": "Payload for `POST /deliveries`: one Delivery of one or more non-hazardous Movements. A hazardous Movement is delivered on its own, with `POST /movements/{movementId}/haz-delivery`.",
   "type": "object",
-  "properties": {
-    "movementIds": {
-      "type": "array",
-      "items": {
-        "$ref": "../common/movement-id.schema.json"
+  "allOf": [
+    { "$ref": "delivery-details.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "movementIds": {
+          "type": "array",
+          "items": {
+            "$ref": "../common/movement-id.schema.json"
+          },
+          "minItems": 1,
+          "description": "One or more non-hazardous Movement IDs delivered together in this Delivery."
+        }
       },
-      "minItems": 1,
-      "description": "One or more Movement IDs delivered together in this Delivery."
-    },
-    "carrier": {
-      "$ref": "../common/carrier.schema.json",
-      "description": "The carrier that delivered the waste."
-    },
-    "deliveryDateTime": {
-      "type": "string",
-      "format": "date-time",
-      "description": "The actual time the waste was delivered, as an ISO 8601 date-time with a timezone."
-    },
-    "deliverySite": {
-      "$ref": "../common/delivery-site.schema.json",
-      "description": "The place the waste was delivered to."
-    },
-    "supportingReferences": {
-      "$ref": "../common/supporting-references.schema.json",
-      "description": "References that help identify the Delivery, such as a PO or job number."
+      "required": ["movementIds"]
     }
-  },
-  "required": ["movementIds", "carrier", "deliveryDateTime", "deliverySite"],
-  "additionalProperties": false
+  ],
+  "propertyNames": {
+    "enum": [
+      "movementIds",
+      "carrier",
+      "deliveryDateTime",
+      "deliverySite",
+      "supportingReferences"
+    ]
+  }
 }

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery details",
+  "description": "The fields every Delivery is recorded with, whether by `POST /deliveries` or `POST /movements/{movementId}/haz-delivery`. Only ever used through `allOf`, by schemas that close it with `propertyNames`.",
+  "examples": [
+    {
+      "carrier": {
+        "organisationName": "Carrier Demo Ltd",
+        "registrationNumber": "CBDU123456",
+        "meansOfTransport": "ROAD",
+        "vehicleRegistration": "AB12 CDE",
+        "contactDetails": {
+          "emailAddress": "carrier@example.com",
+          "phoneNumber": "01234567890"
+        },
+        "address": {
+          "fullAddress": "4 Carrier Lane, Test City",
+          "postcode": "TE1 4CR"
+        }
+      },
+      "deliveryDateTime": "2026-09-15T13:12:28+01:00",
+      "deliverySite": {
+        "organisationName": "Receiver Site Ltd",
+        "address": {
+          "postcode": "TE1 3RC"
+        }
+      }
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "carrier": {
+      "$ref": "../common/carrier.schema.json",
+      "description": "The carrier that delivered the waste."
+    },
+    "deliveryDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The actual time the waste was delivered, as an ISO 8601 date-time with a timezone."
+    },
+    "deliverySite": {
+      "$ref": "../common/delivery-site.schema.json",
+      "description": "The place the waste was delivered to."
+    },
+    "supportingReferences": {
+      "$ref": "../common/supporting-references.schema.json",
+      "description": "References that help identify the Delivery, such as a PO or job number."
+    }
+  },
+  "required": ["carrier", "deliveryDateTime", "deliverySite"]
+}

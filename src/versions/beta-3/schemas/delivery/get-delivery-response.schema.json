@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Get delivery response",
+  "description": "Response returned by `GET /deliveries/{deliveryId}`.",
+  "type": "object",
+  "required": ["data", "meta"],
+  "properties": {
+    "data": {
+      "type": "object",
+      "description": "The Delivery: the body of the request that recorded it, with the Delivery ID, the Movements it covers and their waste type.",
+      "allOf": [
+        { "$ref": "delivery-details.schema.json" },
+        {
+          "type": "object",
+          "properties": {
+            "deliveryId": {
+              "$ref": "../common/delivery-id.schema.json",
+              "description": "The Delivery's ID."
+            },
+            "movementIds": {
+              "type": "array",
+              "items": {
+                "$ref": "../common/movement-id.schema.json"
+              },
+              "minItems": 1,
+              "description": "The Movements delivered: those submitted to `POST /deliveries`, or the one hazardous Movement whose ID is the Delivery ID."
+            },
+            "wasteType": {
+              "$ref": "../common/waste-type.schema.json",
+              "description": "Whether the Delivery is of hazardous or non-hazardous waste."
+            }
+          },
+          "required": ["deliveryId", "movementIds", "wasteType"]
+        }
+      ],
+      "propertyNames": {
+        "enum": [
+          "deliveryId",
+          "movementIds",
+          "wasteType",
+          "carrier",
+          "deliveryDateTime",
+          "deliverySite",
+          "supportingReferences"
+        ]
+      }
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the Delivery's record."
+    }
+  },
+  "additionalProperties": false
+}

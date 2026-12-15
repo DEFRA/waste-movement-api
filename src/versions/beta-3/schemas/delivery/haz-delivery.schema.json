@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hazardous delivery",
+  "description": "Payload for `POST /movements/{movementId}/haz-delivery`: the Delivery of one hazardous Movement, named in the path.",
+  "type": "object",
+  "allOf": [{ "$ref": "delivery-details.schema.json" }],
+  "propertyNames": {
+    "enum": [
+      "carrier",
+      "deliveryDateTime",
+      "deliverySite",
+      "supportingReferences"
+    ]
+  }
+}
