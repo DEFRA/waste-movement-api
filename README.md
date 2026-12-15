@@ -187,15 +187,16 @@ Rolling back across a bump goes back to the older generation's data. In a shared
 branches that bump to the same generation with different schemas clash: the second refuses to
 start. Drop that generation's collections there by hand.
 
-`movementId` is unique; `deliveryId` isn't, since a resubmitted hazardous Movement has a delivery
-record per submission. A Movement is collected once and a Delivery received once: a collection's
-`movementId` and a receipt's `deliveryId` are unique, and a second
-`POST /movements/{movementId}/collection` or `POST /deliveries/{deliveryId}/receipt` is a 409,
+`movementId` and `deliveryId` are unique. A Movement is collected once, a hazardous Movement
+delivered once and a Delivery received once: a collection's `movementId`, a delivery's `deliveryId`
+(a hazardous Movement's is its Movement ID) and a receipt's `deliveryId` are unique, and a second
+`POST /movements/{movementId}/collection`, `POST /movements/{movementId}/haz-delivery` or
+`POST /deliveries/{deliveryId}/receipt` is a 409, from any organisation,
 unless it's the same request resubmitted (same organisation and `payloadHash`, read from the stored
 entity's request), which gets its 201 again and stores nothing, not even its own request. A transient
 failure (a network drop, a primary election) re-runs the transaction, and a commit whose result is
 unknown is retried, both by the MongoDB driver; nothing else is retried. A duplicate key when creating
-a movement, recording deliveries or recording an undocumented receipt is a 500: a minted ID taken
+a movement, recording a non-hazardous delivery or recording an undocumented receipt is a 500: a minted ID taken
 twice, or the external API sending a stored request again with its trace ID (`requestId`).
 
 A Movement is changed by `PUT` (an update, sending the whole body) or `DELETE` (a cancellation, which
@@ -220,10 +221,14 @@ An undocumented Receipt (`POST /receipts`) has no Delivery: it gets an ID of its
 `/receipts/{undocumentedReceiptId}`. One never recorded, cancelled, or another organisation's is the
 same 404.
 
-A Delivery is read at `/deliveries/{deliveryId}`: the body `POST /deliveries` was sent, with
-`movementIds` narrowed to the Movements in that Delivery, as one request can record several. Another
-organisation's Delivery is a 404, as for an unknown ID. Of a resubmitted hazardous Movement's
-Deliveries, which share its ID, the latest is returned.
+A request records one Delivery: `POST /deliveries` of one or more non-hazardous Movements, under a
+minted ID, or `POST /movements/{movementId}/haz-delivery` of one hazardous Movement, under its
+Movement ID. Any organisation can deliver a Movement. A Delivery is read at
+`/deliveries/{deliveryId}`: the body it was recorded with, plus its `deliveryId`, `movementIds` and
+`wasteType`. A non-hazardous Delivery is cancelled by `DELETE`, which keeps it and marks it
+`isCancelled`, after which its `GET` and `DELETE` are a 410 and Movement details leaves it out; its
+Receipt is untouched, and one can still be recorded against it. A hazardous Delivery can't be cancelled: a 409. Another organisation's
+Delivery is a 404, as for an unknown ID.
 
 ## Requirements
 
@@ -359,8 +364,10 @@ name in `x-dwt-client-name`), which waste-movement-external-api sets. A missing 
 | `GET: /beta-3/movements/{movementId}/collection`    | Get the Collection for a Movement                  |
 | `PUT: /beta-3/movements/{movementId}/collection`    | Correct a Collection (needs `x-reason`)            |
 | `DELETE: /beta-3/movements/{movementId}/collection` | Cancel a Collection (needs `x-reason`)             |
-| `POST: /beta-3/deliveries`                          | Record a Delivery of one or more Movements         |
+| `POST: /beta-3/movements/{movementId}/haz-delivery` | Record the Delivery of a hazardous Movement        |
+| `POST: /beta-3/deliveries`                          | Record a Delivery of non-hazardous Movements       |
 | `GET: /beta-3/deliveries/{deliveryId}`              | Get a Delivery                                     |
+| `DELETE: /beta-3/deliveries/{deliveryId}`           | Cancel a non-hazardous Delivery (needs `x-reason`) |
 | `POST: /beta-3/deliveries/{deliveryId}/receipt`     | Record receipt of waste against a Delivery         |
 | `GET: /beta-3/deliveries/{deliveryId}/receipt`      | Get the Receipt for a Delivery                     |
 | `PUT: /beta-3/deliveries/{deliveryId}/receipt`      | Correct a Receipt (needs `x-reason`)               |
