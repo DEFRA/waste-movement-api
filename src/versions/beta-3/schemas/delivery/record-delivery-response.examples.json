@@ -1,37 +1,42 @@
 {
   "twoMovements": {
-    "summary": "Two Movements delivered together",
+    "summary": "Two non-hazardous Movements delivered together: a new Delivery ID",
     "value": {
       "data": {
-        "deliveries": [
-          {
-            "deliveryId": "25KMT4Z9",
-            "movementIds": ["25HRA0B2", "25HRA0B3"],
-            "wasteType": "NON_HAZARDOUS"
-          }
-        ]
+        "deliveryId": "25KMT4Z9"
       },
       "validation": {
         "warnings": []
       }
     }
   },
-  "mixedWasteTypes": {
-    "summary": "Two non-hazardous Movements and one hazardous Movement delivered together",
+  "oneMovement": {
+    "summary": "One non-hazardous Movement: a new Delivery ID",
     "value": {
       "data": {
-        "deliveries": [
-          {
-            "deliveryId": "25KMT4Z9",
-            "movementIds": ["25HRA0B2", "25HRA0B3"],
-            "wasteType": "NON_HAZARDOUS"
-          },
-          {
-            "deliveryId": "25HRZ9X7",
-            "movementIds": ["25HRZ9X7"],
-            "wasteType": "HAZARDOUS"
-          }
-        ]
+        "deliveryId": "25KMT4ZA"
+      },
+      "validation": {
+        "warnings": []
+      }
+    }
+  },
+  "hazardous": {
+    "summary": "A hazardous Movement: its Movement ID is the Delivery ID",
+    "value": {
+      "data": {
+        "deliveryId": "25HRZ9X7"
+      },
+      "validation": {
+        "warnings": []
+      }
+    }
+  },
+  "hazardousMinimal": {
+    "summary": "A hazardous Movement: its Movement ID is the Delivery ID",
+    "value": {
+      "data": {
+        "deliveryId": "25HRZ9X7"
       },
       "validation": {
         "warnings": []

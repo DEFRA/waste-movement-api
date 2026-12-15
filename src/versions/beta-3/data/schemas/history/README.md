@@ -36,8 +36,8 @@ in `requests`.
   `movementId`, its Deliveries by `movementIds`, and their Receipts by those Deliveries'
   `deliveryId`s, not from the Movement's history.
 - **Documents created as a direct result of a request are still recorded under that request.**
-  `POST /deliveries` splits one submission into several Deliveries. Each gets a `created` entry with
-  the user's `requestId`, so every revision of every document has an entry.
+  A Delivery's ID and waste type are worked out by the service, but it still gets a `created` entry
+  with the user's `requestId`, so every revision of every document has an entry.
 - **An undocumented Receipt is an entity of its own** (`undocumented-receipt`), with no Delivery or
   Movement: `POST /receipts` creates only it.
 

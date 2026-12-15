@@ -1,6 +1,6 @@
 {
   "title": "Delivery",
-  "description": "A Delivery, as stored in `beta-3-g<N>-deliveries` for `POST /deliveries`.",
+  "description": "A Delivery, as stored in `beta-3-g<N>-deliveries` for `POST /deliveries` or `POST /movements/{movementId}/haz-delivery`.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,7 +12,8 @@
     "updatedAt",
     "deliveryId",
     "movementIds",
-    "wasteType"
+    "wasteType",
+    "isCancelled"
   ],
   "properties": {
     "_id": {
@@ -23,7 +24,7 @@
     },
     "requestId": {
       "$ref": "../common/envelope.schema.json#/properties/requestId",
-      "description": "The `requestId` (trace ID) of the request that created the Delivery. Every Delivery one `POST /deliveries` recorded has the same one."
+      "description": "The `requestId` (trace ID) of the request that created the Delivery."
     },
     "revision": {
       "$ref": "../common/envelope.schema.json#/properties/revision"
@@ -36,7 +37,7 @@
     },
     "deliveryId": {
       "type": "string",
-      "description": "The Delivery ID: minted for the non-hazardous Movements' Delivery, or a hazardous Movement's own Movement ID. Unique: a hazardous Movement delivered again breaks the unique index, so nothing is stored."
+      "description": "The Delivery ID: minted for a Delivery of non-hazardous Movements, or a hazardous Movement's own Movement ID. Unique: a hazardous Movement delivered again breaks the unique index, so nothing is stored."
     },
     "movementIds": {
       "type": "array",
@@ -50,6 +51,10 @@
       "type": "string",
       "enum": ["HAZARDOUS", "NON_HAZARDOUS"],
       "description": "Whether the waste delivered is hazardous: any waste item declaring hazardous properties makes it so. Worked out from the Movements delivered."
+    },
+    "isCancelled": {
+      "type": "boolean",
+      "description": "Whether it has been cancelled by `DELETE /deliveries/{deliveryId}`: false when it is created. A cancelled Delivery is kept, but can no longer be read or cancelled again (a 410). Only a non-hazardous Delivery can be cancelled."
     }
   }
 }

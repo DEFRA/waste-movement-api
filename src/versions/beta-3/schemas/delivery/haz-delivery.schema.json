@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hazardous delivery",
+  "description": "Payload for `POST /movements/{movementId}/haz-delivery`: the Delivery of one hazardous Movement, named in the path.",
+  "type": "object",
+  "properties": {
+    "carrier": {
+      "$ref": "../common/carrier.schema.json",
+      "description": "The carrier that delivered the waste."
+    },
+    "deliveryDateTime": {
+      "$ref": "../common/delivery-date-time.schema.json",
+      "description": "The actual time the waste was delivered, as an ISO 8601 date-time with a timezone."
+    },
+    "deliverySite": {
+      "$ref": "../common/delivery-site.schema.json",
+      "description": "The place the waste was delivered to."
+    },
+    "supportingReferences": {
+      "$ref": "../common/supporting-references.schema.json",
+      "description": "References that help identify the Delivery, such as a PO or job number."
+    }
+  },
+  "required": ["carrier", "deliveryDateTime", "deliverySite"],
+  "additionalProperties": false
+}
