@@ -38,6 +38,8 @@ const validAuthorisationNumbers = [
   ['Northern Ireland WPPC with version', 'WPPC 12/34/V2'],
   ['Northern Ireland combined WML and LN', 'WML 07/61 LN/13/02/M/V2'],
   ['Northern Ireland combined WML and LN without suffix', 'WML 07/61 LN/13/02'],
+  ['Northern Ireland combined WML and LN with A', 'WML 92/173 LN/34/556/A'],
+  ['Northern Ireland combined WML and LN with CM', 'WML 92/153 LN/34/556/CM'],
   ['Northern Ireland combined WML and PAC', 'WML 04/38 PAC/2014/WCL001']
 ]
 
@@ -55,7 +57,20 @@ const invalidAuthorisationNumbers = [
   ['Northern Ireland WML transfer on its own', 'WML 19/36/T'],
   ['Northern Ireland LN on its own', 'LN/13/02'],
   ['Northern Ireland LN with suffixes on its own', 'LN/13/02/M/V2'],
-  ['Northern Ireland PAC on its own', 'PAC/2014/WCL001']
+  ['Northern Ireland PAC on its own', 'PAC/2014/WCL001'],
+  [
+    'Northern Ireland combined WML and LN with A and short numbers',
+    'WML 07/61 LN/13/02/A'
+  ],
+  [
+    'Northern Ireland combined WML and LN with CM and a version',
+    'WML 92/153 LN/34/556/CM/V2'
+  ],
+  [
+    'Northern Ireland combined WML and LN with an unknown suffix',
+    'WML 92/173 LN/34/556/B'
+  ],
+  ['Northern Ireland LN with A on its own', 'LN/34/556/A']
 ]
 
 describe('authorisation-number schema', () => {
