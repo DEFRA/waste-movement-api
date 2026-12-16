@@ -1,34 +1,28 @@
 import { betaHandler } from '#/common/beta-handler.js'
-import { createDeliveryId } from '#/common/http/waste-tracking.js'
+import { createUndocumentedReceiptId } from '#/common/http/waste-tracking.js'
 import { withPayloadChecks } from '#/common/validation/payload-checks.js'
 import {
   emptyIsNotProvided,
   notInFuture
 } from '#/common/validation/date-time-checks.js'
 import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
+import { undocumentedReceiptJourney } from './find-own-undocumented-receipt.js'
 
 const receiptDateTime = ['receiptDateTime']
 
-// The request, its empty Delivery and its Receipt are stored together or not
-// at all, so a failure can't leave a Delivery without its Receipt. Both refer to
-// the request. Finding the request already stored is a 500.
-const storeUndocumentedReceipt = (
-  version,
-  record,
-  { db, orgId, requestId, payload, deliveryId }
-) =>
-  record(async (session) => {
-    await version.deliveries.createUndocumentedDeliveryRecord(
-      db,
-      { deliveryId, orgId, requestId, payload },
-      { session }
-    )
-    await version.receipts.createReceiptRecord(
-      db,
-      { deliveryId, orgId, requestId },
-      { session }
-    )
-  })
+/**
+ * An undocumented Receipt's body, validated the same way by its `POST` and
+ * its `PUT`.
+ *
+ * @param {object} version
+ */
+export const undocumentedReceiptPayload = (version) =>
+  withPayloadChecks(
+    version.validators.request('receipt/receipt-undocumented'),
+    wasteReferenceDataChecks,
+    emptyIsNotProvided(receiptDateTime),
+    notInFuture(receiptDateTime)
+  )
 
 export const recordReceiptUndocumented = (version) => ({
   method: 'POST',
@@ -37,16 +31,11 @@ export const recordReceiptUndocumented = (version) => ({
     description: 'Record receipt of undocumented waste',
     notes:
       'Fallback for recording receipt with no prior Delivery, e.g. waste received with no movement ' +
-      'trail. Not linked to any Movement; `reasonForNoDeliveryId` must explain why. Creates an empty Delivery behind ' +
-      'the scenes and returns its Delivery ID, so the Receipt stays addressable.',
+      'trail. Not linked to any Movement or Delivery; `reasonForNoDeliveryId` must explain why. Returns ' +
+      'a new undocumented receipt ID, by which the Receipt is then read, corrected and cancelled.',
     app: { journeyStep: 'undocumented-receipt-recorded' },
     validate: {
-      payload: withPayloadChecks(
-        version.validators.request('receipt/receipt-undocumented'),
-        wasteReferenceDataChecks,
-        emptyIsNotProvided(receiptDateTime),
-        notInFuture(receiptDateTime)
-      )
+      payload: undocumentedReceiptPayload(version)
     },
     response: {
       status: {
@@ -58,26 +47,28 @@ export const recordReceiptUndocumented = (version) => ({
   },
   handler: betaHandler(version, async (context) => {
     const { request, orgId, requestId, record, respond } = context
-    const deliveryId = await createDeliveryId()
+    const undocumentedReceiptId = await createUndocumentedReceiptId()
 
-    await storeUndocumentedReceipt(version, record, {
-      db: request.db,
-      orgId,
-      requestId,
-      payload: request.payload,
-      deliveryId
-    })
+    // The request and the Receipt are stored together or not at all. A
+    // minted ID is new, so finding it already stored is a 500.
+    await record((session) =>
+      version.undocumentedReceipts.createUndocumentedReceiptRecord(
+        request.db,
+        { undocumentedReceiptId, orgId, requestId },
+        { session }
+      )
+    )
 
     version.logger.info(
-      { deliveryId },
-      `Successfully recorded an undocumented receipt, created delivery ${deliveryId}`
+      { undocumentedReceiptId },
+      `Successfully recorded undocumented receipt ${undocumentedReceiptId}`
     )
 
     return respond(
-      { deliveryId },
+      { undocumentedReceiptId },
       {
         message: 'Successfully recorded an undocumented receipt',
-        journey: [{ deliveryId }]
+        journey: undocumentedReceiptJourney(undocumentedReceiptId)
       }
     )
   })

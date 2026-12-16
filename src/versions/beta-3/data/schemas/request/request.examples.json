@@ -237,7 +237,7 @@
     }
   },
   "undocumentedReceipt": {
-    "summary": "A `POST /receipts` request: the empty Delivery and the Receipt it created both refer to it",
+    "summary": "A `POST /receipts` request: the undocumented Receipt it created refers to it",
     "value": {
       "_id": {
         "$oid": "6966b3a6c2f1a40b8e9d1a25"

@@ -43,8 +43,8 @@ export const historyData = (store) => ({
 
   /**
    * Everything one request changed, including what the service created
-   * behind the scenes, e.g. each Delivery of a `POST /deliveries`, or an
-   * undocumented receipt's empty Delivery. They were changed together, in
+   * behind the scenes, e.g. each Delivery of a `POST /deliveries`. They
+   * were changed together, in
    * one transaction, so their order means nothing: sorted by `_id` only so
    * the list is stable.
    *

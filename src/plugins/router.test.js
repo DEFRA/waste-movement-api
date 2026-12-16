@@ -22,11 +22,11 @@ describe('#router', () => {
       'DELETE /beta-3/deliveries/{deliveryId}/receipt',
       'DELETE /beta-3/movements/{movementId}',
       'DELETE /beta-3/movements/{movementId}/collection',
-      'DELETE /beta-3/receipts/{deliveryId}',
+      'DELETE /beta-3/receipts/{undocumentedReceiptId}',
       'GET /beta-3/deliveries/{deliveryId}/receipt',
       'GET /beta-3/movements/{movementId}',
       'GET /beta-3/movements/{movementId}/collection',
-      'GET /beta-3/receipts/{deliveryId}',
+      'GET /beta-3/receipts/{undocumentedReceiptId}',
       'GET /health',
       'POST /beta-3/deliveries',
       'POST /beta-3/deliveries/{deliveryId}/receipt',
@@ -36,7 +36,7 @@ describe('#router', () => {
       'PUT /beta-3/deliveries/{deliveryId}/receipt',
       'PUT /beta-3/movements/{movementId}',
       'PUT /beta-3/movements/{movementId}/collection',
-      'PUT /beta-3/receipts/{deliveryId}'
+      'PUT /beta-3/receipts/{undocumentedReceiptId}'
     ])
   })
 
@@ -56,7 +56,7 @@ describe('#router', () => {
       '/beta-3/movements/{movementId}': 401,
       '/beta-3/movements/{movementId}/collection': 401,
       '/beta-3/receipts': 401,
-      '/beta-3/receipts/{deliveryId}': 401
+      '/beta-3/receipts/{undocumentedReceiptId}': 401
     })
   })
 })

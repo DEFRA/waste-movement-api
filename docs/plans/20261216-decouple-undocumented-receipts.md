@@ -35,12 +35,12 @@ The documented receipt goes back to meaning only "a Receipt recorded against a D
 
 ### Contract
 
-| | Before | After |
-|---|---|---|
-| Record | `POST /receipts` → `201 { data: { deliveryId } }` | `POST /receipts` → `201 { data: { undocumentedReceiptId } }` |
-| Read | `GET /receipts/{deliveryId}` | `GET /receipts/{undocumentedReceiptId}` |
-| Correct | `PUT /receipts/{deliveryId}` | `PUT /receipts/{undocumentedReceiptId}` |
-| Cancel | `DELETE /receipts/{deliveryId}` | `DELETE /receipts/{undocumentedReceiptId}` |
+|         | Before                                            | After                                                        |
+| ------- | ------------------------------------------------- | ------------------------------------------------------------ |
+| Record  | `POST /receipts` → `201 { data: { deliveryId } }` | `POST /receipts` → `201 { data: { undocumentedReceiptId } }` |
+| Read    | `GET /receipts/{deliveryId}`                      | `GET /receipts/{undocumentedReceiptId}`                      |
+| Correct | `PUT /receipts/{deliveryId}`                      | `PUT /receipts/{undocumentedReceiptId}`                      |
+| Cancel  | `DELETE /receipts/{deliveryId}`                   | `DELETE /receipts/{undocumentedReceiptId}`                   |
 
 The request bodies, the `x-reason` header, the validation and the `GET` response shape stay the
 same. Only the ID's name and what it identifies change. This is a breaking change to the `beta-3`
@@ -102,7 +102,11 @@ Wiring in `versions/beta-3/index.js`:
 
 ```js
 undocumentedReceipts: undocumentedReceiptData(
-  store('undocumented-receipts', 'undocumented-receipt', dataSchemas['undocumented-receipt'])
+  store(
+    'undocumented-receipts',
+    'undocumented-receipt',
+    dataSchemas['undocumented-receipt']
+  )
 )
 ```
 
@@ -120,23 +124,24 @@ Removed:
 
 Undocumented, in separate files:
 
-| File | Route | Behaviour |
-|---|---|---|
-| `record-receipt-undocumented.js` (rewritten) | `POST /receipts` | Mints `createUndocumentedReceiptId()`, then writes the request and the undocumented receipt together in one `record()` transaction. No Delivery. Journey: `[{ undocumentedReceiptId }]`. |
-| `get-receipt-undocumented.js` | `GET /receipts/{undocumentedReceiptId}` | Latest body from its current request, plus `meta` |
-| `update-receipt-undocumented.js` | `PUT /receipts/{undocumentedReceiptId}` | `x-reason`. Same payload checks as `POST`. Same hash: no new revision. |
-| `cancel-receipt-undocumented.js` | `DELETE /receipts/{undocumentedReceiptId}` | `x-reason`. No body. Removes it; request and history kept. |
-| `find-own-undocumented-receipt.js` | — | Lookup shared by the three routes above |
+| File                                         | Route                                      | Behaviour                                                                                                                                                                                |
+| -------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `record-receipt-undocumented.js` (rewritten) | `POST /receipts`                           | Mints `createUndocumentedReceiptId()`, then writes the request and the undocumented receipt together in one `record()` transaction. No Delivery. Journey: `[{ undocumentedReceiptId }]`. |
+| `get-receipt-undocumented.js`                | `GET /receipts/{undocumentedReceiptId}`    | Latest body from its current request, plus `meta`                                                                                                                                        |
+| `update-receipt-undocumented.js`             | `PUT /receipts/{undocumentedReceiptId}`    | `x-reason`. Same payload checks as `POST`. Same hash: no new revision.                                                                                                                   |
+| `cancel-receipt-undocumented.js`             | `DELETE /receipts/{undocumentedReceiptId}` | `x-reason`. No body. Removes it; request and history kept.                                                                                                                               |
+| `find-own-undocumented-receipt.js`           | —                                          | Lookup shared by the three routes above                                                                                                                                                  |
 
 The payload validation for `POST`/`PUT` (`receipt/receipt-undocumented` + `wasteReferenceDataChecks`
-+ `emptyIsNotProvided` + `notInFuture` on `receiptDateTime`) is defined once in the undocumented
-module and used by both.
+
+- `emptyIsNotProvided` + `notInFuture` on `receiptDateTime`) is defined once in the undocumented
+  module and used by both.
 
 `findOwnUndocumentedReceipt(version, db, { undocumentedReceiptId, orgId })`:
 
 - Found and `orgId` matches → `{ undocumentedReceipt }`
 - Missing, cancelled (removed), or another organisation's → `404 Undocumented receipt ID not
-  recognised: <id>`. It's the same message every time, so no one can learn which IDs exist. With no
+recognised: <id>`. It's the same message every time, so no one can learn which IDs exist. With no
   parent entity there is no separate "none recorded" message.
 
 Documented (`/deliveries/{deliveryId}/receipt`):

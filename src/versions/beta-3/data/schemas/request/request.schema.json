@@ -55,7 +55,11 @@
         },
         "deliveryId": {
           "type": "string",
-          "description": "The Delivery a `POST /deliveries/{deliveryId}/receipt` was for."
+          "description": "The Delivery a `POST`, `PUT` or `DELETE /deliveries/{deliveryId}/receipt` was for."
+        },
+        "undocumentedReceiptId": {
+          "type": "string",
+          "description": "The undocumented Receipt a `PUT` or `DELETE /receipts/{undocumentedReceiptId}` was for."
         }
       },
       "description": "The path parameters that filled `path` in, as the route validated them, e.g. `{ \"movementId\": \"26ABC123\" }`. Empty for a route without any."

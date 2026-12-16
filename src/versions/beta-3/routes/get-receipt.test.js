@@ -3,17 +3,10 @@ import { requestBasicAuthTest1 } from '#test/data/basic-auth.js'
 import { test as routeTest } from '#test/helpers/route-fixtures.js'
 import { breakNextResponse } from '#test/helpers/break-next-response.js'
 import { forwardedHeaders } from '#test/data/organisation-headers.js'
-import {
-  receiptKinds,
-  storeDelivery,
-  storeReceiptCancellation,
-  storeReceiptUpdate
-} from '../data/test-helpers.js'
+import { receiptKinds, storeDelivery } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
-
-const receiptService = version.receipts
 
 const traceId = 'get-receipt-trace-id-123'
 const goodDeliveryId = '25KMT4Z9'
@@ -27,9 +20,13 @@ describe(`get receipt Route Tests version: ${apiVersion}`, () => {
   // Before and after, so no other file finds what they store
   const clearStored = ({ server }) =>
     Promise.all(
-      ['deliveries', 'receipts', 'requests', 'history'].map((name) =>
-        server.db.collection(collectionName(name)).deleteMany({})
-      )
+      [
+        'deliveries',
+        'receipts',
+        'undocumented-receipts',
+        'requests',
+        'history'
+      ].map((name) => server.db.collection(collectionName(name)).deleteMany({}))
     )
 
   describe.each(receiptKinds)('for $name', (kind) => {
@@ -98,11 +95,10 @@ describe(`get receipt Route Tests version: ${apiVersion}`, () => {
           getReceipt
         }) => {
           await kind.store(server, goodDeliveryId)
-          const { createdAt, updatedAt } = await storeReceiptUpdate(
+          const { createdAt, updatedAt } = await kind.storeUpdate(
             server,
             goodDeliveryId,
-            kind.corrected,
-            kind
+            kind.corrected
           )
 
           const { statusCode, result } = await getReceipt()
@@ -125,11 +121,9 @@ describe(`get receipt Route Tests version: ${apiVersion}`, () => {
           expectNotFound
         }) => {
           await kind.store(server, goodDeliveryId)
-          await storeReceiptCancellation(server, goodDeliveryId, kind)
+          await kind.storeCancellation(server, goodDeliveryId)
 
-          await expectNotFound(
-            `No Receipt has been recorded for Delivery ${goodDeliveryId}`
-          )
+          await expectNotFound(kind.cancelledDetail(goodDeliveryId))
         })
       })
 
@@ -143,7 +137,7 @@ describe(`get receipt Route Tests version: ${apiVersion}`, () => {
             orgId: otherOrganisationId
           })
 
-          await expectNotFound(`Delivery ID not recognised: ${goodDeliveryId}`)
+          await expectNotFound(kind.notRecognised(goodDeliveryId))
 
           const unissued = await getReceipt(unissuedDeliveryId)
           const othersOrg = await getReceipt()
@@ -166,7 +160,7 @@ describe(`get receipt Route Tests version: ${apiVersion}`, () => {
           expectNotFound
         }) => {
           await expectNotFound(
-            `Delivery ID not recognised: ${unissuedDeliveryId}`,
+            kind.notRecognised(unissuedDeliveryId),
             unissuedDeliveryId
           )
         })
@@ -180,7 +174,7 @@ describe(`get receipt Route Tests version: ${apiVersion}`, () => {
           )
           await otherKind.store(server, goodDeliveryId)
 
-          await expectNotFound(`Delivery ID not recognised: ${goodDeliveryId}`)
+          await expectNotFound(kind.notRecognised(goodDeliveryId))
         })
       })
     })
@@ -192,14 +186,14 @@ describe(`get receipt Route Tests version: ${apiVersion}`, () => {
 
       expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
       expect(result.errors).toEqual([
-        expect.objectContaining({ pointer: '/deliveryId' })
+        expect.objectContaining({ pointer: `/${kind.idParam}` })
       ])
     })
 
     test('rejects when no organisation was forwarded (unknown or disabled API code)', async ({
       getReceipt
     }) => {
-      const findReceiptRecordSpy = vi.spyOn(receiptService, 'findReceiptRecord')
+      const findReceiptRecordSpy = vi.spyOn(kind.data, kind.findName)
 
       const { statusCode, result } = await getReceipt(goodDeliveryId, {})
 
@@ -213,7 +207,7 @@ describe(`get receipt Route Tests version: ${apiVersion}`, () => {
       getReceipt
     }) => {
       await kind.store(server, goodDeliveryId)
-      vi.spyOn(receiptService, 'findReceiptRecord').mockRejectedValue(
+      vi.spyOn(kind.data, kind.findName).mockRejectedValue(
         new Error('Database connection failed')
       )
 

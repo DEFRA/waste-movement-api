@@ -19,26 +19,36 @@ const asIds = (values) =>
   Array.isArray(values) ? [...new Set(values.map(asId).filter(Boolean))] : []
 
 /**
- * The Movement and Delivery IDs the handler set on request.app.journey, as
- * IDs, leaving out entries with neither.
+ * The Movement, Delivery and undocumented receipt IDs the handler set on
+ * request.app.journey, as IDs, leaving out entries with none.
  */
 const entriesSetByHandler = (journey) =>
   journey
-    .map(({ movementId, deliveryId } = {}) => ({
+    .map(({ movementId, deliveryId, undocumentedReceiptId } = {}) => ({
       movementId: asId(movementId),
-      deliveryId: asId(deliveryId)
+      deliveryId: asId(deliveryId),
+      undocumentedReceiptId: asId(undocumentedReceiptId)
     }))
-    .filter(({ movementId, deliveryId }) => movementId || deliveryId)
+    .filter(
+      ({ movementId, deliveryId, undocumentedReceiptId }) =>
+        movementId || deliveryId || undocumentedReceiptId
+    )
 
 /**
- * The Movement and Delivery IDs in the request, for a step whose handler
- * didn't get far enough to set them (e.g. a validation error): the movementId
- * param, the payload's movementIds, or the deliveryId param with the
- * Movements delivered under it, looked up with the route's own
+ * The IDs in the request, for a step whose handler didn't get far enough to
+ * set them (e.g. a validation error): the undocumentedReceiptId param, the
+ * movementId param, the payload's movementIds, or the deliveryId param with
+ * the Movements delivered under it, looked up with the route's own
  * `findDeliveryMovementIds`.
  */
 const entriesFromRequest = async (request) => {
   const { params, payload } = request
+
+  const undocumentedReceiptId = asId(params?.undocumentedReceiptId)
+  if (undocumentedReceiptId) {
+    return [{ undocumentedReceiptId }]
+  }
+
   const deliveryId = asId(params?.deliveryId)
   const movementIds = asIds([
     params?.movementId,
@@ -59,16 +69,17 @@ const entriesFromRequest = async (request) => {
     : [{ deliveryId }]
 }
 
-/** The Movement and Delivery IDs a journey step involves. */
+/** The Movement, Delivery and undocumented receipt IDs a journey step involves. */
 const journeyEntries = (request) =>
   Array.isArray(request.app.journey)
     ? entriesSetByHandler(request.app.journey)
     : entriesFromRequest(request)
 
-const describeIds = ({ movementId, deliveryId }) => {
+const describeIds = ({ movementId, deliveryId, undocumentedReceiptId }) => {
   const parts = [
     movementId && `movement ${movementId}`,
-    deliveryId && `delivery ${deliveryId}`
+    deliveryId && `delivery ${deliveryId}`,
+    undocumentedReceiptId && `undocumented receipt ${undocumentedReceiptId}`
   ].filter(Boolean)
 
   return parts.length > 0 ? ` (${parts.join(', ')})` : ''
@@ -86,12 +97,16 @@ const statusCodeOf = (response) =>
   response.isBoom ? response.output.statusCode : response.statusCode
 
 /**
- * Logs one journey line, for one Movement and/or Delivery the step involves.
+ * Logs one journey line, for one Movement and/or Delivery, or one undocumented
+ * Receipt, the step involves.
  *
  * @param {{ version?: string, action: string, response: object }} step
- * @param {{ movementId?: string, deliveryId?: string }} ids
+ * @param {{ movementId?: string, deliveryId?: string, undocumentedReceiptId?: string }} ids
  */
-const logStep = ({ version, action, response }, { movementId, deliveryId }) => {
+const logStep = ({ version, action, response }, ids) => {
+  const { movementId, deliveryId, undocumentedReceiptId } = ids
+  // An undocumented Receipt has no Delivery, so its ID takes the span
+  const spanId = deliveryId ?? undocumentedReceiptId
   const statusCode = statusCodeOf(response)
   const failed = isFailure(statusCode)
   const outcome = failed ? 'failure' : 'success'
@@ -100,7 +115,7 @@ const logStep = ({ version, action, response }, { movementId, deliveryId }) => {
     {
       event: { action, outcome },
       ...(movementId && { 'transaction.id': movementId }),
-      ...(deliveryId && { 'span.id': deliveryId }),
+      ...(spanId && { 'span.id': spanId }),
       ...(failed && {
         error: {
           code: String(statusCode),
@@ -108,7 +123,7 @@ const logStep = ({ version, action, response }, { movementId, deliveryId }) => {
         }
       })
     },
-    `${versionLabel(version)}${action}: ${outcome}${describeIds({ movementId, deliveryId })}`
+    `${versionLabel(version)}${action}: ${outcome}${describeIds(ids)}`
   )
 }
 
@@ -132,7 +147,8 @@ const logStep = ({ version, action, response }, { movementId, deliveryId }) => {
  * One line is logged per Movement the step involves, in CDP allowlisted ECS
  * fields (cdp-documentation how-to/logging.md):
  * - transaction.id: the Movement ID (keyword-mapped, so dashboards filter on it)
- * - span.id: the Delivery ID (text only: searchable, not aggregatable)
+ * - span.id: the Delivery ID, or an undocumented Receipt's ID, as it has no
+ *   Delivery (text only: searchable, not aggregatable)
  * CDP expects these two as flattened keys ("transaction.id"), unlike the
  * nested event and error objects; a nested transaction or span is dropped.
  * - event.action / event.outcome: the step and whether it succeeded

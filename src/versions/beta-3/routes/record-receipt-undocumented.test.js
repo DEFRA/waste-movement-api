@@ -1,4 +1,6 @@
+import Boom from '@hapi/boom'
 import { HTTP_STATUS } from '@defra/waste-movement-utils'
+import { createLogger } from '#/common/helpers/logging/logger.js'
 import { apiCode1 } from '#test/data/api-codes.js'
 import { requestBasicAuthTest1 } from '#test/data/basic-auth.js'
 import { test as routeTest } from '#test/helpers/route-fixtures.js'
@@ -25,12 +27,10 @@ import {
   wasteItem
 } from '../schemas/test-helpers.js'
 import { fromPayload } from '#/common/data/payload.js'
-import { createDeliveryId } from '#/common/http/waste-tracking.js'
+import { createUndocumentedReceiptId } from '#/common/http/waste-tracking.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
-
-const delivery = version.deliveries
 
 // A receipt needs at least one treatment on every waste item.
 const wasteItems = [{ ...wasteItem, treatments: [treatment] }]
@@ -38,8 +38,7 @@ const reasonForNoDeliveryId =
   'No delivery was recorded prior to receipt; waste received directly from the producer.'
 
 vi.mock('#/common/http/waste-tracking.js', () => ({
-  createMovementId: vi.fn().mockResolvedValue('25KMT4Z9'),
-  createDeliveryId: vi.fn().mockResolvedValue('25KMT4Z9')
+  createUndocumentedReceiptId: vi.fn().mockResolvedValue('25RCP7Q4')
 }))
 
 const url = `/${apiVersion}/receipts`
@@ -55,8 +54,8 @@ const tracedAuthHeaders = {
 const expectedTypeBase =
   'https://defra.github.io/digital-waste-tracking-api-site/preview/problems/'
 
-// The Receipt ID is the Delivery ID minted for the receipt.
-const receiptId = '25KMT4Z9'
+// The ID minted for the undocumented Receipt
+const undocumentedReceiptId = '25RCP7Q4'
 
 const test = routeTest.extend({
   // Submits an undocumented receipt
@@ -74,7 +73,9 @@ const test = routeTest.extend({
   // How many receipts are stored
   storedReceipts: async ({ server }, use) => {
     await use(() =>
-      server.db.collection(collectionName('receipts')).countDocuments()
+      server.db
+        .collection(collectionName('undocumented-receipts'))
+        .countDocuments()
     )
   },
 
@@ -84,7 +85,7 @@ const test = routeTest.extend({
       const { statusCode, result } = await submit(payload)
 
       expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-      expect(result.data).toEqual({ deliveryId: receiptId })
+      expect(result.data).toEqual({ undocumentedReceiptId })
       expect(await storedReceipts()).toBe(1)
     })
   },
@@ -111,12 +112,15 @@ describe(`POST /${apiVersion}/receipts`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('deliveries')).deleteMany({})
     await server.db.collection(collectionName('receipts')).deleteMany({})
+    await server.db
+      .collection(collectionName('undocumented-receipts'))
+      .deleteMany({})
 
     await server.db.collection(collectionName('requests')).deleteMany({})
     await server.db.collection(collectionName('history')).deleteMany({})
   })
 
-  test('mints an empty delivery, acknowledges receipt against it and returns 201 with the envelope shape', async ({
+  test('records the undocumented Receipt under a new ID of its own, with no Delivery, and returns 201 with the envelope shape', async ({
     server
   }) => {
     const payload = {
@@ -136,68 +140,62 @@ describe(`POST /${apiVersion}/receipts`, () => {
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
-      data: { deliveryId: '25KMT4Z9' },
+      data: { undocumentedReceiptId },
       validation: { warnings: [] }
     })
     expect(headers['x-request-id']).toBeDefined()
 
-    const deliveryInDb = await server.db
-      .collection(collectionName('deliveries'))
-      .findOne({ deliveryId: '25KMT4Z9' })
+    // No Delivery, and nothing in the Receipts recorded against one
+    expect(
+      await server.db.collection(collectionName('deliveries')).countDocuments()
+    ).toBe(0)
+    expect(
+      await server.db.collection(collectionName('receipts')).countDocuments()
+    ).toBe(0)
 
-    expect(deliveryInDb).toMatchObject({
-      deliveryId: '25KMT4Z9',
-      movementIds: [],
-      wasteType: 'NON_HAZARDOUS',
-      orgId: forwardedOrganisationId
-    })
-
-    const receiptInDb = await server.db
-      .collection(collectionName('receipts'))
-      .findOne({ deliveryId: '25KMT4Z9' })
-
-    expect(receiptInDb).toMatchObject({
+    const stored =
+      await version.undocumentedReceipts.findUndocumentedReceiptRecord(
+        server.db,
+        undocumentedReceiptId
+      )
+    expect(stored).toMatchObject({
+      undocumentedReceiptId,
       orgId: forwardedOrganisationId,
-      requestId: deliveryInDb.requestId
+      revision: 0
     })
 
-    // The empty Delivery and its Receipt refer to the one request stored
+    // The Receipt refers to the one request stored
     const requests = await server.db
       .collection(collectionName('requests'))
       .find({})
       .toArray()
     expect(requests).toEqual([
       expect.objectContaining({
-        requestId: deliveryInDb.requestId,
+        requestId: stored.requestId,
         orgId: forwardedOrganisationId,
         ...forwardedClient
       })
     ])
     const [storedRequest] = requests
     expect(fromPayload(storedRequest.payload)).toEqual(payload)
-    // The empty Delivery is recorded under the user's request too
-    const written = await historyOf(server.db, storedRequest.requestId)
-    expect(written).toHaveLength(2)
-    expect(written).toEqual(
-      expect.arrayContaining([
-        {
-          entityType: 'delivery',
-          entityId: deliveryInDb._id,
-          action: 'created'
-        },
-        { entityType: 'receipt', entityId: receiptInDb._id, action: 'created' }
-      ])
-    )
+    expect(await historyOf(server.db, storedRequest.requestId)).toEqual([
+      {
+        entityType: 'undocumented-receipt',
+        entityId: stored._id,
+        action: 'created'
+      }
+    ])
   })
 
-  test('stores neither the delivery nor the receipt when the receipt fails', async ({
+  test('stores neither the request nor the receipt when storing the receipt fails', async ({
     server,
     submit,
     storedReceipts
   }) => {
-    vi.spyOn(version.receipts, 'createReceiptRecord').mockRejectedValue(
-      new Error('Database connection failed')
-    )
+    vi.spyOn(
+      version.undocumentedReceipts,
+      'createUndocumentedReceiptRecord'
+    ).mockRejectedValue(new Error('Database connection failed'))
 
     const { statusCode } = await submit({
       receiptDateTime,
@@ -208,13 +206,37 @@ describe(`POST /${apiVersion}/receipts`, () => {
     })
 
     expect(statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
-    expect(
-      await server.db.collection(collectionName('deliveries')).countDocuments()
-    ).toBe(0)
     expect(await storedReceipts()).toBe(0)
     expect(
       await server.db.collection(collectionName('requests')).countDocuments()
     ).toBe(0)
+  })
+
+  test('logs its journey step against the undocumented receipt ID', async ({
+    submit
+  }) => {
+    const info = vi.spyOn(createLogger(), 'info')
+
+    await submit({
+      receiptDateTime,
+      reasonForNoDeliveryId,
+      carrier,
+      receiver,
+      wasteItems
+    })
+
+    const journeyLines = info.mock.calls
+      .map(([fields]) => fields)
+      .filter(
+        (fields) => fields?.event?.action === 'undocumented-receipt-recorded'
+      )
+    expect(journeyLines).toEqual([
+      expect.objectContaining({
+        event: { action: 'undocumented-receipt-recorded', outcome: 'success' },
+        'span.id': undocumentedReceiptId
+      })
+    ])
+    expect(journeyLines[0]).not.toHaveProperty('transaction.id')
   })
 
   // Scenario: A Receipt is created when more than one treatment is declared.
@@ -244,7 +266,7 @@ describe(`POST /${apiVersion}/receipts`, () => {
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
-      data: { deliveryId: '25KMT4Z9' },
+      data: { undocumentedReceiptId },
       validation: { warnings: [] }
     })
   })
@@ -269,7 +291,7 @@ describe(`POST /${apiVersion}/receipts`, () => {
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
-      data: { deliveryId: '25KMT4Z9' },
+      data: { undocumentedReceiptId },
       validation: { warnings: [] }
     })
   })
@@ -558,15 +580,15 @@ describe(`POST /${apiVersion}/receipts`, () => {
     })
   })
 
-  test('returns a 500 when persisting the delivery fails', async ({
-    server
+  test('returns a 502, storing nothing, when no undocumented receipt ID can be minted', async ({
+    server,
+    storedReceipts
   }) => {
-    const error = 'Database connection failed'
-    vi.spyOn(delivery, 'createUndocumentedDeliveryRecord').mockRejectedValue(
-      new Error(error)
+    vi.mocked(createUndocumentedReceiptId).mockRejectedValueOnce(
+      Boom.badGateway('Failed to get a waste tracking ID')
     )
 
-    const { statusCode, result } = await server.inject({
+    const { statusCode } = await server.inject({
       method: 'POST',
       url,
       payload: {
@@ -579,13 +601,11 @@ describe(`POST /${apiVersion}/receipts`, () => {
       headers: tracedAuthHeaders
     })
 
-    expect(statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
-    expect(result).toEqual({
-      instance: `/${apiVersion}/receipts`,
-      title: 'Internal Server Error',
-      type: `${expectedTypeBase}internal-server-error`,
-      requestId: traceId
-    })
+    expect(statusCode).toEqual(HTTP_STATUS.BAD_GATEWAY)
+    expect(await storedReceipts()).toBe(0)
+    expect(
+      await server.db.collection(collectionName('requests')).countDocuments()
+    ).toBe(0)
   })
 
   test('returns 401 when unauthenticated', async ({ server }) => {
@@ -615,13 +635,12 @@ describe(`POST /${apiVersion}/receipts`, () => {
   test('returns a 500 when the response body does not match the response schema', async ({
     server
   }) => {
-    vi.mocked(createDeliveryId).mockResolvedValueOnce(42)
+    vi.mocked(createUndocumentedReceiptId).mockResolvedValueOnce(42)
     // Stubbed so the bad id isn't rejected by the DB schemas first.
     vi.spyOn(
-      delivery,
-      'createUndocumentedDeliveryRecord'
+      version.undocumentedReceipts,
+      'createUndocumentedReceiptRecord'
     ).mockResolvedValueOnce({})
-    vi.spyOn(version.receipts, 'createReceiptRecord').mockResolvedValueOnce({})
 
     const { statusCode, result } = await server.inject({
       method: 'POST',

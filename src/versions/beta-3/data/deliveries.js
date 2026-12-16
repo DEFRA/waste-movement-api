@@ -1,5 +1,3 @@
-import { isHazardous } from '../checks/waste-reference-data-checks.js'
-import { WASTE_TYPE } from '../checks/waste-type.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 
 const logger = createLogger()
@@ -27,8 +25,8 @@ export const deliveryData = (store) => ({
    *
    * @param {import('mongodb').Db} db
    * @param {string} deliveryId
-   * @returns {Promise<string[] | null>} deduplicated (empty for an
-   * undocumented receipt's delivery); null when no delivery exists
+   * @returns {Promise<string[] | null>} deduplicated; null when no delivery
+   * exists
    */
   findDeliveryMovementIds: async (db, deliveryId) => {
     const deliveries = await db
@@ -51,9 +49,7 @@ export const deliveryData = (store) => ({
    * @param {import('mongodb').Db} db
    * @param {string} deliveryId
    * @returns {Promise<{ orgIds: string[], movementIds: string[] } | null>}
-   * each deduplicated; `movementIds` is empty for an undocumented Receipt's
-   * Delivery, as a Delivery recorded by `POST /deliveries` has at least one;
-   * null when no Delivery exists
+   * each deduplicated; null when no Delivery exists
    */
   findDeliverySummary: async (db, deliveryId) => {
     const deliveries = await db
@@ -70,43 +66,6 @@ export const deliveryData = (store) => ({
       movementIds: [
         ...new Set(deliveries.flatMap(({ movementIds }) => movementIds))
       ]
-    }
-  },
-
-  /**
-   * Persists the empty delivery an undocumented receipt creates. It refers to
-   * that receipt's request, as the receipt does, and its waste type comes
-   * from that request's waste items, as a movement's does.
-   *
-   * @param {import('mongodb').Db} db
-   * @param {{ deliveryId: string, payload: object } & import('#/common/data/entity-store.js').Envelope} delivery -
-   * `payload` is the `POST /receipts` request body, only read here: it's
-   * stored with the request (see recordRequest)
-   * @param {import('mongodb').InsertOneOptions} [options] - e.g. a session
-   * @returns {Promise<{ deliveryId: string }>}
-   */
-  createUndocumentedDeliveryRecord: async (
-    db,
-    { deliveryId, payload, ...envelope },
-    options
-  ) => {
-    try {
-      await store.insertOne(
-        db,
-        store.newDocument(envelope, {
-          deliveryId,
-          movementIds: [],
-          wasteType: isHazardous(payload)
-            ? WASTE_TYPE.HAZARDOUS
-            : WASTE_TYPE.NON_HAZARDOUS
-        }),
-        options
-      )
-
-      return { deliveryId }
-    } catch (error) {
-      logger.error({ error }, 'Failed to create delivery')
-      throw error
     }
   },
 

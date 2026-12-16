@@ -81,8 +81,8 @@ It works the way `waste-movement-backend` serves the earlier versions:
   `x-dwt-client-name`.
 - **HTTP Basic auth** for callers, with credentials from `ACCESS_CRED_*` environment variables.
 - **Owns its own MongoDB database**; no other service reads or writes it.
-- **Calls [waste-tracking-id-backend](https://github.com/DEFRA/waste-tracking-id-backend)** for movement and
-  delivery IDs.
+- **Calls [waste-tracking-id-backend](https://github.com/DEFRA/waste-tracking-id-backend)** for movement,
+  delivery and undocumented receipt IDs.
 
 The DWT architecture is modelled in
 [digital-waste-tracking-docs](https://github.com/DEFRA/digital-waste-tracking-docs), which does not include
@@ -101,7 +101,8 @@ src/
     validation/        createValidators(schemaRoot): JSON Schema request/response validators,
                        ajv errors mapped to the 400's errors[], withPayloadChecks, and the
                        generic date-time checks (emptyIsNotProvided, notInFuture)
-    http/              waste-tracking-id-backend client: createMovementId, createDeliveryId
+    http/              waste-tracking-id-backend client: createMovementId, createDeliveryId,
+                       createUndocumentedReceiptId
     data/              versionedCollections, loadDataSchemas, syncDataSchemas (collections
                        created from, and checked against, their DB schemas at boot),
                        documentStore (writes a document, mapping MongoDB rejecting it to a
@@ -206,10 +207,14 @@ removes it, keeping its request and history, so a new one can be recorded with `
 is a 404, as for an unknown ID; a Movement of the caller's with no Collection is a 404 saying none has
 been recorded.
 
-A Receipt is changed the same way, at `/deliveries/{deliveryId}/receipt` or, for an undocumented
-one, `/receipts/{deliveryId}`: a `DELETE` removes it, keeping its request and history, after which
-it's a 404 saying none has been recorded. Either path treats the other kind's Receipt, or another
-organisation's, as an unknown Delivery ID.
+A Receipt against a Delivery is changed the same way, at `/deliveries/{deliveryId}/receipt`: a
+`DELETE` removes it, keeping its request and history, after which it's a 404 saying none has been
+recorded. Another organisation's is a 404, as for an unknown Delivery ID.
+
+An undocumented Receipt (`POST /receipts`) has no Delivery: it gets an ID of its own,
+`undocumentedReceiptId`, is stored apart, in `undocumented-receipts`, and is changed at
+`/receipts/{undocumentedReceiptId}`. One never recorded, cancelled, or another organisation's is the
+same 404.
 
 ## Requirements
 
@@ -351,9 +356,9 @@ name in `x-dwt-client-name`), which waste-movement-external-api sets. A missing 
 | `PUT: /beta-3/deliveries/{deliveryId}/receipt`      | Correct a Receipt (needs `x-reason`)               |
 | `DELETE: /beta-3/deliveries/{deliveryId}/receipt`   | Cancel a Receipt (needs `x-reason`)                |
 | `POST: /beta-3/receipts`                            | Record receipt of undocumented waste               |
-| `GET: /beta-3/receipts/{deliveryId}`                | Get an undocumented Receipt                        |
-| `PUT: /beta-3/receipts/{deliveryId}`                | Correct an undocumented Receipt (needs `x-reason`) |
-| `DELETE: /beta-3/receipts/{deliveryId}`             | Cancel an undocumented Receipt (needs `x-reason`)  |
+| `GET: /beta-3/receipts/{undocumentedReceiptId}`     | Get an undocumented Receipt                        |
+| `PUT: /beta-3/receipts/{undocumentedReceiptId}`     | Correct an undocumented Receipt (needs `x-reason`) |
+| `DELETE: /beta-3/receipts/{undocumentedReceiptId}`  | Cancel an undocumented Receipt (needs `x-reason`)  |
 
 The request and response bodies are defined in [src/versions/beta-3/schemas](src/versions/beta-3/schemas),
 described by its [openapi.json](src/versions/beta-3/schemas/openapi.json).
@@ -392,7 +397,7 @@ A local environment with:
 
 - MongoDB (required for this service), as a replica set: every write is a transaction, which a
   standalone `mongod` can't run
-- waste-tracking-id-backend (mints movement and delivery IDs)
+- waste-tracking-id-backend (mints movement, delivery and undocumented receipt IDs)
 - This service, on port 3007
 
 ```bash

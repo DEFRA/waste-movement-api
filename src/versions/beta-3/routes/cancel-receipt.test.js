@@ -8,17 +8,10 @@ import {
 } from '#test/data/organisation-headers.js'
 import { fromPayload } from '#/common/data/payload.js'
 import { ConcurrentChangeError } from '#/common/data/entity-store.js'
-import {
-  readReceipt,
-  receiptKinds,
-  storeDelivery,
-  storeReceiptCancellation
-} from '../data/test-helpers.js'
+import { receiptKinds, storeDelivery } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
-
-const receiptService = version.receipts
 
 const traceId = 'cancel-receipt-trace-id-123'
 const goodDeliveryId = '25KMT4Z9'
@@ -35,9 +28,13 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
   // Before and after, so no other file finds what they store
   const clearStored = ({ server }) =>
     Promise.all(
-      ['deliveries', 'receipts', 'requests', 'history'].map((name) =>
-        server.db.collection(collectionName(name)).deleteMany({})
-      )
+      [
+        'deliveries',
+        'receipts',
+        'undocumented-receipts',
+        'requests',
+        'history'
+      ].map((name) => server.db.collection(collectionName(name)).deleteMany({}))
     )
 
   describe.each(receiptKinds)('for $name', (kind) => {
@@ -70,28 +67,28 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
       // Given they have a Receipt
       storedReceipt: async ({ server }, use) => {
         await kind.store(server, goodDeliveryId)
-        await use(await readReceipt(server, goodDeliveryId))
+        await use(await kind.read(server, goodDeliveryId))
       },
 
       // Expects the Receipt not to be cancelled, with these errors
       expectNotCancelled: async ({ server, cancelReceipt }, use) => {
         await use(async (options, errors) => {
-          const cancelSpy = vi.spyOn(receiptService, 'cancelReceiptRecord')
-          const before = await readReceipt(server, goodDeliveryId)
+          const cancelSpy = vi.spyOn(kind.data, kind.cancelName)
+          const before = await kind.read(server, goodDeliveryId)
 
           const { statusCode, result } = await cancelReceipt(options)
 
           expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
           expect(result.errors).toEqual(errors)
           expect(cancelSpy).toHaveBeenCalledTimes(0)
-          expect(await readReceipt(server, goodDeliveryId)).toEqual(before)
+          expect(await kind.read(server, goodDeliveryId)).toEqual(before)
         })
       },
 
       // Expects nothing to be cancelled, with a 404 with this detail
       expectNotFound: async ({ server, cancelReceipt }, use) => {
         await use(async (detail, deliveryId = goodDeliveryId) => {
-          const cancelSpy = vi.spyOn(receiptService, 'cancelReceiptRecord')
+          const cancelSpy = vi.spyOn(kind.data, kind.cancelName)
 
           const { statusCode, result } = await cancelReceipt({ deliveryId })
 
@@ -127,13 +124,11 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
           expect(headers['x-request-id']).toEqual(traceId)
 
           const { receipt } = storedReceipt
-          expect(
-            await receiptService.findReceiptRecord(server.db, goodDeliveryId)
-          ).toBeNull()
+          expect(await kind.find(server.db, goodDeliveryId)).toBeNull()
           expect(
             await version.history.findEntityHistory(
               server.db,
-              'receipt',
+              kind.entityType,
               receipt._id
             )
           ).toEqual([
@@ -155,31 +150,31 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
             orgId: receipt.orgId,
             method: 'DELETE',
             path: kind.path,
-            params: { deliveryId: goodDeliveryId }
+            params: { [kind.idParam]: goodDeliveryId }
           })
           // A DELETE sends no body
           expect(fromPayload(request.payload)).toBeNull()
         })
 
-        test('leaves its Delivery as it was', async ({
-          server,
-          storedReceipt,
-          cancelReceipt
-        }) => {
-          const before = await version.deliveries.findDeliverySummary(
-            server.db,
-            goodDeliveryId
-          )
-
-          await cancelReceipt()
-
-          expect(
-            await version.deliveries.findDeliverySummary(
+        // An undocumented Receipt has no Delivery
+        test.skipIf(kind.undocumented)(
+          'leaves its Delivery as it was',
+          async ({ server, storedReceipt, cancelReceipt }) => {
+            const before = await version.deliveries.findDeliverySummary(
               server.db,
               goodDeliveryId
             )
-          ).toEqual(before)
-        })
+
+            await cancelReceipt()
+
+            expect(
+              await version.deliveries.findDeliverySummary(
+                server.db,
+                goodDeliveryId
+              )
+            ).toEqual(before)
+          }
+        )
       })
 
       describe("Scenario: A Receipt isn't cancelled without a valid x-reason", () => {
@@ -221,7 +216,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
         ])(
           'returns a 400 Bad Request, cancelling nothing, for %s',
           async ([, payload], { server, storedReceipt, cancelReceipt }) => {
-            const cancelSpy = vi.spyOn(receiptService, 'cancelReceiptRecord')
+            const cancelSpy = vi.spyOn(kind.data, kind.cancelName)
 
             const { statusCode, result } = await cancelReceipt({ payload })
 
@@ -234,7 +229,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
               requestId: traceId
             })
             expect(cancelSpy).toHaveBeenCalledTimes(0)
-            expect(await readReceipt(server, goodDeliveryId)).toEqual(
+            expect(await kind.read(server, goodDeliveryId)).toEqual(
               storedReceipt
             )
           }
@@ -246,7 +241,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
           expectNotFound
         }) => {
           await expectNotFound(
-            `Delivery ID not recognised: ${unissuedDeliveryId}`,
+            kind.notRecognised(unissuedDeliveryId),
             unissuedDeliveryId
           )
         })
@@ -259,11 +254,12 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
             orgId: otherOrganisationId
           })
 
-          await expectNotFound(`Delivery ID not recognised: ${goodDeliveryId}`)
+          await expectNotFound(kind.notRecognised(goodDeliveryId))
 
-          expect(
-            await receiptService.findReceiptRecord(server.db, goodDeliveryId)
-          ).toMatchObject({ orgId: otherOrganisationId, revision: 0 })
+          expect(await kind.find(server.db, goodDeliveryId)).toMatchObject({
+            orgId: otherOrganisationId,
+            revision: 0
+          })
         })
 
         test('cancels nothing for the other kind of Receipt, as for an ID never issued', async ({
@@ -275,11 +271,11 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
           )
           await otherKind.store(server, goodDeliveryId)
 
-          await expectNotFound(`Delivery ID not recognised: ${goodDeliveryId}`)
+          await expectNotFound(kind.notRecognised(goodDeliveryId))
 
-          expect(
-            await receiptService.findReceiptRecord(server.db, goodDeliveryId)
-          ).toMatchObject({ revision: 0 })
+          expect(await otherKind.find(server.db, goodDeliveryId)).toMatchObject(
+            { revision: 0 }
+          )
         })
       })
 
@@ -289,11 +285,9 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
           expectNotFound
         }) => {
           await kind.store(server, goodDeliveryId)
-          await storeReceiptCancellation(server, goodDeliveryId, kind)
+          await kind.storeCancellation(server, goodDeliveryId)
 
-          await expectNotFound(
-            `No Receipt has been recorded for Delivery ${goodDeliveryId}`
-          )
+          await expectNotFound(kind.cancelledDetail(goodDeliveryId))
         })
       })
     })
@@ -303,7 +297,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
       storedReceipt,
       cancelReceipt
     }) => {
-      vi.spyOn(receiptService, 'cancelReceiptRecord').mockRejectedValue(
+      vi.spyOn(kind.data, kind.cancelName).mockRejectedValue(
         new ConcurrentChangeError()
       )
 
@@ -323,7 +317,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
       storedReceipt,
       cancelReceipt
     }) => {
-      vi.spyOn(receiptService, 'cancelReceiptRecord').mockRejectedValue(
+      vi.spyOn(kind.data, kind.cancelName).mockRejectedValue(
         new Error('Database connection failed')
       )
 
@@ -342,7 +336,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
       })
 
       expect(statusCode).toEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR)
-      expect(await readReceipt(server, goodDeliveryId)).toEqual(storedReceipt)
+      expect(await kind.read(server, goodDeliveryId)).toEqual(storedReceipt)
     })
 
     test('rejects when no organisation was forwarded (unknown or disabled API code)', async ({
@@ -354,7 +348,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
 
       expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
       expect(result.detail).toEqual('the API Code supplied is invalid')
-      expect(await readReceipt(server, goodDeliveryId)).toEqual(storedReceipt)
+      expect(await kind.read(server, goodDeliveryId)).toEqual(storedReceipt)
     })
 
     test('returns a 400 when the deliveryId is not in the ID format', async ({
@@ -366,7 +360,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
 
       expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
       expect(result.errors).toEqual([
-        expect.objectContaining({ pointer: '/deliveryId' })
+        expect.objectContaining({ pointer: `/${kind.idParam}` })
       ])
     })
 

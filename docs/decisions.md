@@ -110,8 +110,7 @@ same bytes (see the schema README).
   entities, it can later be encrypted, given a retention period or restricted in access without
   touching them.
 - **No copies.** One request can create several entities: a `POST /deliveries` records one
-  Delivery per hazardous Movement plus one for the rest, and a `POST /receipts` an empty Delivery
-  and its Receipt. Each used to keep a whole copy of the body.
+  Delivery per hazardous Movement plus one for the rest. Each used to keep a whole copy of the body.
 - **History.** Each history entry refers to the request behind its change in the same way (see
   "Every history entry is a user's action").
 - The stored request is always the data the client sent. The business fields stay small and can
@@ -127,7 +126,7 @@ unhandled.
 ## `_id` is internal; `requestId` links what one request created
 
 Every document's `_id` is a generated ObjectId that's never exposed. Public IDs (`movementId`,
-`deliveryId`) are fields of their own, with their own indexes. A document has the `requestId` of the
+`deliveryId`, `undocumentedReceiptId`) are fields of their own, with their own indexes. A document has the `requestId` of the
 request that created it, which never changes: the request's trace ID, which the API returns as
 `x-request-id`. It's unique in `requests`.
 
@@ -169,8 +168,8 @@ are written together, so it's a 500. This departs from the
 [API standards](../../digital-waste-tracking-api-docs/docs/api/standards.md) §1, which hold off on
 `409` and keep `400` for every client error.
 
-**Risk accepted:** an undocumented receipt (`POST /receipts`) mints a new Delivery ID every time, so it
-has no key of its own to find a resubmission by. One sent again as a new request records a second one,
+**Risk accepted:** an undocumented receipt (`POST /receipts`) mints a new undocumented receipt ID
+every time, so it has no key the client sends to find a resubmission by. One sent again as a new request records a second one,
 as do `POST /movements` and `POST /deliveries`.
 
 ## Every history entry is a user's action
@@ -185,8 +184,8 @@ own: no derived status, cascade or background fix-up.
   `deliveryId`s), not from its history. A future "Movement delivered" message can be built from the
   `delivery / created` entry and the Delivery's `movementIds`.
 - **Documents created as a direct result of a request are recorded under it.** The Deliveries one
-  `POST /deliveries` splits a submission into, and the empty Delivery a `POST /receipts` creates,
-  each get an ordinary `created` entry with the user's `requestId`. They're the request's direct
+  `POST /deliveries` splits a submission into each get an ordinary `created` entry with the user's
+  `requestId`. They're the request's direct
   result, in its transaction, not a later change of the service's own. Each keeps its own history, as
   each can later be updated or cancelled on its own.
 
@@ -202,8 +201,8 @@ change has to trace back to a request the user sent.
 - **Extra Movement entries** (`delivered`, `received`) with no change of revision: they'd break the
   unique `{ entityType, entityId, revision }` index, and give history two meanings.
 - **Marking by-products** (e.g. `cause: "undocumented-receipt"`): a field for one case, when the
-  request (`POST /receipts`) or `movementIds: []` already tells. **Not recording the empty Delivery**
-  would leave a revision with no entry.
+  request already tells. (An undocumented Receipt no longer creates a Delivery at all: see "An
+  undocumented Receipt is its own entity".)
 
 ## History is event-only, in one collection
 
@@ -221,8 +220,8 @@ entry, and a route's transaction is `recordRequest`'s, which stores the user's r
 - **State comes from payloads.** Live documents hold only the few business fields lookups read; the
   full data is the request payload. Business fields at any revision are worked out again from the
   payloads, through the version's data module. The IDs that aren't in the body come from the live
-  document instead: a minted `deliveryId` (the non-hazardous Delivery of a `POST /deliveries`, an
-  undocumented Receipt's empty Delivery) and the Movements grouped into a Delivery. IDs are set when
+  document instead: a minted `deliveryId` (the non-hazardous Delivery of a `POST /deliveries`), a
+  minted `undocumentedReceiptId`, and the Movements grouped into a Delivery. IDs are set when
   a document is created and never change, so history needn't capture them. The target sent in the
   URL is on the request, in `params`.
 - **One collection.** Every entry has the same shape whatever the entity, so the validator is flat,
@@ -355,30 +354,61 @@ field on every entry, against "History is event-only". And a `410` for a cancell
 a cancelled Movement: with the document removed, it needed the cancelling `DELETE` found on an extra
 `params.movementId` index on `requests`.
 
-## A Receipt is changed by `PUT` and `DELETE`, at its kind's own path, a cancelled one removed and then a `404`
+## A Receipt against a Delivery is changed by `PUT` and `DELETE`, a cancelled one removed and then a `404`
 
-A Receipt is corrected and cancelled as a Collection is: a `PUT` replaces the whole body, validated
-as its `POST` is, through `entityStore.reviseOne` with an `updated` entry, and the same body again
+A Receipt recorded against a Delivery is corrected and cancelled at
+`/deliveries/{deliveryId}/receipt` as a Collection is: a `PUT` replaces the whole body, validated as
+its `POST` is, through `entityStore.reviseOne` with an `updated` entry, and the same body again
 changes nothing; a `DELETE` removes it with `entityStore.removeOne`, writing the `cancelled` entry,
-and its request and history are kept. Its Delivery is untouched. Each kind has its own path, as the
-API schemas say: one recorded against a Delivery at `/deliveries/{deliveryId}/receipt`, and an
-undocumented one at `/receipts/{deliveryId}`. One set of routes serves both (`receipt-routes.js`),
-told apart by what differs: the path, the body's schema and checks, and the response schemas.
+and its request and history are kept. Its Delivery is untouched.
 
-- **A Receipt's kind is its Delivery's:** an undocumented Receipt's empty Delivery has no Movements,
-  and a Delivery `POST /deliveries` records has at least one. Either path reports the other kind's
-  Receipt as not recognised, a `404` word for word as for a Delivery ID never issued.
 - **Another organisation's Receipt is a `404` as for an ID never issued**, as is a missing Receipt
   for a Delivery the organisation didn't record.
 - **A cancelled Receipt is a `404` saying none has been recorded,** as is a Delivery of the
   organisation's with no Receipt: the document is gone, and nothing is looked up to tell the two
-  apart. A Receipt against a Delivery can then be recorded again with its `POST`; an undocumented
-  one can't, as `POST /receipts` mints a new Delivery ID.
-- **A change is logged against the Delivery's Movements,** as its `POST` is, or the Delivery alone
-  for an undocumented Receipt.
+  apart. A new Receipt can then be recorded with its `POST`.
+- **A change is logged against the Delivery's Movements,** as its `POST` is.
 
 **Why:** the same model as a Collection, so the two events recorded against another are changed the
-same way, and one set of routes keeps the two kinds from drifting apart.
+same way.
 
-**Not done:** correcting an undocumented Receipt's waste items doesn't work out its empty Delivery's
-`wasteType` again. It isn't read back yet (see the data schemas' README).
+## An undocumented Receipt is its own entity, with its own ID, collection and routes
+
+`POST /receipts` records a Receipt with no prior Delivery. It mints an `undocumentedReceiptId` from
+waste-tracking-id-backend (the same sequence as Movement and Delivery IDs, so it never matches one),
+stores an `undocumented-receipt` in its own collection, `undocumented-receipts`, keyed by that ID,
+and returns it. It creates no Delivery and refers to no Movement. It's read, corrected and cancelled
+at `/receipts/{undocumentedReceiptId}`, by routes of its own (`*-receipt-undocumented.js`), in the
+same way as a Receipt against a Delivery: a `PUT` replaces the whole body as a new revision, a
+`DELETE` removes it, keeping its request and history.
+
+- **Never recorded, cancelled, or another organisation's are the same `404`**
+  (`Undocumented receipt ID not recognised`). With no parent entity, there's nothing to say "none
+  has been recorded" about. A cancelled one can't be recorded again: `POST /receipts` mints a new ID.
+- **Neither kind's routes recognise the other's ID.** They're different collections, so there's
+  nothing to check: an undocumented receipt ID isn't a Delivery, and a Delivery ID isn't an
+  undocumented Receipt.
+- **History calls it `undocumented-receipt`,** so the record shown to regulators tells the two
+  kinds apart without reading the request.
+- **No `wasteType`.** Nothing reads it, and its waste items are on its request.
+- **Its journey is logged against its own ID** (`span.id`), as it has no Movement or Delivery.
+
+**Why:** the two kinds had diverged: different bodies and checks (`wasteReferenceDataChecks` only on
+the undocumented one), responses, paths and journeys. Kept together, every Delivery reader had to
+allow for an empty Delivery that was never delivered, a Receipt's kind was worked out from another
+collection on every request, and each new difference was another option on a shared route factory.
+Callers were also handed a Delivery ID for a Delivery that never happened.
+
+**Rejected:**
+
+- **An empty Delivery behind each undocumented Receipt, with one set of routes for both kinds**
+  (what this replaces, and API design D-041). It kept the kinds from drifting apart by force, which
+  is the coupling this removes; see "Why".
+- **Separate storage, still served by one route factory:** it keeps the coupling in the routes.
+- **Keeping the name `deliveryId` on the wire:** it tells callers they hold a Delivery. `receiptId`
+  would blur the two kinds, as a Receipt against a Delivery is addressed by its `deliveryId`.
+- **Reusing `entityType: "receipt"`:** history readers would need the request's path to tell the
+  kinds apart.
+
+**Accepted:** the two kinds' data modules and routes are near copies of each other, on purpose, so
+each can change on its own.

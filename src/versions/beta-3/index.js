@@ -13,6 +13,7 @@ import { historyData } from './data/history.js'
 import { movementData } from './data/movements.js'
 import { receiptData } from './data/receipts.js'
 import { requestData } from './data/requests.js'
+import { undocumentedReceiptData } from './data/undocumented-receipts.js'
 import { cancelCollection } from './routes/cancel-collection.js'
 import { cancelMovement } from './routes/cancel-movement.js'
 import { createMovement } from './routes/create-movement.js'
@@ -24,12 +25,12 @@ import { recordReceipt } from './routes/record-receipt.js'
 import { recordReceiptUndocumented } from './routes/record-receipt-undocumented.js'
 import {
   cancelReceipt,
-  cancelReceiptUndocumented,
   getReceipt,
-  getReceiptUndocumented,
-  updateReceipt,
-  updateReceiptUndocumented
+  updateReceipt
 } from './routes/receipt-routes.js'
+import { cancelReceiptUndocumented } from './routes/cancel-receipt-undocumented.js'
+import { getReceiptUndocumented } from './routes/get-receipt-undocumented.js'
+import { updateReceiptUndocumented } from './routes/update-receipt-undocumented.js'
 import { updateCollection } from './routes/update-collection.js'
 import { updateMovement } from './routes/update-movement.js'
 import { validators } from './schemas/validators.js'
@@ -81,7 +82,14 @@ export const version = {
   deliveries: deliveryData(
     store('deliveries', 'delivery', dataSchemas.delivery)
   ),
-  receipts: receiptData(store('receipts', 'receipt', dataSchemas.receipt))
+  receipts: receiptData(store('receipts', 'receipt', dataSchemas.receipt)),
+  undocumentedReceipts: undocumentedReceiptData(
+    store(
+      'undocumented-receipts',
+      'undocumented-receipt',
+      dataSchemas['undocumented-receipt']
+    )
+  )
 }
 
 const routes = [
@@ -122,7 +130,8 @@ export const beta3 = {
           version.movements,
           version.collections,
           version.deliveries,
-          version.receipts
+          version.receipts,
+          version.undocumentedReceipts
         ],
         version.logger
       )

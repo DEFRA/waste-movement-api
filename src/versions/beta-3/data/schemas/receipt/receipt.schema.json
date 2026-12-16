@@ -1,6 +1,6 @@
 {
   "title": "Receipt",
-  "description": "A Receipt, as stored in `beta-3-g<N>-receipts` for `POST /deliveries/{deliveryId}/receipt`, or for `POST /receipts` against the empty Delivery it creates, and changed by its `PUT`. Its `DELETE` removes it, its request and history kept.",
+  "description": "A Receipt recorded against a Delivery, as stored in `beta-3-g<N>-receipts` for `POST /deliveries/{deliveryId}/receipt`, and changed by its `PUT`. Its `DELETE` removes it, its request and history kept. An undocumented Receipt is stored apart, in `beta-3-g<N>-undocumented-receipts`.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -33,7 +33,7 @@
     },
     "deliveryId": {
       "type": "string",
-      "description": "The Delivery received. Unique: a Delivery has one Receipt at a time; once it's cancelled, and so removed, another can be recorded against a Delivery of Movements."
+      "description": "The Delivery received. Unique: a Delivery has one Receipt at a time; once it is cancelled, and so removed, another can be recorded against it."
     }
   }
 }
