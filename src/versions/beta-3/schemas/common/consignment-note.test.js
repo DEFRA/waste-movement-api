@@ -11,7 +11,9 @@ describe('Feature: Schema - declaring a consignment note', () => {
     test.each([
       ['EA / NRW, with a digit in the premises code', 'CJ123E/A0001'],
       ['EA / NRW, with a trailing letter', 'CJTILE/A0001B'],
-      ['EA / NRW, in lower case', 'cjtile/a0001']
+      ['EA / NRW, in lower case', 'cjtile/a0001'],
+      ['SEPA, with six digits', 'SA123456'],
+      ['SEPA, with eight digits', 'SC12345678']
     ])('accepts an %s', (_format, code) => {
       expect(validateAjv({ code }).valid).toBe(true)
     })
@@ -19,7 +21,8 @@ describe('Feature: Schema - declaring a consignment note', () => {
 
   describe('Scenario: Validation fails just outside the regulator formats', () => {
     test.each([
-      ['a SEPA code one digit short', 'SA123456'],
+      ['a SEPA code one digit short', 'SA12345'],
+      ['a SEPA code one digit long', 'SA123456789'],
       ['a NIEA code one digit long', 'DA12345678'],
       ['an EA / NRW code with a short serial', 'CJTILE/A01'],
       ['an EA / NRW code with a one-character premises code', 'C/A0001'],
