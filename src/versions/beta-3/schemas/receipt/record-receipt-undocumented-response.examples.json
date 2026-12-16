@@ -3,7 +3,7 @@
     "summary": "Receipt with no prior Delivery, with the reason why, of waste containing POPs",
     "value": {
       "data": {
-        "deliveryId": "25KMT4Z9"
+        "undocumentedReceiptId": "25RCP7Q4"
       },
       "validation": {
         "warnings": []
