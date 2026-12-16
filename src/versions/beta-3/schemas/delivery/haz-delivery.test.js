@@ -8,8 +8,8 @@ import {
 
 const validateAjv = validatorFor('delivery/haz-delivery.schema.json')
 
-// The shared fields' own rules are covered by delivery-details.test.js and
-// record-delivery-request.test.js: these confirm the $ref wiring is live and
+// The shared fields' own rules are covered by record-delivery-request.test.js
+// and the common schemas' tests: these confirm the $ref wiring is live and
 // what a hazardous Delivery's body leaves out.
 describe('Feature: Schema - the Delivery of a hazardous Movement', () => {
   const payload = { carrier, deliveryDateTime, deliverySite }

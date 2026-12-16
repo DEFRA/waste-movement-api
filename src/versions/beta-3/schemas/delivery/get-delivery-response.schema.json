@@ -8,42 +8,49 @@
     "data": {
       "type": "object",
       "description": "The Delivery: the body of the request that recorded it, with the Delivery ID, the Movements it covers and their waste type.",
-      "allOf": [
-        { "$ref": "delivery-details.schema.json" },
-        {
-          "type": "object",
-          "properties": {
-            "deliveryId": {
-              "$ref": "../common/delivery-id.schema.json",
-              "description": "The Delivery's ID."
-            },
-            "movementIds": {
-              "type": "array",
-              "items": {
-                "$ref": "../common/movement-id.schema.json"
-              },
-              "minItems": 1,
-              "description": "The Movements delivered: those submitted to `POST /deliveries`, or the one hazardous Movement whose ID is the Delivery ID."
-            },
-            "wasteType": {
-              "$ref": "../common/waste-type.schema.json",
-              "description": "Whether the Delivery is of hazardous or non-hazardous waste."
-            }
+      "properties": {
+        "deliveryId": {
+          "$ref": "../common/delivery-id.schema.json",
+          "description": "The Delivery's ID."
+        },
+        "movementIds": {
+          "type": "array",
+          "items": {
+            "$ref": "../common/movement-id.schema.json"
           },
-          "required": ["deliveryId", "movementIds", "wasteType"]
+          "minItems": 1,
+          "description": "The Movements delivered: those submitted to `POST /deliveries`, or the one hazardous Movement whose ID is the Delivery ID."
+        },
+        "wasteType": {
+          "$ref": "../common/waste-type.schema.json",
+          "description": "Whether the Delivery is of hazardous or non-hazardous waste."
+        },
+        "carrier": {
+          "$ref": "../common/carrier.schema.json",
+          "description": "The carrier that delivered the waste."
+        },
+        "deliveryDateTime": {
+          "$ref": "../common/delivery-date-time.schema.json",
+          "description": "The actual time the waste was delivered, as an ISO 8601 date-time with a timezone."
+        },
+        "deliverySite": {
+          "$ref": "../common/delivery-site.schema.json",
+          "description": "The place the waste was delivered to."
+        },
+        "supportingReferences": {
+          "$ref": "../common/supporting-references.schema.json",
+          "description": "References that help identify the Delivery, such as a PO or job number."
         }
+      },
+      "required": [
+        "deliveryId",
+        "movementIds",
+        "wasteType",
+        "carrier",
+        "deliveryDateTime",
+        "deliverySite"
       ],
-      "propertyNames": {
-        "enum": [
-          "deliveryId",
-          "movementIds",
-          "wasteType",
-          "carrier",
-          "deliveryDateTime",
-          "deliverySite",
-          "supportingReferences"
-        ]
-      }
+      "additionalProperties": false
     },
     "meta": {
       "$ref": "../common/event-meta.schema.json",
