@@ -52,7 +52,7 @@ export const receiptPayload = {
 }
 
 // A whole, valid `POST /receipts` body, for tests that read it back
-export const receiptUndocumentedPayload = {
+export const undocumentedReceiptPayload = {
   reasonForNoDeliveryId: 'No delivery was recorded prior to receipt.',
   receiptDateTime,
   carrier,
@@ -416,13 +416,13 @@ export const storeReceipt = (
  * @param {string} undocumentedReceiptId - the ID `POST /receipts` would have
  * minted
  * @param {{ payload?: object, orgId?: string }} [options] - the body sent,
- * receiptUndocumentedPayload by default, and the organisation recording it
+ * undocumentedReceiptPayload by default, and the organisation recording it
  * @returns {Promise<object>} the stored document
  */
 export const storeUndocumentedReceipt = (
   { db, mongoClient },
   undocumentedReceiptId,
-  { payload = receiptUndocumentedPayload, orgId = forwardedOrganisationId } = {}
+  { payload = undocumentedReceiptPayload, orgId = forwardedOrganisationId } = {}
 ) => {
   const request = seededRequest(orgId, '/beta-3/receipts', payload)
 
@@ -660,10 +660,10 @@ export const receiptKinds = [
     url: (undocumentedReceiptId) => `/beta-3/receipts/${undocumentedReceiptId}`,
     path: undocumented.path,
     idParam: undocumented.idParam,
-    payload: receiptUndocumentedPayload,
+    payload: undocumentedReceiptPayload,
     // Its waste items' classification corrected
     corrected: {
-      ...receiptUndocumentedPayload,
+      ...undocumentedReceiptPayload,
       wasteItems: [
         {
           ...wasteItem,

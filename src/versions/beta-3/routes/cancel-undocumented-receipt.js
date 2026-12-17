@@ -10,7 +10,7 @@ import {
  * `DELETE` an undocumented Receipt: cancels it, removing it but keeping its
  * request and history.
  */
-export const cancelReceiptUndocumented = (version) => ({
+export const cancelUndocumentedReceipt = (version) => ({
   method: 'DELETE',
   path: '/receipts/{undocumentedReceiptId}',
   options: {

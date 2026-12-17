@@ -22,7 +22,7 @@ otherwise.
 - **One small file per resource**, and per variant of a resource, joined by `$ref`. Shared
   resources are reused, not copied.
 - **An event's body is named after the event** (`movement/movement`,
-  `receipt/receipt-undocumented`), in a folder named after it: its `POST` and `PUT` take it, and its
+  `receipt/undocumented-receipt`), in a folder named after it: its `POST` and `PUT` take it, and its
   `GET` returns it as `data`, so no one verb owns it. A response only one route returns is named
   after that route: `<route>-response` (`create-movement-response`, `get-movement-response`).
   Path parameters are `-params`. Everything else is named after the resource.

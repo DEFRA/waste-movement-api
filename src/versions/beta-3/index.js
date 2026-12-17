@@ -22,15 +22,15 @@ import { getMovement } from './routes/get-movement.js'
 import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
-import { recordReceiptUndocumented } from './routes/record-receipt-undocumented.js'
+import { recordUndocumentedReceipt } from './routes/record-undocumented-receipt.js'
 import {
   cancelReceipt,
   getReceipt,
   updateReceipt
 } from './routes/receipt-routes.js'
-import { cancelReceiptUndocumented } from './routes/cancel-receipt-undocumented.js'
-import { getReceiptUndocumented } from './routes/get-receipt-undocumented.js'
-import { updateReceiptUndocumented } from './routes/update-receipt-undocumented.js'
+import { cancelUndocumentedReceipt } from './routes/cancel-undocumented-receipt.js'
+import { getUndocumentedReceipt } from './routes/get-undocumented-receipt.js'
+import { updateUndocumentedReceipt } from './routes/update-undocumented-receipt.js'
 import { updateCollection } from './routes/update-collection.js'
 import { updateMovement } from './routes/update-movement.js'
 import { validators } from './schemas/validators.js'
@@ -106,10 +106,10 @@ const routes = [
   getReceipt,
   updateReceipt,
   cancelReceipt,
-  recordReceiptUndocumented,
-  getReceiptUndocumented,
-  updateReceiptUndocumented,
-  cancelReceiptUndocumented
+  recordUndocumentedReceipt,
+  getUndocumentedReceipt,
+  updateUndocumentedReceipt,
+  cancelUndocumentedReceipt
 ]
 
 /**

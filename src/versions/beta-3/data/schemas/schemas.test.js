@@ -451,7 +451,7 @@ describe('every API request example, stored through its data module', () => {
     }
   )
 
-  describe.each(apiExamples('receipt/receipt-undocumented'))(
+  describe.each(apiExamples('receipt/undocumented-receipt'))(
     'undocumented receipt: %s',
     (name, { value }) => {
       test('is stored as sent', async () => {

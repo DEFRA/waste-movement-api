@@ -7,7 +7,7 @@ import { findOwnUndocumentedReceipt } from './find-own-undocumented-receipt.js'
  * `GET` an undocumented Receipt: its latest body, in the shape `PUT` accepts,
  * with its revision and when it was last changed.
  */
-export const getReceiptUndocumented = (version) => ({
+export const getUndocumentedReceipt = (version) => ({
   method: 'GET',
   path: '/receipts/{undocumentedReceiptId}',
   options: {
@@ -22,7 +22,7 @@ export const getReceiptUndocumented = (version) => ({
     response: {
       status: {
         200: version.validators.response(
-          'receipt/get-receipt-undocumented-response'
+          'receipt/get-undocumented-receipt-response'
         )
       }
     }

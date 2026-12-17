@@ -18,13 +18,13 @@ const receiptDateTime = ['receiptDateTime']
  */
 export const undocumentedReceiptPayload = (version) =>
   withPayloadChecks(
-    version.validators.request('receipt/receipt-undocumented'),
+    version.validators.request('receipt/undocumented-receipt'),
     wasteReferenceDataChecks,
     emptyIsNotProvided(receiptDateTime),
     notInFuture(receiptDateTime)
   )
 
-export const recordReceiptUndocumented = (version) => ({
+export const recordUndocumentedReceipt = (version) => ({
   method: 'POST',
   path: '/receipts',
   options: {
@@ -40,7 +40,7 @@ export const recordReceiptUndocumented = (version) => ({
     response: {
       status: {
         201: version.validators.response(
-          'receipt/record-receipt-undocumented-response'
+          'receipt/record-undocumented-receipt-response'
         )
       }
     }

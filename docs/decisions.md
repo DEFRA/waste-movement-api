@@ -378,7 +378,7 @@ same way.
 waste-tracking-id-backend (the same sequence as Movement and Delivery IDs, so it never matches one),
 stores an `undocumented-receipt` in its own collection, `undocumented-receipts`, keyed by that ID,
 and returns it. It creates no Delivery and refers to no Movement. It's read, corrected and cancelled
-at `/receipts/{undocumentedReceiptId}`, by routes of its own (`*-receipt-undocumented.js`), in the
+at `/receipts/{undocumentedReceiptId}`, by routes of its own (`*-undocumented-receipt.js`), in the
 same way as a Receipt against a Delivery: a `PUT` replaces the whole body as a new revision, a
 `DELETE` removes it, keeping its request and history.
 

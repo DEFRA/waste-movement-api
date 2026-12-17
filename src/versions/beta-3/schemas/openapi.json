@@ -124,8 +124,8 @@
       "receipt": {
         "$ref": "./receipt/receipt.schema.json"
       },
-      "receiptUndocumented": {
-        "$ref": "./receipt/receipt-undocumented.schema.json"
+      "undocumentedReceipt": {
+        "$ref": "./receipt/undocumented-receipt.schema.json"
       },
       "issue": {
         "$ref": "./common/issue.schema.json"
@@ -182,8 +182,8 @@
       "recordReceiptResponse": {
         "$ref": "./receipt/record-receipt-response.schema.json"
       },
-      "recordReceiptUndocumentedResponse": {
-        "$ref": "./receipt/record-receipt-undocumented-response.schema.json"
+      "recordUndocumentedReceiptResponse": {
+        "$ref": "./receipt/record-undocumented-receipt-response.schema.json"
       },
       "reason": {
         "$ref": "./common/reason.schema.json"
@@ -206,11 +206,11 @@
       "updateReceiptResponse": {
         "$ref": "./receipt/update-receipt-response.schema.json"
       },
-      "getReceiptUndocumentedResponse": {
-        "$ref": "./receipt/get-receipt-undocumented-response.schema.json"
+      "getUndocumentedReceiptResponse": {
+        "$ref": "./receipt/get-undocumented-receipt-response.schema.json"
       },
-      "updateReceiptUndocumentedResponse": {
-        "$ref": "./receipt/update-receipt-undocumented-response.schema.json"
+      "updateUndocumentedReceiptResponse": {
+        "$ref": "./receipt/update-undocumented-receipt-response.schema.json"
       }
     },
     "responses": {
@@ -1097,17 +1097,17 @@
         "tags": ["Receipt"],
         "summary": "Record receipt of undocumented waste",
         "description": "Fallback for recording receipt with no prior Delivery, e.g. waste received with no movement trail. Not linked to any Movement or Delivery; `reasonForNoDeliveryId` must explain why. Returns a new `undocumentedReceiptId`, by which the Receipt is then read, corrected and cancelled.",
-        "operationId": "recordReceiptUndocumented",
+        "operationId": "recordUndocumentedReceipt",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/receiptUndocumented"
+                "$ref": "#/components/schemas/undocumentedReceipt"
               },
               "examples": {
                 "withReason": {
-                  "$ref": "./receipt/receipt-undocumented.examples.json#/withReason"
+                  "$ref": "./receipt/undocumented-receipt.examples.json#/withReason"
                 }
               }
             }
@@ -1124,18 +1124,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/recordReceiptUndocumentedResponse"
+                  "$ref": "#/components/schemas/recordUndocumentedReceiptResponse"
                 },
                 "examples": {
                   "withReason": {
-                    "$ref": "./receipt/record-receipt-undocumented-response.examples.json#/withReason"
+                    "$ref": "./receipt/record-undocumented-receipt-response.examples.json#/withReason"
                   }
                 }
               }
             },
             "links": {
-              "GetReceiptUndocumented": {
-                "operationId": "getReceiptUndocumented",
+              "GetUndocumentedReceipt": {
+                "operationId": "getUndocumentedReceipt",
                 "description": "The returned `undocumentedReceiptId` identifies the undocumented Receipt to read, correct or cancel.",
                 "parameters": {
                   "undocumentedReceiptId": "$response.body#/data/undocumentedReceiptId"
@@ -1519,7 +1519,7 @@
         "tags": ["Receipt"],
         "summary": "Get an undocumented Receipt",
         "description": "Returns a Receipt recorded with `POST /receipts`, by the undocumented receipt ID it returned, in the shape `PUT` accepts, with its revision and timestamps.",
-        "operationId": "getReceiptUndocumented",
+        "operationId": "getUndocumentedReceipt",
         "responses": {
           "200": {
             "description": "The undocumented Receipt.",
@@ -1531,18 +1531,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/getReceiptUndocumentedResponse"
+                  "$ref": "#/components/schemas/getUndocumentedReceiptResponse"
                 },
                 "examples": {
                   "withReason": {
-                    "$ref": "./receipt/get-receipt-undocumented-response.examples.json#/withReason"
+                    "$ref": "./receipt/get-undocumented-receipt-response.examples.json#/withReason"
                   }
                 }
               }
             },
             "links": {
-              "UpdateReceiptUndocumented": {
-                "operationId": "updateReceiptUndocumented",
+              "UpdateUndocumentedReceipt": {
+                "operationId": "updateUndocumentedReceipt",
                 "description": "The `data` returned is a valid body for correcting the undocumented Receipt.",
                 "requestBody": "$response.body#/data"
               }
@@ -1590,7 +1590,7 @@
         "tags": ["Receipt"],
         "summary": "Correct an undocumented Receipt",
         "description": "Replaces the whole Receipt. The body is exactly that of `POST /receipts`, validated the same way. There are no partial updates. `x-reason` says why, however many fields change.",
-        "operationId": "updateReceiptUndocumented",
+        "operationId": "updateUndocumentedReceipt",
         "parameters": [
           {
             "$ref": "#/components/parameters/reasonHeader"
@@ -1601,11 +1601,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/receiptUndocumented"
+                "$ref": "#/components/schemas/undocumentedReceipt"
               },
               "examples": {
                 "withReason": {
-                  "$ref": "./receipt/receipt-undocumented.examples.json#/withReason"
+                  "$ref": "./receipt/undocumented-receipt.examples.json#/withReason"
                 }
               }
             }
@@ -1622,11 +1622,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/updateReceiptUndocumentedResponse"
+                  "$ref": "#/components/schemas/updateUndocumentedReceiptResponse"
                 },
                 "examples": {
                   "withReason": {
-                    "$ref": "./receipt/update-receipt-undocumented-response.examples.json#/withReason"
+                    "$ref": "./receipt/update-undocumented-receipt-response.examples.json#/withReason"
                   }
                 }
               }
@@ -1674,7 +1674,7 @@
         "tags": ["Receipt"],
         "summary": "Cancel an undocumented Receipt",
         "description": "Cancels the Receipt, removing it: its `GET`, `PUT` and `DELETE` then return 404. A new undocumented Receipt is recorded with `POST /receipts`, which returns a new undocumented receipt ID. The cancellation's request and history are kept. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
-        "operationId": "cancelReceiptUndocumented",
+        "operationId": "cancelUndocumentedReceipt",
         "parameters": [
           {
             "$ref": "#/components/parameters/reasonHeader"

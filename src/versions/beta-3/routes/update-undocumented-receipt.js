@@ -6,13 +6,13 @@ import {
   findOwnUndocumentedReceipt,
   undocumentedReceiptJourney
 } from './find-own-undocumented-receipt.js'
-import { undocumentedReceiptPayload } from './record-receipt-undocumented.js'
+import { undocumentedReceiptPayload } from './record-undocumented-receipt.js'
 
 /**
  * `PUT` an undocumented Receipt: replaces its whole body, as a new revision,
  * unless it's the body it already has.
  */
-export const updateReceiptUndocumented = (version) => ({
+export const updateUndocumentedReceipt = (version) => ({
   method: 'PUT',
   path: '/receipts/{undocumentedReceiptId}',
   options: {
@@ -30,7 +30,7 @@ export const updateReceiptUndocumented = (version) => ({
     response: {
       status: {
         200: version.validators.response(
-          'receipt/update-receipt-undocumented-response'
+          'receipt/update-undocumented-receipt-response'
         )
       }
     }

@@ -4,7 +4,7 @@ const validateAjv = validatorFor('common/waste-item/pop-component.schema.json')
 
 // The business scenarios — codes, amounts, units, thresholds, and one or
 // the other but not both — live in
-// routes/record-receipt-undocumented.test.js. Whether a code is
+// routes/record-undocumented-receipt.test.js. Whether a code is
 // recognised is checked by common/helpers/waste-reference-data-checks.js.
 // These cover the edges of the component's own rules.
 describe('Feature: Schema - declaring a POP component', () => {

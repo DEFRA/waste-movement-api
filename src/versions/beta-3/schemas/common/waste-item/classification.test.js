@@ -6,7 +6,7 @@ const validateAjv = validatorFor('common/waste-item/classification.schema.json')
 // The business scenarios — a missing or empty description, missing or
 // unrecognised EWC codes, and between one and five codes — live in
 // routes/create-movement.test.js, those for POPs in
-// routes/record-receipt-undocumented.test.js, and those for
+// routes/record-undocumented-receipt.test.js, and those for
 // hazardous properties in both. The schema checks
 // only an EWC code's format; whether a well-formed code is recognised is
 // checked by common/helpers/waste-reference-data-checks.js. These cover

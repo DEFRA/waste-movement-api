@@ -22,7 +22,7 @@ const expectRejected = (value, error) => {
 
 // The error envelope — messages and pointers — is covered in
 // routes/create-movement.test.js and
-// routes/record-receipt-undocumented.test.js.
+// routes/record-undocumented-receipt.test.js.
 describe('Feature: Schema - declaring hazardous properties', () => {
   describe('Scenario: The waste is declared as having no hazardous properties', () => {
     test('accepts it', () => {
