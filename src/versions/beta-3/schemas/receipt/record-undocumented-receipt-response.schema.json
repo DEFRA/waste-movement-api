@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Record undocumented receipt response",
+  "description": "Response returned when a Receipt is recorded with no prior Delivery, by `POST /receipts`.",
+  "type": "object",
+  "required": ["data", "validation"],
+  "properties": {
+    "data": {
+      "type": "object",
+      "description": "The undocumented Receipt recorded.",
+      "required": ["undocumentedReceiptId"],
+      "properties": {
+        "undocumentedReceiptId": {
+          "$ref": "../common/undocumented-receipt-id.schema.json",
+          "description": "The new undocumented receipt ID, which the Receipt is then read, corrected and cancelled by at `/receipts/{undocumentedReceiptId}`."
+        }
+      },
+      "additionalProperties": false
+    },
+    "validation": {
+      "$ref": "../common/validation.schema.json",
+      "description": "Data-quality feedback on the request."
+    }
+  },
+  "additionalProperties": false
+}

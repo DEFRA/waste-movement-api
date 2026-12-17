@@ -20,7 +20,13 @@
     },
     "entityType": {
       "type": "string",
-      "enum": ["movement", "collection", "delivery", "receipt"],
+      "enum": [
+        "movement",
+        "collection",
+        "delivery",
+        "receipt",
+        "undocumented-receipt"
+      ],
       "description": "Which entity's collection the changed document is in."
     },
     "entityId": {

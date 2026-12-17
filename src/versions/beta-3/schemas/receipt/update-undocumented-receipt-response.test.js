@@ -1,7 +1,7 @@
 import { validatorFor } from '../test-helpers.js'
 
 const validateAjv = validatorFor(
-  'receipt/update-receipt-undocumented-response.schema.json'
+  'receipt/update-undocumented-receipt-response.schema.json'
 )
 
 describe('Feature: Update undocumented receipt response', () => {

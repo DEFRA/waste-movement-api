@@ -14,8 +14,8 @@ document the request creates:
   numbers). Kept apart from the entities, it can be encrypted, given a retention period or locked
   down in one place, without touching movements, collections, deliveries or receipts.
 - **No copies.** One request can create several entities: `POST /deliveries` records a Delivery for
-  the non-hazardous Movements and one per hazardous Movement, and `POST /receipts` an empty Delivery
-  and its Receipt. Each used to keep a whole copy of the body.
+  the non-hazardous Movements and one per hazardous Movement. Each used to keep a whole copy of the
+  body.
 - **One place to trace a request.** `requestId` is the trace ID: the `x-request-id` the API returns,
   the ID in the logs, and the `requestId` in an error response. Whatever a client or a log quotes
   finds the request, and from it everything it created.

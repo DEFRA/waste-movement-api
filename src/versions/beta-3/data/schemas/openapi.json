@@ -23,6 +23,9 @@
       "receipt": {
         "$ref": "./receipt/receipt.schema.json"
       },
+      "undocumentedReceipt": {
+        "$ref": "./undocumented-receipt/undocumented-receipt.schema.json"
+      },
       "request": {
         "$ref": "./request/request.schema.json"
       },
@@ -52,14 +55,11 @@
       "deliveryHazardous": {
         "$ref": "./delivery/delivery.examples.json#/hazardous"
       },
-      "deliveryUndocumentedReceipt": {
-        "$ref": "./delivery/delivery.examples.json#/undocumentedReceipt"
-      },
       "receiptWithBrokerAndReferences": {
         "$ref": "./receipt/receipt.examples.json#/withBrokerAndReferences"
       },
-      "receiptUndocumented": {
-        "$ref": "./receipt/receipt.examples.json#/undocumented"
+      "undocumentedReceiptWithReason": {
+        "$ref": "./undocumented-receipt/undocumented-receipt.examples.json#/withReason"
       },
       "requestHousehold": {
         "$ref": "./request/request.examples.json#/household"
@@ -130,9 +130,6 @@
       "historyDeliveryHazardous": {
         "$ref": "./history/history.examples.json#/deliveryHazardous"
       },
-      "historyDeliveryUndocumentedReceipt": {
-        "$ref": "./history/history.examples.json#/deliveryUndocumentedReceipt"
-      },
       "historyReceiptWithBrokerAndReferences": {
         "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferences"
       },
@@ -142,8 +139,8 @@
       "historyReceiptWithBrokerAndReferencesCancelled": {
         "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferencesCancelled"
       },
-      "historyReceiptUndocumented": {
-        "$ref": "./history/history.examples.json#/receiptUndocumented"
+      "historyUndocumentedReceiptWithReason": {
+        "$ref": "./history/history.examples.json#/undocumentedReceiptWithReason"
       }
     }
   }

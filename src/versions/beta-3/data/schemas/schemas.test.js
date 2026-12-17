@@ -74,7 +74,8 @@ describe('DB schemas', () => {
       'history',
       'movement',
       'receipt',
-      'request'
+      'request',
+      'undocumented-receipt'
     ])
   })
 
@@ -238,8 +239,15 @@ describe('openapi.json', () => {
 describe('every API request example, stored through its data module', () => {
   const client = new MongoClient(process.env.MONGO_URI)
   const db = client.db('beta-3-data-round-trip-test')
-  const { requests, history, movements, collections, deliveries, receipts } =
-    version
+  const {
+    requests,
+    history,
+    movements,
+    collections,
+    deliveries,
+    receipts,
+    undocumentedReceipts
+  } = version
   const sender = {
     orgId: 'org',
     clientId: 'client',
@@ -314,7 +322,15 @@ describe('every API request example, stored through its data module', () => {
     await db.dropDatabase()
     await syncDataSchemas(
       db,
-      [requests, history, movements, collections, deliveries, receipts],
+      [
+        requests,
+        history,
+        movements,
+        collections,
+        deliveries,
+        receipts,
+        undocumentedReceipts
+      ],
       version.logger
     )
   })
@@ -415,29 +431,53 @@ describe('every API request example, stored through its data module', () => {
     }
   )
 
-  describe.each([
-    ...apiExamples('receipt/receipt'),
-    ...apiExamples('receipt/receipt-undocumented').map(([name, example]) => [
-      `undocumented ${name}`,
-      example
-    ])
-  ])('receipt: %s', (name, { value }) => {
-    test('is stored as sent', async () => {
-      const deliveryId = `receipt-${name}`
+  describe.each(apiExamples('receipt/receipt'))(
+    'receipt: %s',
+    (name, { value }) => {
+      test('is stored as sent', async () => {
+        const deliveryId = `receipt-${name}`
+        const route = {
+          path: '/beta-3/deliveries/{deliveryId}/receipt',
+          params: { deliveryId }
+        }
 
-      const route = name.startsWith('undocumented')
-        ? { path: '/beta-3/receipts' }
-        : {
-            path: '/beta-3/deliveries/{deliveryId}/receipt',
-            params: { deliveryId }
-          }
+        await store(deliveryId, route, value, (envelope, options) =>
+          receipts.createReceiptRecord(db, { ...envelope, deliveryId }, options)
+        )
 
-      await store(deliveryId, route, value, (envelope, options) =>
-        receipts.createReceiptRecord(db, { ...envelope, deliveryId }, options)
-      )
+        expect(await storedPayload(receipts, { deliveryId })).toEqual(value)
+        await expectCreatedHistory(receipts, 'receipt', { deliveryId })
+      })
+    }
+  )
 
-      expect(await storedPayload(receipts, { deliveryId })).toEqual(value)
-      await expectCreatedHistory(receipts, 'receipt', { deliveryId })
-    })
-  })
+  describe.each(apiExamples('receipt/undocumented-receipt'))(
+    'undocumented receipt: %s',
+    (name, { value }) => {
+      test('is stored as sent', async () => {
+        const undocumentedReceiptId = `undocumented-receipt-${name}`
+
+        await store(
+          undocumentedReceiptId,
+          { path: '/beta-3/receipts' },
+          value,
+          (envelope, options) =>
+            undocumentedReceipts.createUndocumentedReceiptRecord(
+              db,
+              { ...envelope, undocumentedReceiptId },
+              options
+            )
+        )
+
+        expect(
+          await storedPayload(undocumentedReceipts, { undocumentedReceiptId })
+        ).toEqual(value)
+        await expectCreatedHistory(
+          undocumentedReceipts,
+          'undocumented-receipt',
+          { undocumentedReceiptId }
+        )
+      })
+    }
+  )
 })

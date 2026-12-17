@@ -7,32 +7,14 @@ import {
   emptyIsNotProvided,
   notInFuture
 } from '#/common/validation/date-time-checks.js'
-import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
 import { findCurrentRequest, toMeta } from './current-request.js'
 import { findOwnReceipt, receiptJourney } from './find-own-receipt.js'
 
-/**
- * What differs between a Receipt recorded against a Delivery and an
- * undocumented one, for its `GET`, `PUT` and `DELETE`.
- *
- * @typedef {object} ReceiptKind
- * @property {string} path - the routes' path
- * @property {boolean} undocumented
- * @property {string} label - how the logs and notes name it
- * @property {string} journeyPrefix - before each journey step, e.g. `''` for
- * `receipt-updated`
- * @property {string} recordedBy - the `POST` that records it
- * @property {string} getResponse - the `GET`'s 200 schema
- * @property {string} updateResponse - the `PUT`'s 200 schema
- * @property {(version: object) => object} payload - the `PUT` body's
- * validation, as its `POST`'s
- */
+// The `GET`, `PUT` and `DELETE` of a Receipt recorded against a Delivery. An
+// undocumented Receipt has its own, at `/receipts/{undocumentedReceiptId}`.
+const path = '/deliveries/{deliveryId}/receipt'
 
-const lookupFor = (kind, request, orgId) => ({
-  deliveryId: request.params.deliveryId,
-  orgId,
-  undocumented: kind.undocumented
-})
+const receiptDateTime = ['receiptDateTime']
 
 const commonOptions = (version) => ({
   validate: {
@@ -45,21 +27,27 @@ const commonOptions = (version) => ({
   }
 })
 
+const lookupFor = (request, orgId) => ({
+  deliveryId: request.params.deliveryId,
+  orgId
+})
+
 /**
  * `GET` a Receipt: its latest body, in the shape `PUT` accepts, with its
  * revision and when it was last changed.
- *
- * @param {ReceiptKind} kind
  */
-const getReceiptRoute = (kind) => (version) => ({
+export const getReceipt = (version) => ({
   method: 'GET',
-  path: kind.path,
+  path,
   options: {
-    description: `Get ${kind.label}`,
-    notes: `Returns the latest version of ${kind.label} the organisation recorded, in the shape \`PUT\` accepts, with its revision and when it was last changed. Another organisation’s Receipt, or one of the other kind, is a 404, as for an ID that has not been issued; a Delivery of the organisation’s with none recorded, or whose Receipt was cancelled, is a 404 saying none has been recorded.`,
+    description: 'Get a receipt',
+    notes:
+      'Returns the latest version of a receipt the organisation recorded, in the shape `PUT` accepts, with its revision and when it was last changed. Another organisation’s Receipt is a 404, as for an ID that has not been issued; a Delivery of the organisation’s with none recorded, or whose Receipt was cancelled, is a 404 saying none has been recorded.',
     validate: commonOptions(version).validate,
     response: {
-      status: { 200: version.validators.response(kind.getResponse) }
+      status: {
+        200: version.validators.response('receipt/get-receipt-response')
+      }
     }
   },
   handler: betaHandler(version, async (context) => {
@@ -68,7 +56,7 @@ const getReceiptRoute = (kind) => (version) => ({
     const { receipt } = await findOwnReceipt(
       version,
       request.db,
-      lookupFor(kind, request, orgId)
+      lookupFor(request, orgId)
     )
     const currentRequest = await findCurrentRequest(
       version,
@@ -86,26 +74,31 @@ const getReceiptRoute = (kind) => (version) => ({
 /**
  * `PUT` a Receipt: replaces its whole body, as a new revision, unless it's
  * the body it already has.
- *
- * @param {ReceiptKind} kind
  */
-const updateReceiptRoute = (kind) => (version) => {
+export const updateReceipt = (version) => {
   const { validate, app } = commonOptions(version)
 
   return {
     method: 'PUT',
-    path: kind.path,
+    path,
     options: {
-      description: `Correct ${kind.label}`,
-      notes: `Replaces the whole Receipt, validated as \`${kind.recordedBy}\` is, giving the reason in an \`x-reason\` header. The same data again changes nothing.`,
-      app: { ...app, journeyStep: `${kind.journeyPrefix}receipt-updated` },
+      description: 'Correct a receipt',
+      notes:
+        'Replaces the whole Receipt, validated as `POST /deliveries/{deliveryId}/receipt` is, giving the reason in an `x-reason` header. The same data again changes nothing.',
+      app: { ...app, journeyStep: 'receipt-updated' },
       validate: {
         ...validate,
         headers: validateReasonHeader(version.validators),
-        payload: kind.payload(version)
+        payload: withPayloadChecks(
+          version.validators.request('receipt/receipt'),
+          emptyIsNotProvided(receiptDateTime),
+          notInFuture(receiptDateTime)
+        )
       },
       response: {
-        status: { 200: version.validators.response(kind.updateResponse) }
+        status: {
+          200: version.validators.response('receipt/update-receipt-response')
+        }
       }
     },
     handler: betaHandler(version, async (context) => {
@@ -116,7 +109,7 @@ const updateReceiptRoute = (kind) => (version) => {
       const { receipt: current, movementIds } = await findOwnReceipt(
         version,
         request.db,
-        lookupFor(kind, request, orgId)
+        lookupFor(request, orgId)
       )
       const currentRequest = await findCurrentRequest(
         version,
@@ -146,12 +139,12 @@ const updateReceiptRoute = (kind) => (version) => {
         )
         logger.info(
           { deliveryId, revision },
-          `Successfully updated ${kind.label} for delivery ${deliveryId} to revision ${revision}`
+          `Successfully updated a receipt for delivery ${deliveryId} to revision ${revision}`
         )
       }
 
       return respond(null, {
-        message: `Successfully updated ${kind.label}`,
+        message: 'Successfully updated a receipt',
         journey: receiptJourney(movementIds, deliveryId)
       })
     })
@@ -161,19 +154,18 @@ const updateReceiptRoute = (kind) => (version) => {
 /**
  * `DELETE` a Receipt: cancels it, removing it but keeping its request and
  * history. Its Delivery is untouched.
- *
- * @param {ReceiptKind} kind
  */
-const cancelReceiptRoute = (kind) => (version) => {
+export const cancelReceipt = (version) => {
   const { validate, app } = commonOptions(version)
 
   return {
     method: 'DELETE',
-    path: kind.path,
+    path,
     options: {
-      description: `Cancel ${kind.label}`,
-      notes: `Cancels the Receipt, giving the reason in an \`x-reason\` header. It is removed, keeping its request and history, so its \`GET\`, \`PUT\` and \`DELETE\` are then a 404, as if none had been recorded.`,
-      app: { ...app, journeyStep: `${kind.journeyPrefix}receipt-cancelled` },
+      description: 'Cancel a receipt',
+      notes:
+        'Cancels the Receipt, giving the reason in an `x-reason` header. It is removed, keeping its request and history, so its `GET`, `PUT` and `DELETE` are then a 404, as if none had been recorded.',
+      app: { ...app, journeyStep: 'receipt-cancelled' },
       validate: {
         ...validate,
         headers: validateReasonHeader(version.validators),
@@ -188,7 +180,7 @@ const cancelReceiptRoute = (kind) => (version) => {
       const { receipt: current, movementIds } = await findOwnReceipt(
         version,
         request.db,
-        lookupFor(kind, request, orgId)
+        lookupFor(request, orgId)
       )
 
       const { revision } = await record((session) =>
@@ -202,58 +194,13 @@ const cancelReceiptRoute = (kind) => (version) => {
 
       logger.info(
         { deliveryId, revision },
-        `Successfully cancelled ${kind.label} for delivery ${deliveryId}`
+        `Successfully cancelled a receipt for delivery ${deliveryId}`
       )
 
       return respond(undefined, {
-        message: `Successfully cancelled ${kind.label}`,
+        message: 'Successfully cancelled a receipt',
         journey: receiptJourney(movementIds, deliveryId)
       })
     })
   }
 }
-
-const receiptDateTime = ['receiptDateTime']
-
-/** @type {ReceiptKind} A Receipt recorded against a Delivery */
-const documented = {
-  path: '/deliveries/{deliveryId}/receipt',
-  undocumented: false,
-  label: 'a receipt',
-  journeyPrefix: '',
-  recordedBy: 'POST /deliveries/{deliveryId}/receipt',
-  getResponse: 'receipt/get-receipt-response',
-  updateResponse: 'receipt/update-receipt-response',
-  payload: (version) =>
-    withPayloadChecks(
-      version.validators.request('receipt/receipt'),
-      emptyIsNotProvided(receiptDateTime),
-      notInFuture(receiptDateTime)
-    )
-}
-
-/** @type {ReceiptKind} A Receipt recorded with `POST /receipts` */
-const undocumented = {
-  path: '/receipts/{deliveryId}',
-  undocumented: true,
-  label: 'an undocumented receipt',
-  journeyPrefix: 'undocumented-',
-  recordedBy: 'POST /receipts',
-  getResponse: 'receipt/get-receipt-undocumented-response',
-  updateResponse: 'receipt/update-receipt-undocumented-response',
-  payload: (version) =>
-    withPayloadChecks(
-      version.validators.request('receipt/receipt-undocumented'),
-      wasteReferenceDataChecks,
-      emptyIsNotProvided(receiptDateTime),
-      notInFuture(receiptDateTime)
-    )
-}
-
-export const getReceipt = getReceiptRoute(documented)
-export const updateReceipt = updateReceiptRoute(documented)
-export const cancelReceipt = cancelReceiptRoute(documented)
-
-export const getReceiptUndocumented = getReceiptRoute(undocumented)
-export const updateReceiptUndocumented = updateReceiptRoute(undocumented)
-export const cancelReceiptUndocumented = cancelReceiptRoute(undocumented)

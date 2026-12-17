@@ -13,6 +13,7 @@ import { historyData } from './data/history.js'
 import { movementData } from './data/movements.js'
 import { receiptData } from './data/receipts.js'
 import { requestData } from './data/requests.js'
+import { undocumentedReceiptData } from './data/undocumented-receipts.js'
 import { cancelCollection } from './routes/cancel-collection.js'
 import { cancelMovement } from './routes/cancel-movement.js'
 import { createMovement } from './routes/create-movement.js'
@@ -21,15 +22,15 @@ import { getMovement } from './routes/get-movement.js'
 import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
-import { recordReceiptUndocumented } from './routes/record-receipt-undocumented.js'
+import { recordUndocumentedReceipt } from './routes/record-undocumented-receipt.js'
 import {
   cancelReceipt,
-  cancelReceiptUndocumented,
   getReceipt,
-  getReceiptUndocumented,
-  updateReceipt,
-  updateReceiptUndocumented
+  updateReceipt
 } from './routes/receipt-routes.js'
+import { cancelUndocumentedReceipt } from './routes/cancel-undocumented-receipt.js'
+import { getUndocumentedReceipt } from './routes/get-undocumented-receipt.js'
+import { updateUndocumentedReceipt } from './routes/update-undocumented-receipt.js'
 import { updateCollection } from './routes/update-collection.js'
 import { updateMovement } from './routes/update-movement.js'
 import { validators } from './schemas/validators.js'
@@ -81,7 +82,14 @@ export const version = {
   deliveries: deliveryData(
     store('deliveries', 'delivery', dataSchemas.delivery)
   ),
-  receipts: receiptData(store('receipts', 'receipt', dataSchemas.receipt))
+  receipts: receiptData(store('receipts', 'receipt', dataSchemas.receipt)),
+  undocumentedReceipts: undocumentedReceiptData(
+    store(
+      'undocumented-receipts',
+      'undocumented-receipt',
+      dataSchemas['undocumented-receipt']
+    )
+  )
 }
 
 const routes = [
@@ -98,10 +106,10 @@ const routes = [
   getReceipt,
   updateReceipt,
   cancelReceipt,
-  recordReceiptUndocumented,
-  getReceiptUndocumented,
-  updateReceiptUndocumented,
-  cancelReceiptUndocumented
+  recordUndocumentedReceipt,
+  getUndocumentedReceipt,
+  updateUndocumentedReceipt,
+  cancelUndocumentedReceipt
 ]
 
 /**
@@ -122,7 +130,8 @@ export const beta3 = {
           version.movements,
           version.collections,
           version.deliveries,
-          version.receipts
+          version.receipts,
+          version.undocumentedReceipts
         ],
         version.logger
       )

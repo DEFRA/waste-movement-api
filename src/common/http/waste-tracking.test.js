@@ -1,7 +1,11 @@
 import Hapi from '@hapi/hapi'
 import { config } from '#/config.js'
 import { createWasteTrackingStub } from '#test/integration/helpers/waste-tracking-stub.js'
-import { createDeliveryId, createMovementId } from './waste-tracking.js'
+import {
+  createDeliveryId,
+  createMovementId,
+  createUndocumentedReceiptId
+} from './waste-tracking.js'
 
 const wasteTrackingIdPattern = /^\d{2}[A-Z0-9]{6,7}$/
 
@@ -26,7 +30,8 @@ describe('waste-tracking-id-backend client', () => {
 
   test.each([
     ['createMovementId', createMovementId],
-    ['createDeliveryId', createDeliveryId]
+    ['createDeliveryId', createDeliveryId],
+    ['createUndocumentedReceiptId', createUndocumentedReceiptId]
   ])('%s mints an ID from GET /next', async (_name, mint) => {
     await expect(mint()).resolves.toMatch(wasteTrackingIdPattern)
   })

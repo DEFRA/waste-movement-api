@@ -13,10 +13,10 @@ import {
   longText
 } from '../test-helpers.js'
 
-const validateAjv = validatorFor('receipt/receipt-undocumented.schema.json')
+const validateAjv = validatorFor('receipt/undocumented-receipt.schema.json')
 const reasonForNoDeliveryId = 'No delivery'
 
-describe('receipt-undocumented schema', () => {
+describe('undocumented-receipt schema', () => {
   const brokerOrDealer = { isPresent: true, items: [brokerOrDealerEntry] }
   // A receipt needs at least one treatment on every waste item.
   const receiptWasteItem = { ...wasteItem, treatments: [treatment] }
@@ -498,7 +498,7 @@ describe('receipt-undocumented schema', () => {
 
   // When hazardous waste needs a consignment note is checked by
   // common/helpers/waste-reference-data-checks.js, not this schema — its business
-  // scenarios are in routes/record-receipt-undocumented.test.js.
+  // scenarios are in routes/record-undocumented-receipt.test.js.
   // The note's own rules are in consignment-note.test.js; these confirm the
   // $ref is live.
   describe('consignmentNote', () => {

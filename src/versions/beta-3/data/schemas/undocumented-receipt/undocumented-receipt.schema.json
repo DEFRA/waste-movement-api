@@ -1,0 +1,39 @@
+{
+  "title": "Undocumented Receipt",
+  "description": "A Receipt with no prior Delivery, as stored in `beta-3-g<N>-undocumented-receipts` for `POST /receipts`, and changed by its `PUT /receipts/{undocumentedReceiptId}`. Its `DELETE` removes it, its request and history kept. It refers to no Delivery or Movement.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "_id",
+    "orgId",
+    "requestId",
+    "revision",
+    "createdAt",
+    "updatedAt",
+    "undocumentedReceiptId"
+  ],
+  "properties": {
+    "_id": {
+      "$ref": "../common/envelope.schema.json#/properties/_id"
+    },
+    "orgId": {
+      "$ref": "../common/envelope.schema.json#/properties/orgId"
+    },
+    "requestId": {
+      "$ref": "../common/envelope.schema.json#/properties/requestId"
+    },
+    "revision": {
+      "$ref": "../common/envelope.schema.json#/properties/revision"
+    },
+    "createdAt": {
+      "$ref": "../common/envelope.schema.json#/properties/createdAt"
+    },
+    "updatedAt": {
+      "$ref": "../common/envelope.schema.json#/properties/updatedAt"
+    },
+    "undocumentedReceiptId": {
+      "type": "string",
+      "description": "The undocumented receipt ID `POST /receipts` minted and returned. Unique: minted once, so a cancelled one is never recorded again."
+    }
+  }
+}

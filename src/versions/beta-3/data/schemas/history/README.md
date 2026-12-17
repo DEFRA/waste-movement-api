@@ -36,9 +36,10 @@ in `requests`.
   `movementId`, its Deliveries by `movementIds`, and their Receipts by those Deliveries'
   `deliveryId`s, not from the Movement's history.
 - **Documents created as a direct result of a request are still recorded under that request.**
-  `POST /deliveries` splits one submission into several Deliveries, and `POST /receipts` creates an
-  empty Delivery. Each gets a `created` entry with the user's `requestId`, so every revision of every
-  document has an entry.
+  `POST /deliveries` splits one submission into several Deliveries. Each gets a `created` entry with
+  the user's `requestId`, so every revision of every document has an entry.
+- **An undocumented Receipt is an entity of its own** (`undocumented-receipt`), with no Delivery or
+  Movement: `POST /receipts` creates only it.
 
 ## What an entry holds
 
@@ -48,7 +49,7 @@ why. It holds no entity state, and no actor: who sent the request (`orgId`, `cli
 
 | Field        | Is                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------ |
-| `entityType` | `movement`, `collection`, `delivery` or `receipt`                                    |
+| `entityType` | `movement`, `collection`, `delivery`, `receipt` or `undocumented-receipt`            |
 | `entityId`   | the live document's `_id`, not its public ID: a `deliveryId` can repeat              |
 | `revision`   | the live document's `revision` after this change; unique per document                |
 | `action`     | `created` by a `POST`, `updated` by a `PUT`, `cancelled` by a `DELETE`               |
@@ -61,19 +62,21 @@ is always its latest entry's, and its `requestId` stays that of the request that
 
 ## What a request writes
 
-| Request                                                    | Live documents                          | History entries                               |
-| ---------------------------------------------------------- | --------------------------------------- | --------------------------------------------- |
-| `POST /movements`                                          | 1 movement                              | 1 `movement / created`                        |
-| `POST /movements/{id}/collection`                          | 1 collection (movement untouched)       | 1 `collection / created`                      |
-| `POST /deliveries` (n hazardous + any non-hazardous)       | 1 delivery per group                    | 1 `delivery / created` each, same `requestId` |
-| `POST /deliveries/{id}/receipt`                            | 1 receipt (delivery untouched)          | 1 `receipt / created`                         |
-| `POST /receipts` (undocumented)                            | 1 empty delivery + 1 receipt            | `delivery / created` + `receipt / created`    |
-| `PUT /movements/{id}`                                      | 1 movement, next revision               | 1 `movement / updated`                        |
-| `DELETE /movements/{id}`                                   | 1 movement, marked `isCancelled`        | 1 `movement / cancelled`                      |
-| `PUT /movements/{id}/collection`                           | 1 collection, next revision             | 1 `collection / updated`                      |
-| `DELETE /movements/{id}/collection`                        | 1 collection, removed                   | 1 `collection / cancelled`                    |
-| `PUT /deliveries/{id}/receipt`, `PUT /receipts/{id}`       | 1 receipt, next revision                | 1 `receipt / updated`                         |
-| `DELETE /deliveries/{id}/receipt`, `DELETE /receipts/{id}` | 1 receipt, removed (delivery untouched) | 1 `receipt / cancelled`                       |
+| Request                                              | Live documents                          | History entries                               |
+| ---------------------------------------------------- | --------------------------------------- | --------------------------------------------- |
+| `POST /movements`                                    | 1 movement                              | 1 `movement / created`                        |
+| `POST /movements/{id}/collection`                    | 1 collection (movement untouched)       | 1 `collection / created`                      |
+| `POST /deliveries` (n hazardous + any non-hazardous) | 1 delivery per group                    | 1 `delivery / created` each, same `requestId` |
+| `POST /deliveries/{id}/receipt`                      | 1 receipt (delivery untouched)          | 1 `receipt / created`                         |
+| `POST /receipts` (undocumented)                      | 1 undocumented receipt                  | 1 `undocumented-receipt / created`            |
+| `PUT /movements/{id}`                                | 1 movement, next revision               | 1 `movement / updated`                        |
+| `DELETE /movements/{id}`                             | 1 movement, marked `isCancelled`        | 1 `movement / cancelled`                      |
+| `PUT /movements/{id}/collection`                     | 1 collection, next revision             | 1 `collection / updated`                      |
+| `DELETE /movements/{id}/collection`                  | 1 collection, removed                   | 1 `collection / cancelled`                    |
+| `PUT /deliveries/{id}/receipt`                       | 1 receipt, next revision                | 1 `receipt / updated`                         |
+| `DELETE /deliveries/{id}/receipt`                    | 1 receipt, removed (delivery untouched) | 1 `receipt / cancelled`                       |
+| `PUT /receipts/{id}`                                 | 1 undocumented receipt, next revision   | 1 `undocumented-receipt / updated`            |
+| `DELETE /receipts/{id}`                              | 1 undocumented receipt, removed         | 1 `undocumented-receipt / cancelled`          |
 
 A resubmission answered from what's already stored (`insertOnce`), or a `409`, aborts the
 transaction. It leaves no history, just as it leaves no request. Nor does a `PUT` sending the

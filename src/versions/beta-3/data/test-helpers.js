@@ -52,19 +52,13 @@ export const receiptPayload = {
 }
 
 // A whole, valid `POST /receipts` body, for tests that read it back
-export const receiptUndocumentedPayload = {
+export const undocumentedReceiptPayload = {
   reasonForNoDeliveryId: 'No delivery was recorded prior to receipt.',
   receiptDateTime,
   carrier,
   receiver,
   wasteItems: [{ ...wasteItem, treatments: [treatment] }]
 }
-
-// The path a Receipt's `PUT` and `DELETE` are stored with, by its kind
-const receiptPath = (undocumented) =>
-  undocumented
-    ? '/beta-3/receipts/{deliveryId}'
-    : '/beta-3/deliveries/{deliveryId}/receipt'
 
 // Each seeded request has its own ID, as the requests collection's unique
 // index needs
@@ -127,42 +121,31 @@ export const storeMovements = (
   )
 
 /**
- * Stores a Delivery: of the given Movements, as `POST /deliveries` would, or
- * of none, as for an undocumented Receipt, with its request.
+ * Stores a Delivery of the given Movements, as `POST /deliveries` would,
+ * with its request.
  *
  * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
  * @param {string} deliveryId
- * @param {string[]} [movementIds]
+ * @param {string[]} [movementIds] - at least one, as `POST /deliveries`
+ * needs: one Movement by default
  * @param {{ orgId?: string }} [options] - the organisation recording it
  */
 export const storeDelivery = (
   { db, mongoClient },
   deliveryId,
-  movementIds = [],
+  movementIds = ['25HRA0B2'],
   { orgId = forwardedOrganisationId } = {}
 ) => {
-  const request = seededRequest(
-    orgId,
-    movementIds.length === 0 ? '/beta-3/receipts' : '/beta-3/deliveries',
-    movementIds.length === 0
-      ? { reasonForNoDeliveryId: 'No delivery was recorded' }
-      : { movementIds }
-  )
+  const request = seededRequest(orgId, '/beta-3/deliveries', { movementIds })
   const envelope = { orgId: request.orgId, requestId: request.requestId }
 
   return recordRequest(mongoClient, db, version.requests, request, (session) =>
-    movementIds.length === 0
-      ? version.deliveries.createUndocumentedDeliveryRecord(
-          db,
-          { ...envelope, deliveryId, payload: request.payload },
-          { session }
-        )
-      : version.deliveries.createDeliveryRecords(
-          db,
-          envelope,
-          [{ deliveryId, movementIds, wasteType: 'NON_HAZARDOUS' }],
-          { session }
-        )
+    version.deliveries.createDeliveryRecords(
+      db,
+      envelope,
+      [{ deliveryId, movementIds, wasteType: 'NON_HAZARDOUS' }],
+      { session }
+    )
   )
 }
 
@@ -427,57 +410,44 @@ export const storeReceipt = (
 }
 
 /**
- * Stores an undocumented Receipt, as `POST /receipts` would: its empty
- * Delivery and the Receipt, under one request.
+ * Stores an undocumented Receipt, as `POST /receipts` would, with its request.
  *
  * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
- * @param {string} deliveryId - the ID `POST /receipts` would have minted
+ * @param {string} undocumentedReceiptId - the ID `POST /receipts` would have
+ * minted
  * @param {{ payload?: object, orgId?: string }} [options] - the body sent,
- * receiptUndocumentedPayload by default, and the organisation recording it
- * @returns {Promise<object>} the stored Receipt
+ * undocumentedReceiptPayload by default, and the organisation recording it
+ * @returns {Promise<object>} the stored document
  */
 export const storeUndocumentedReceipt = (
   { db, mongoClient },
-  deliveryId,
-  { payload = receiptUndocumentedPayload, orgId = forwardedOrganisationId } = {}
+  undocumentedReceiptId,
+  { payload = undocumentedReceiptPayload, orgId = forwardedOrganisationId } = {}
 ) => {
   const request = seededRequest(orgId, '/beta-3/receipts', payload)
-  const envelope = { orgId, requestId: request.requestId }
 
-  return recordRequest(
-    mongoClient,
-    db,
-    version.requests,
-    request,
-    async (session) => {
-      await version.deliveries.createUndocumentedDeliveryRecord(
-        db,
-        { ...envelope, deliveryId, payload },
-        { session }
-      )
-      return version.receipts.createReceiptRecord(
-        db,
-        { ...envelope, deliveryId },
-        { session }
-      )
-    }
+  return recordRequest(mongoClient, db, version.requests, request, (session) =>
+    version.undocumentedReceipts.createUndocumentedReceiptRecord(
+      db,
+      { undocumentedReceiptId, orgId, requestId: request.requestId },
+      { session }
+    )
   )
 }
 
-// A change to a stored Receipt, as its `PUT` or `DELETE` would make it: its
-// request, and the change `write` makes under it
+// A change to a stored Receipt of either kind, as its `PUT` or `DELETE` would
+// make it: its request, and the change `write` makes under it
 const changeReceipt = (
   { db, mongoClient },
-  deliveryId,
-  { method, payload, undocumented },
+  kind,
+  id,
+  { method, payload },
   write
 ) => {
-  const request = seededRequest(
-    forwardedOrganisationId,
-    receiptPath(undocumented),
-    payload,
-    { method, params: { deliveryId } }
-  )
+  const request = seededRequest(forwardedOrganisationId, kind.path, payload, {
+    method,
+    params: { [kind.idParam]: id }
+  })
 
   return recordRequest(
     mongoClient,
@@ -485,34 +455,42 @@ const changeReceipt = (
     version.requests,
     request,
     async (session) =>
-      write(
-        await version.receipts.findReceiptRecord(db, deliveryId),
-        request.requestId,
-        { session }
-      )
+      write(await kind.find(db, id), request.requestId, { session })
   )
 }
 
+const documented = {
+  entityType: 'receipt',
+  path: '/beta-3/deliveries/{deliveryId}/receipt',
+  idParam: 'deliveryId',
+  find: (db, deliveryId) => version.receipts.findReceiptRecord(db, deliveryId)
+}
+
+const undocumented = {
+  entityType: 'undocumented-receipt',
+  path: '/beta-3/receipts/{undocumentedReceiptId}',
+  idParam: 'undocumentedReceiptId',
+  find: (db, undocumentedReceiptId) =>
+    version.undocumentedReceipts.findUndocumentedReceiptRecord(
+      db,
+      undocumentedReceiptId
+    )
+}
+
 /**
- * Corrects a stored Receipt, as its `PUT` would.
+ * Corrects a stored Receipt, as `PUT /deliveries/{deliveryId}/receipt` would.
  *
  * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
  * @param {string} deliveryId
  * @param {object} payload - the body sent
- * @param {{ undocumented?: boolean }} [kind] - an undocumented Receipt's, at
- * `PUT /receipts/{deliveryId}`
  * @returns {Promise<object>} the document as the update left it
  */
-export const storeReceiptUpdate = (
-  server,
-  deliveryId,
-  payload,
-  { undocumented = false } = {}
-) =>
+export const storeReceiptUpdate = (server, deliveryId, payload) =>
   changeReceipt(
     server,
+    documented,
     deliveryId,
-    { method: 'PUT', payload, undocumented },
+    { method: 'PUT', payload },
     (current, requestId, options) =>
       version.receipts.updateReceiptRecord(
         server.db,
@@ -523,23 +501,19 @@ export const storeReceiptUpdate = (
   )
 
 /**
- * Cancels a stored Receipt, as its `DELETE` would, removing it.
+ * Cancels a stored Receipt, as `DELETE /deliveries/{deliveryId}/receipt`
+ * would, removing it.
  *
  * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
  * @param {string} deliveryId
- * @param {{ undocumented?: boolean }} [kind] - an undocumented Receipt's, at
- * `DELETE /receipts/{deliveryId}`
  * @returns {Promise<object>} its last revision, as the cancellation left it
  */
-export const storeReceiptCancellation = (
-  server,
-  deliveryId,
-  { undocumented = false } = {}
-) =>
+export const storeReceiptCancellation = (server, deliveryId) =>
   changeReceipt(
     server,
+    documented,
     deliveryId,
-    { method: 'DELETE', payload: null, undocumented },
+    { method: 'DELETE', payload: null },
     (current, requestId, options) =>
       version.receipts.cancelReceiptRecord(
         server.db,
@@ -550,18 +524,66 @@ export const storeReceiptCancellation = (
   )
 
 /**
- * A stored Receipt as the routes see it: its document, the body of the
- * request that left it as it is, and its history, oldest first.
+ * Corrects a stored undocumented Receipt, as
+ * `PUT /receipts/{undocumentedReceiptId}` would.
  *
- * @param {{ db: import('mongodb').Db }} server
- * @param {string} deliveryId
- * @returns {Promise<{ receipt: object, body: unknown, history: object[] }>}
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
+ * @param {string} undocumentedReceiptId
+ * @param {object} payload - the body sent
+ * @returns {Promise<object>} the document as the update left it
  */
-export const readReceipt = async ({ db }, deliveryId) => {
-  const receipt = await version.receipts.findReceiptRecord(db, deliveryId)
+export const storeUndocumentedReceiptUpdate = (
+  server,
+  undocumentedReceiptId,
+  payload
+) =>
+  changeReceipt(
+    server,
+    undocumented,
+    undocumentedReceiptId,
+    { method: 'PUT', payload },
+    (current, requestId, options) =>
+      version.undocumentedReceipts.updateUndocumentedReceiptRecord(
+        server.db,
+        current,
+        { requestId, reason: 'Classification corrected' },
+        options
+      )
+  )
+
+/**
+ * Cancels a stored undocumented Receipt, as
+ * `DELETE /receipts/{undocumentedReceiptId}` would, removing it.
+ *
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
+ * @param {string} undocumentedReceiptId
+ * @returns {Promise<object>} its last revision, as the cancellation left it
+ */
+export const storeUndocumentedReceiptCancellation = (
+  server,
+  undocumentedReceiptId
+) =>
+  changeReceipt(
+    server,
+    undocumented,
+    undocumentedReceiptId,
+    { method: 'DELETE', payload: null },
+    (current, requestId, options) =>
+      version.undocumentedReceipts.cancelUndocumentedReceiptRecord(
+        server.db,
+        current,
+        { requestId, reason: 'Receipt recorded by mistake.' },
+        options
+      )
+  )
+
+// A stored Receipt of either kind as the routes see it: its document, the
+// body of the request that left it as it is, and its history, oldest first
+const readStoredReceipt = async ({ db }, kind, id) => {
+  const receipt = await kind.find(db, id)
   const history = await version.history.findEntityHistory(
     db,
-    'receipt',
+    kind.entityType,
     receipt._id
   )
   const { requestId } = history.find(
@@ -573,33 +595,75 @@ export const readReceipt = async ({ db }, deliveryId) => {
 }
 
 /**
- * The two kinds of Receipt, for route tests that run each scenario for both:
- * one recorded against a Delivery of a Movement, and an undocumented one,
- * recorded with `POST /receipts` against the empty Delivery it creates.
+ * A stored Receipt as the routes see it: its document, the body of the
+ * request that left it as it is, and its history, oldest first.
+ *
+ * @param {{ db: import('mongodb').Db }} server
+ * @param {string} deliveryId
+ * @returns {Promise<{ receipt: object, body: unknown, history: object[] }>}
+ */
+export const readReceipt = (server, deliveryId) =>
+  readStoredReceipt(server, documented, deliveryId)
+
+/**
+ * A stored undocumented Receipt as the routes see it, as readReceipt.
+ *
+ * @param {{ db: import('mongodb').Db }} server
+ * @param {string} undocumentedReceiptId
+ * @returns {Promise<{ receipt: object, body: unknown, history: object[] }>}
+ */
+export const readUndocumentedReceipt = (server, undocumentedReceiptId) =>
+  readStoredReceipt(server, undocumented, undocumentedReceiptId)
+
+/**
+ * The two kinds of Receipt, for route tests that run the scenarios they
+ * share for both: one recorded against a Delivery of a Movement, at
+ * `/deliveries/{deliveryId}/receipt`, and an undocumented one, recorded with
+ * `POST /receipts` under an ID of its own, at
+ * `/receipts/{undocumentedReceiptId}`. Each is stored and served apart, so
+ * each says how it's stored, found and changed, and how a 404 reads.
  */
 export const receiptKinds = [
   {
     name: 'a Receipt recorded against a Delivery',
     undocumented: false,
+    entityType: 'receipt',
     url: (deliveryId) => `/beta-3/deliveries/${deliveryId}/receipt`,
-    path: '/beta-3/deliveries/{deliveryId}/receipt',
+    path: documented.path,
+    idParam: documented.idParam,
     payload: receiptPayload,
     corrected: { ...receiptPayload, receiptDateTime: '2026-01-15T15:00:00Z' },
+    // Its data access, and the names of its functions, so tests can spy on
+    // them
+    data: version.receipts,
+    find: documented.find,
+    findName: 'findReceiptRecord',
+    updateName: 'updateReceiptRecord',
+    cancelName: 'cancelReceiptRecord',
+    notRecognised: (deliveryId) => `Delivery ID not recognised: ${deliveryId}`,
+    // A cancelled one: its Delivery is still the organisation's
+    cancelledDetail: (deliveryId) =>
+      `No Receipt has been recorded for Delivery ${deliveryId}`,
     // Given they have recorded a Receipt, against their Delivery
     store: async (server, deliveryId, options) => {
       await storeDelivery(server, deliveryId, ['25HRA0B2'])
       return storeReceipt(server, deliveryId, options)
-    }
+    },
+    storeUpdate: storeReceiptUpdate,
+    storeCancellation: storeReceiptCancellation,
+    read: readReceipt
   },
   {
     name: 'an undocumented Receipt',
     undocumented: true,
-    url: (deliveryId) => `/beta-3/receipts/${deliveryId}`,
-    path: '/beta-3/receipts/{deliveryId}',
-    payload: receiptUndocumentedPayload,
+    entityType: 'undocumented-receipt',
+    url: (undocumentedReceiptId) => `/beta-3/receipts/${undocumentedReceiptId}`,
+    path: undocumented.path,
+    idParam: undocumented.idParam,
+    payload: undocumentedReceiptPayload,
     // Its waste items' classification corrected
     corrected: {
-      ...receiptUndocumentedPayload,
+      ...undocumentedReceiptPayload,
       wasteItems: [
         {
           ...wasteItem,
@@ -611,8 +675,21 @@ export const receiptKinds = [
         }
       ]
     },
+    data: version.undocumentedReceipts,
+    find: undocumented.find,
+    findName: 'findUndocumentedReceiptRecord',
+    updateName: 'updateUndocumentedReceiptRecord',
+    cancelName: 'cancelUndocumentedReceiptRecord',
+    notRecognised: (undocumentedReceiptId) =>
+      `Undocumented receipt ID not recognised: ${undocumentedReceiptId}`,
+    // A cancelled one is removed, with nothing left to say it existed
+    cancelledDetail: (undocumentedReceiptId) =>
+      `Undocumented receipt ID not recognised: ${undocumentedReceiptId}`,
     // Given they have recorded an undocumented Receipt
-    store: (server, deliveryId, options) =>
-      storeUndocumentedReceipt(server, deliveryId, options)
+    store: (server, undocumentedReceiptId, options) =>
+      storeUndocumentedReceipt(server, undocumentedReceiptId, options),
+    storeUpdate: storeUndocumentedReceiptUpdate,
+    storeCancellation: storeUndocumentedReceiptCancellation,
+    read: readUndocumentedReceipt
   }
 ]

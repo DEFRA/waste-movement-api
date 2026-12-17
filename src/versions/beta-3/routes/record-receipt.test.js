@@ -16,10 +16,12 @@ import {
   carrier,
   receiver,
   physicalDetails,
-  treatment,
-  wasteItem
+  treatment
 } from '../schemas/test-helpers.js'
-import { storeDelivery } from '../data/test-helpers.js'
+import {
+  storeDelivery,
+  storeUndocumentedReceipt
+} from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
@@ -91,6 +93,9 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
   test.beforeEach(async ({ server }) => {
     await server.db.collection(collectionName('deliveries')).deleteMany({})
     await server.db.collection(collectionName('receipts')).deleteMany({})
+    await server.db
+      .collection(collectionName('undocumented-receipts'))
+      .deleteMany({})
 
     await server.db.collection(collectionName('requests')).deleteMany({})
     await server.db.collection(collectionName('history')).deleteMany({})
@@ -255,24 +260,12 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
     ).toBeNull()
   })
 
-  test('returns a 409 for the delivery an undocumented receipt created', async ({
+  test("returns a 404 for an undocumented receipt's ID, as it is not a Delivery", async ({
     server
   }) => {
-    const undocumented = await server.inject({
-      method: 'POST',
-      url: `/${apiVersion}/receipts`,
-      payload: {
-        receiptDateTime,
-        reasonForNoDeliveryId: 'No delivery was recorded',
-        carrier,
-        receiver,
-        wasteItems: [{ ...wasteItem, treatments }]
-      },
-      headers: tracedAuthHeaders
-    })
-    expect(undocumented.statusCode).toEqual(HTTP_STATUS.CREATED)
+    await storeUndocumentedReceipt(server, deliveryId)
 
-    const { statusCode } = await server.inject({
+    const { statusCode, result } = await server.inject({
       method: 'POST',
       url,
       payload: {
@@ -282,10 +275,16 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
         physicalDetails,
         treatments
       },
-      headers: { ...tracedAuthHeaders, 'x-cdp-request-id': secondTraceId }
+      headers: tracedAuthHeaders
     })
 
-    expect(statusCode).toEqual(HTTP_STATUS.CONFLICT)
+    expect(statusCode).toEqual(HTTP_STATUS.NOT_FOUND)
+    expect(result.detail).toEqual(
+      `No delivery exists with delivery ID: ${deliveryId}`
+    )
+    expect(
+      await server.db.collection(collectionName('receipts')).countDocuments()
+    ).toBe(0)
   })
 
   test('returns a 500 when persisting the receipt fails for another reason', async ({

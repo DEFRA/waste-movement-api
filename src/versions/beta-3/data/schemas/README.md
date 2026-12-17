@@ -12,6 +12,7 @@ movement/movement.schema.json      the stored shape of beta-3-g<N>-movements
 movement/movement.indexes.json     its indexes
 movement/movement.examples.json    stored documents, as relaxed Extended JSON ($oid, $date, $binary)
 collection/ delivery/ receipt/     likewise
+undocumented-receipt/              likewise
 openapi.json                       all of the above in one document, with no endpoints, to browse
 ```
 
@@ -38,11 +39,10 @@ A request that stored nothing, such as a `409`, aborts it and isn't kept.
     Receipt's target is only in the URL, so without them the request wouldn't say what it was for.
   - It's kept apart from the entities because it may hold personal data, which can then be encrypted
     or given a retention period in one place, and because one request can create several entities,
-    e.g. the Deliveries one `POST /deliveries` records, or an undocumented Receipt and its empty
-    Delivery.
+    e.g. the Deliveries one `POST /deliveries` records.
 - **An entity's envelope**: `_id`, `orgId`, `requestId`, `revision`, `createdAt`, `updatedAt`.
   - `_id` is a generated ObjectId, internal and never exposed. An entity's public ID (`movementId`,
-    `deliveryId`) is a field of its own.
+    `deliveryId`, `undocumentedReceiptId`) is a field of its own.
   - `orgId` is the organisation the entity belongs to: the one whose request created it.
   - `requestId` is the `requestId` of the request that created the document: its trace ID. It never
     changes, so it links the documents one request created, e.g. the Deliveries one
@@ -68,19 +68,19 @@ A request that stored nothing, such as a `409`, aborts it and isn't kept.
 - **Business fields**: only what lookups and rules need. Each data module in [..](..) picks them
   explicitly from the request when it builds the document; nothing is copied wholesale.
 
-| Collection  | Business fields                                            | Read by                                                                      |
-| ----------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| requests    | `requestId` (unique)                                       | a second Collection or Receipt, to tell a resubmission from a conflict       |
-| movements   | `movementId` (unique), `isHazardous`, `isCancelled`        | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists |
-| collections | `movementId` (unique)                                      | its unique index: a Movement has one Collection at a time, a second is a 409 |
-| deliveries  | `deliveryId`, `movementIds[]`, `wasteType`                 | `POST /deliveries/{id}/receipt`, for its Movements                           |
-| receipts    | `deliveryId` (unique)                                      | its unique index: a Delivery has one Receipt at a time, a second is a 409    |
-| history     | `{ entityType, entityId, revision }` (unique), `requestId` | a document's history in order; everything one request changed                |
+| Collection            | Business fields                                            | Read by                                                                      |
+| --------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| requests              | `requestId` (unique)                                       | a second Collection or Receipt, to tell a resubmission from a conflict       |
+| movements             | `movementId` (unique), `isHazardous`, `isCancelled`        | `POST /deliveries`, to group them; `POST /movements/{id}/collection`, exists |
+| collections           | `movementId` (unique)                                      | its unique index: a Movement has one Collection at a time, a second is a 409 |
+| deliveries            | `deliveryId`, `movementIds[]`, `wasteType`                 | `POST /deliveries/{id}/receipt`, for its Movements                           |
+| receipts              | `deliveryId` (unique)                                      | its unique index: a Delivery has one Receipt at a time, a second is a 409    |
+| undocumented-receipts | `undocumentedReceiptId` (unique)                           | its routes, `/receipts/{undocumentedReceiptId}`                              |
+| history               | `{ entityType, entityId, revision }` (unique), `requestId` | a document's history in order; everything one request changed                |
 
 A delivery's `wasteType` isn't read back yet, but it's worked out from the Movements rather than
-sent, so it's the only record of how they were grouped. An undocumented Receipt's empty Delivery
-gets one too, from the waste items of its own request: any declaring hazardous properties makes it
-`HAZARDOUS`, the same rule as for a Movement. So every Delivery has all its fields.
+sent, so it's the only record of how they were grouped. An undocumented Receipt has no Delivery and
+no `wasteType`: its waste items, hazardous or not, are on its request.
 
 ## The requests collection
 

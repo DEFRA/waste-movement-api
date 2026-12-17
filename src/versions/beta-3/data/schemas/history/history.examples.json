@@ -189,25 +189,6 @@
       }
     }
   },
-  "deliveryUndocumentedReceipt": {
-    "summary": "The empty Delivery `POST /receipts` created, recorded under the user's request",
-    "value": {
-      "_id": {
-        "$oid": "6966b3a6c2f1a40b8e9d1a36"
-      },
-      "entityType": "delivery",
-      "entityId": {
-        "$oid": "6966b3a6c2f1a40b8e9d1a16"
-      },
-      "revision": 0,
-      "action": "created",
-      "requestId": "f5a6b7c8-93a4-4b5c-9e6f-7a8b9c0d1e2f",
-      "reason": "Created",
-      "createdAt": {
-        "$date": "2026-01-16T08:45:00Z"
-      }
-    }
-  },
   "receiptWithBrokerAndReferences": {
     "summary": "A Receipt created by `POST /deliveries/{deliveryId}/receipt`; its Delivery is untouched, so has no entry",
     "value": {
@@ -265,13 +246,13 @@
       }
     }
   },
-  "receiptUndocumented": {
-    "summary": "The undocumented Receipt created by the same `POST /receipts` as its empty Delivery",
+  "undocumentedReceiptWithReason": {
+    "summary": "An undocumented Receipt, created by `POST /receipts`",
     "value": {
       "_id": {
         "$oid": "6966b3a6c2f1a40b8e9d1a38"
       },
-      "entityType": "receipt",
+      "entityType": "undocumented-receipt",
       "entityId": {
         "$oid": "6966b3a6c2f1a40b8e9d1a18"
       },

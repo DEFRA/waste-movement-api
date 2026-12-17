@@ -7,29 +7,16 @@ import {
   collectionName as versionCollectionName,
   version
 } from '../index.js'
-import { hazardousWasteItem, wasteItem } from '../schemas/test-helpers.js'
 
 const collectionName = versionCollectionName('deliveries')
 
 const { deliveries: data } = version
-const {
-  findDeliveryMovementIds,
-  findDeliverySummary,
-  createDeliveryRecords,
-  createUndocumentedDeliveryRecord
-} = data
+const { findDeliveryMovementIds, findDeliverySummary, createDeliveryRecords } =
+  data
 
 const orgId = '57aed195-325e-45d5-b1fb-5f201e0324cf'
 const requestId = 'e4f5a6b7-8293-4a4b-8d5e-6f7a8b9c0d1e'
 const envelope = { orgId, requestId }
-// An undocumented receipt's delivery reads the POST /receipts request
-const undocumented = {
-  deliveryId: '25KMT4Z9',
-  orgId,
-  requestId,
-  payload: { reasonForNoDeliveryId: 'No delivery was recorded' }
-}
-
 const failingDb = (error) => ({
   collection: vi.fn().mockImplementation(() => {
     throw error
@@ -48,11 +35,6 @@ describe('delivery data', () => {
   const createIn = (database, groupings) =>
     withTransaction(client, (session) =>
       createDeliveryRecords(database, envelope, groupings, { session })
-    )
-
-  const createUndocumentedIn = (database, delivery) =>
-    withTransaction(client, (session) =>
-      createUndocumentedDeliveryRecord(database, delivery, { session })
     )
 
   const store = (deliveryId, movementIds, wasteType = 'NON_HAZARDOUS') =>
@@ -95,14 +77,6 @@ describe('delivery data', () => {
       expect(result).toEqual(['25HRZ9X7'])
     })
 
-    it("returns an empty list for an undocumented receipt's delivery", async () => {
-      await createUndocumentedIn(db, undocumented)
-
-      const result = await findDeliveryMovementIds(db, '25KMT4Z9')
-
-      expect(result).toEqual([])
-    })
-
     it('returns null when no delivery with the given id exists', async () => {
       const result = await findDeliveryMovementIds(db, '25KMT4Z9')
 
@@ -131,59 +105,8 @@ describe('delivery data', () => {
       })
     })
 
-    it("has no movement ids for an undocumented receipt's delivery", async () => {
-      await createUndocumentedIn(db, undocumented)
-
-      expect(await findDeliverySummary(db, '25KMT4Z9')).toEqual({
-        orgIds: [orgId],
-        movementIds: []
-      })
-    })
-
     it('returns null when no delivery with the given id exists', async () => {
       expect(await findDeliverySummary(db, '25KMT4Z9')).toBeNull()
-    })
-  })
-
-  describe('createUndocumentedDeliveryRecord', () => {
-    it("stores an empty delivery referring to the undocumented receipt's request", async () => {
-      const now = new Date()
-
-      const result = await createUndocumentedIn(db, undocumented)
-
-      expect(result).toEqual({ deliveryId: '25KMT4Z9' })
-      expect(
-        await deliveriesCollection.findOne({ deliveryId: '25KMT4Z9' })
-      ).toEqual({
-        _id: expect.any(ObjectId),
-        orgId,
-        requestId,
-        revision: 0,
-        createdAt: now,
-        updatedAt: now,
-        deliveryId: '25KMT4Z9',
-        movementIds: [],
-        wasteType: 'NON_HAZARDOUS'
-      })
-    })
-
-    it("is hazardous when any of the receipt's waste items declares hazardous properties", async () => {
-      await createUndocumentedIn(db, {
-        ...undocumented,
-        payload: { wasteItems: [wasteItem, hazardousWasteItem] }
-      })
-
-      expect(
-        await deliveriesCollection.findOne({ deliveryId: '25KMT4Z9' })
-      ).toMatchObject({ wasteType: 'HAZARDOUS' })
-    })
-
-    it('handles database errors', async () => {
-      const mockError = new Error('Database error')
-
-      await expect(
-        createUndocumentedIn(failingDb(mockError), undocumented)
-      ).rejects.toThrow(mockError.message)
     })
   })
 

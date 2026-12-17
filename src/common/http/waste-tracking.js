@@ -58,3 +58,5 @@ const nextWasteTrackingId = async () => {
 export const createMovementId = () => nextWasteTrackingId()
 
 export const createDeliveryId = () => nextWasteTrackingId()
+
+export const createUndocumentedReceiptId = () => nextWasteTrackingId()

@@ -65,11 +65,21 @@
         "name": "deliveryId",
         "in": "path",
         "required": true,
-        "description": "Delivery ID returned by `POST /deliveries`, or by `POST /receipts` for an undocumented Receipt.",
+        "description": "Delivery ID returned by `POST /deliveries`.",
         "schema": {
           "$ref": "#/components/schemas/deliveryId"
         },
         "example": "25KMT4Z9"
+      },
+      "undocumentedReceiptIdPath": {
+        "name": "undocumentedReceiptId",
+        "in": "path",
+        "required": true,
+        "description": "Undocumented receipt ID returned by `POST /receipts`.",
+        "schema": {
+          "$ref": "#/components/schemas/undocumentedReceiptId"
+        },
+        "example": "25RCP7Q4"
       },
       "reasonHeader": {
         "name": "x-reason",
@@ -99,6 +109,9 @@
       "deliveryId": {
         "$ref": "./common/delivery-id.schema.json"
       },
+      "undocumentedReceiptId": {
+        "$ref": "./common/undocumented-receipt-id.schema.json"
+      },
       "movement": {
         "$ref": "./movement/movement.schema.json"
       },
@@ -111,8 +124,8 @@
       "receipt": {
         "$ref": "./receipt/receipt.schema.json"
       },
-      "receiptUndocumented": {
-        "$ref": "./receipt/receipt-undocumented.schema.json"
+      "undocumentedReceipt": {
+        "$ref": "./receipt/undocumented-receipt.schema.json"
       },
       "issue": {
         "$ref": "./common/issue.schema.json"
@@ -169,8 +182,8 @@
       "recordReceiptResponse": {
         "$ref": "./receipt/record-receipt-response.schema.json"
       },
-      "recordReceiptUndocumentedResponse": {
-        "$ref": "./receipt/record-receipt-undocumented-response.schema.json"
+      "recordUndocumentedReceiptResponse": {
+        "$ref": "./receipt/record-undocumented-receipt-response.schema.json"
       },
       "reason": {
         "$ref": "./common/reason.schema.json"
@@ -193,11 +206,11 @@
       "updateReceiptResponse": {
         "$ref": "./receipt/update-receipt-response.schema.json"
       },
-      "getReceiptUndocumentedResponse": {
-        "$ref": "./receipt/get-receipt-undocumented-response.schema.json"
+      "getUndocumentedReceiptResponse": {
+        "$ref": "./receipt/get-undocumented-receipt-response.schema.json"
       },
-      "updateReceiptUndocumentedResponse": {
-        "$ref": "./receipt/update-receipt-undocumented-response.schema.json"
+      "updateUndocumentedReceiptResponse": {
+        "$ref": "./receipt/update-undocumented-receipt-response.schema.json"
       }
     },
     "responses": {
@@ -1083,18 +1096,18 @@
       "post": {
         "tags": ["Receipt"],
         "summary": "Record receipt of undocumented waste",
-        "description": "Fallback for recording receipt with no prior Delivery, e.g. waste received with no movement trail. Not linked to any Movement; `reasonForNoDeliveryId` must explain why. The server creates an empty Delivery behind the scenes and returns its `deliveryId`, so the Receipt stays addressable.",
-        "operationId": "recordReceiptUndocumented",
+        "description": "Fallback for recording receipt with no prior Delivery, e.g. waste received with no movement trail. Not linked to any Movement or Delivery; `reasonForNoDeliveryId` must explain why. Returns a new `undocumentedReceiptId`, by which the Receipt is then read, corrected and cancelled.",
+        "operationId": "recordUndocumentedReceipt",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/receiptUndocumented"
+                "$ref": "#/components/schemas/undocumentedReceipt"
               },
               "examples": {
                 "withReason": {
-                  "$ref": "./receipt/receipt-undocumented.examples.json#/withReason"
+                  "$ref": "./receipt/undocumented-receipt.examples.json#/withReason"
                 }
               }
             }
@@ -1102,7 +1115,7 @@
         },
         "responses": {
           "201": {
-            "description": "Receipt recorded against a server-created empty Delivery. Body carries the new Delivery ID and any validation warnings.",
+            "description": "Undocumented Receipt recorded. Body carries its new undocumented receipt ID and any validation warnings.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1111,21 +1124,21 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/recordReceiptUndocumentedResponse"
+                  "$ref": "#/components/schemas/recordUndocumentedReceiptResponse"
                 },
                 "examples": {
                   "withReason": {
-                    "$ref": "./receipt/record-receipt-undocumented-response.examples.json#/withReason"
+                    "$ref": "./receipt/record-undocumented-receipt-response.examples.json#/withReason"
                   }
                 }
               }
             },
             "links": {
-              "GetReceiptUndocumented": {
-                "operationId": "getReceiptUndocumented",
-                "description": "The returned `deliveryId` identifies the undocumented Receipt to read, correct or cancel.",
+              "GetUndocumentedReceipt": {
+                "operationId": "getUndocumentedReceipt",
+                "description": "The returned `undocumentedReceiptId` identifies the undocumented Receipt to read, correct or cancel.",
                 "parameters": {
-                  "deliveryId": "$response.body#/data/deliveryId"
+                  "undocumentedReceiptId": "$response.body#/data/undocumentedReceiptId"
                 }
               }
             }
@@ -1256,7 +1269,7 @@
       "get": {
         "tags": ["Receipt"],
         "summary": "Get the Receipt for a Delivery",
-        "description": "Returns the Receipt in the shape `PUT` accepts, with its revision and timestamps. Only a Receipt recorded against a Delivery; an undocumented one is at `GET /receipts/{deliveryId}`.",
+        "description": "Returns the Receipt in the shape `PUT` accepts, with its revision and timestamps. Only a Receipt recorded against a Delivery; an undocumented one has its own ID, at `GET /receipts/{undocumentedReceiptId}`.",
         "operationId": "getReceipt",
         "responses": {
           "200": {
@@ -1293,7 +1306,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "Delivery not found, or it has no Receipt recorded against it: none ever was, or it was cancelled. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
+            "description": "Delivery not found, or it has no Receipt recorded against it: none ever was, or it was cancelled. An undocumented Receipt has no Delivery, and is at `/receipts/{undocumentedReceiptId}`.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1387,7 +1400,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "Delivery not found, or it has no Receipt recorded against it: none ever was, or it was cancelled. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
+            "description": "Delivery not found, or it has no Receipt recorded against it: none ever was, or it was cancelled. An undocumented Receipt has no Delivery, and is at `/receipts/{undocumentedReceiptId}`.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1454,7 +1467,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "Delivery not found, or it has no Receipt recorded against it: none ever was, or it was cancelled. An undocumented Receipt is at `/receipts/{deliveryId}`, not here.",
+            "description": "Delivery not found, or it has no Receipt recorded against it: none ever was, or it was cancelled. An undocumented Receipt has no Delivery, and is at `/receipts/{undocumentedReceiptId}`.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1496,17 +1509,17 @@
         }
       }
     },
-    "/receipts/{deliveryId}": {
+    "/receipts/{undocumentedReceiptId}": {
       "parameters": [
         {
-          "$ref": "#/components/parameters/deliveryIdPath"
+          "$ref": "#/components/parameters/undocumentedReceiptIdPath"
         }
       ],
       "get": {
         "tags": ["Receipt"],
         "summary": "Get an undocumented Receipt",
-        "description": "Returns a Receipt recorded with `POST /receipts`, by the Delivery ID it returned, in the shape `PUT` accepts, with its revision and timestamps.",
-        "operationId": "getReceiptUndocumented",
+        "description": "Returns a Receipt recorded with `POST /receipts`, by the undocumented receipt ID it returned, in the shape `PUT` accepts, with its revision and timestamps.",
+        "operationId": "getUndocumentedReceipt",
         "responses": {
           "200": {
             "description": "The undocumented Receipt.",
@@ -1518,18 +1531,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/getReceiptUndocumentedResponse"
+                  "$ref": "#/components/schemas/getUndocumentedReceiptResponse"
                 },
                 "examples": {
                   "withReason": {
-                    "$ref": "./receipt/get-receipt-undocumented-response.examples.json#/withReason"
+                    "$ref": "./receipt/get-undocumented-receipt-response.examples.json#/withReason"
                   }
                 }
               }
             },
             "links": {
-              "UpdateReceiptUndocumented": {
-                "operationId": "updateReceiptUndocumented",
+              "UpdateUndocumentedReceipt": {
+                "operationId": "updateUndocumentedReceipt",
                 "description": "The `data` returned is a valid body for correcting the undocumented Receipt.",
                 "requestBody": "$response.body#/data"
               }
@@ -1542,7 +1555,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "No undocumented Receipt has this Delivery ID, or it was cancelled. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
+            "description": "No undocumented Receipt has this undocumented receipt ID: none was ever recorded, it was cancelled, or another organisation recorded it.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1559,8 +1572,8 @@
                     "value": {
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-found",
                       "title": "Receipt not found",
-                      "detail": "No undocumented Receipt exists with Delivery ID 25KMT4Z9.",
-                      "instance": "/receipts/25KMT4Z9",
+                      "detail": "No undocumented Receipt exists with undocumented receipt ID 25RCP7Q4.",
+                      "instance": "/receipts/25RCP7Q4",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
                   }
@@ -1577,7 +1590,7 @@
         "tags": ["Receipt"],
         "summary": "Correct an undocumented Receipt",
         "description": "Replaces the whole Receipt. The body is exactly that of `POST /receipts`, validated the same way. There are no partial updates. `x-reason` says why, however many fields change.",
-        "operationId": "updateReceiptUndocumented",
+        "operationId": "updateUndocumentedReceipt",
         "parameters": [
           {
             "$ref": "#/components/parameters/reasonHeader"
@@ -1588,11 +1601,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/receiptUndocumented"
+                "$ref": "#/components/schemas/undocumentedReceipt"
               },
               "examples": {
                 "withReason": {
-                  "$ref": "./receipt/receipt-undocumented.examples.json#/withReason"
+                  "$ref": "./receipt/undocumented-receipt.examples.json#/withReason"
                 }
               }
             }
@@ -1609,11 +1622,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/updateReceiptUndocumentedResponse"
+                  "$ref": "#/components/schemas/updateUndocumentedReceiptResponse"
                 },
                 "examples": {
                   "withReason": {
-                    "$ref": "./receipt/update-receipt-undocumented-response.examples.json#/withReason"
+                    "$ref": "./receipt/update-undocumented-receipt-response.examples.json#/withReason"
                   }
                 }
               }
@@ -1626,7 +1639,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "No undocumented Receipt has this Delivery ID, or it was cancelled. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
+            "description": "No undocumented Receipt has this undocumented receipt ID: none was ever recorded, it was cancelled, or another organisation recorded it.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1643,8 +1656,8 @@
                     "value": {
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-found",
                       "title": "Receipt not found",
-                      "detail": "No undocumented Receipt exists with Delivery ID 25KMT4Z9.",
-                      "instance": "/receipts/25KMT4Z9",
+                      "detail": "No undocumented Receipt exists with undocumented receipt ID 25RCP7Q4.",
+                      "instance": "/receipts/25RCP7Q4",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
                   }
@@ -1660,8 +1673,8 @@
       "delete": {
         "tags": ["Receipt"],
         "summary": "Cancel an undocumented Receipt",
-        "description": "Cancels the Receipt, removing it: its `GET`, `PUT` and `DELETE` then return 404. A new undocumented Receipt is recorded with `POST /receipts`, which returns a new Delivery ID. The cancellation's request and history are kept. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
-        "operationId": "cancelReceiptUndocumented",
+        "description": "Cancels the Receipt, removing it: its `GET`, `PUT` and `DELETE` then return 404. A new undocumented Receipt is recorded with `POST /receipts`, which returns a new undocumented receipt ID. The cancellation's request and history are kept. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
+        "operationId": "cancelUndocumentedReceipt",
         "parameters": [
           {
             "$ref": "#/components/parameters/reasonHeader"
@@ -1683,7 +1696,7 @@
             "$ref": "#/components/responses/401"
           },
           "404": {
-            "description": "No undocumented Receipt has this Delivery ID, or it was cancelled. A Receipt recorded against a Delivery is at `/deliveries/{deliveryId}/receipt`, not here.",
+            "description": "No undocumented Receipt has this undocumented receipt ID: none was ever recorded, it was cancelled, or another organisation recorded it.",
             "headers": {
               "x-request-id": {
                 "$ref": "#/components/headers/RequestId"
@@ -1700,8 +1713,8 @@
                     "value": {
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/receipt-not-found",
                       "title": "Receipt not found",
-                      "detail": "No undocumented Receipt exists with Delivery ID 25KMT4Z9.",
-                      "instance": "/receipts/25KMT4Z9",
+                      "detail": "No undocumented Receipt exists with undocumented receipt ID 25RCP7Q4.",
+                      "instance": "/receipts/25RCP7Q4",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
                   }

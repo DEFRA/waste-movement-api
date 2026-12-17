@@ -3,13 +3,13 @@ import path from 'node:path'
 import { validatorFor } from '../test-helpers.js'
 
 const validateAjv = validatorFor(
-  'receipt/get-receipt-undocumented-response.schema.json'
+  'receipt/get-undocumented-receipt-response.schema.json'
 )
 
 // A valid undocumented Receipt: the first example of the request that records it
 const examples = JSON.parse(
   readFileSync(
-    path.join(import.meta.dirname, 'receipt-undocumented.examples.json'),
+    path.join(import.meta.dirname, 'undocumented-receipt.examples.json'),
     'utf8'
   )
 )

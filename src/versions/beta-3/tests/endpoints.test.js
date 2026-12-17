@@ -500,33 +500,29 @@ describe(apiVersion, () => {
     expect(status).toEqual(HTTP_STATUS.CREATED)
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
     expect(body).toEqual({
-      data: { deliveryId: expect.any(String) },
+      data: { undocumentedReceiptId: expect.any(String) },
       validation: { warnings: [] }
     })
     expectStandardHeaders(headers)
 
-    const { deliveryId } = body.data
-    const delivery = await service.db
-      .collection(collectionName('deliveries'))
-      .findOne({ deliveryId })
+    const { undocumentedReceiptId } = body.data
+    const receipt = await service.db
+      .collection(collectionName('undocumented-receipts'))
+      .findOne({ undocumentedReceiptId })
 
-    expect(delivery).toMatchObject({
+    expect(receipt).toMatchObject({
       _id: expect.any(ObjectId),
-      deliveryId,
+      undocumentedReceiptId,
       orgId: forwardedOrganisationId,
-      movementIds: [],
-      wasteType: 'NON_HAZARDOUS',
+      requestId: headers.get('x-request-id'),
       createdAt: expect.any(Date)
     })
-    const receipt = await service.db
-      .collection(collectionName('receipts'))
-      .findOne({ deliveryId })
-
-    // The empty Delivery refers to the same request as its Receipt
-    expect(receipt).toMatchObject({
-      orgId: forwardedOrganisationId,
-      requestId: delivery.requestId
-    })
+    // No Delivery is created for it
+    expect(
+      await service.db
+        .collection(collectionName('deliveries'))
+        .countDocuments({ requestId: receipt.requestId })
+    ).toBe(0)
     expect(await sentPayload(service, receipt)).toMatchObject({
       reasonForNoDeliveryId
     })
@@ -635,7 +631,7 @@ describe(apiVersion, () => {
     expect(status).toEqual(HTTP_STATUS.CREATED)
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
     expect(body).toEqual({
-      data: { deliveryId: expect.any(String) },
+      data: { undocumentedReceiptId: expect.any(String) },
       validation: { warnings: [] }
     })
     expectStandardHeaders(headers)
@@ -2113,7 +2109,7 @@ describe(apiVersion, () => {
     )
   })
 
-  describe(`GET, PUT and DELETE a Receipt, at /${apiVersion}/deliveries/{deliveryId}/receipt or, undocumented, /${apiVersion}/receipts/{deliveryId}`, () => {
+  describe(`GET, PUT and DELETE a Receipt, at /${apiVersion}/deliveries/{deliveryId}/receipt or, undocumented, /${apiVersion}/receipts/{undocumentedReceiptId}`, () => {
     // As the external API calls it, with a request ID for its problem responses
     const traced =
       (api) =>
@@ -2123,12 +2119,6 @@ describe(apiVersion, () => {
       'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
     }
     const xReason = '%"Receipt time corrected, d%c5%b5r gwastraff"'
-
-    // A Receipt's history entries, oldest first
-    const historyOf = (service, { _id }) =>
-      version.history.findEntityHistory(service.db, 'receipt', _id)
-    const storedReceipt = (service, deliveryId) =>
-      version.receipts.findReceiptRecord(service.db, deliveryId)
 
     const documentedReceipt = {
       receiptDateTime,
@@ -2148,8 +2138,16 @@ describe(apiVersion, () => {
     const kinds = [
       {
         name: 'a Receipt recorded against a Delivery',
+        entityType: 'receipt',
         endpoint: (deliveryId) =>
           `/${apiVersion}/deliveries/${deliveryId}/receipt`,
+        stored: (service, deliveryId) =>
+          version.receipts.findReceiptRecord(service.db, deliveryId),
+        notRecognised: (deliveryId) =>
+          `Delivery ID not recognised: ${deliveryId}`,
+        // Its Delivery is still the organisation's
+        cancelledDetail: (deliveryId) =>
+          `No Receipt has been recorded for Delivery ${deliveryId}`,
         receipt: documentedReceipt,
         update: { ...documentedReceipt, receiptDateTime: collectionDateTime },
         // Records a Delivery of a new Movement, and its Receipt, returning
@@ -2176,7 +2174,19 @@ describe(apiVersion, () => {
       },
       {
         name: 'an undocumented Receipt',
-        endpoint: (deliveryId) => `/${apiVersion}/receipts/${deliveryId}`,
+        entityType: 'undocumented-receipt',
+        endpoint: (undocumentedReceiptId) =>
+          `/${apiVersion}/receipts/${undocumentedReceiptId}`,
+        stored: (service, undocumentedReceiptId) =>
+          version.undocumentedReceipts.findUndocumentedReceiptRecord(
+            service.db,
+            undocumentedReceiptId
+          ),
+        notRecognised: (undocumentedReceiptId) =>
+          `Undocumented receipt ID not recognised: ${undocumentedReceiptId}`,
+        // Removed, with nothing left to say it existed
+        cancelledDetail: (undocumentedReceiptId) =>
+          `Undocumented receipt ID not recognised: ${undocumentedReceiptId}`,
         receipt: undocumentedReceipt,
         // Its waste items' classification corrected
         update: {
@@ -2191,18 +2201,23 @@ describe(apiVersion, () => {
             }
           ]
         },
-        // Records it, returning the Delivery ID it was given
+        // Records it, returning the ID it was given
         record: async (api) => {
           const { body } = await api(`/${apiVersion}/receipts`, {
             method: 'POST',
             body: undocumentedReceipt
           })
-          return body.data.deliveryId
+          return body.data.undocumentedReceiptId
         }
       }
     ]
 
     describe.each(kinds)('for $name', (kind) => {
+      // Its history entries, oldest first
+      const historyOf = (service, { _id }) =>
+        version.history.findEntityHistory(service.db, kind.entityType, _id)
+      const storedReceipt = (service, id) => kind.stored(service, id)
+
       test('returns the Receipt as it was recorded', async ({ api }) => {
         const deliveryId = await kind.record(api)
 
@@ -2318,9 +2333,7 @@ describe(apiVersion, () => {
             type: 'not-found',
             instance: endpoint
           })
-          expect(response.body.detail).toEqual(
-            `No Receipt has been recorded for Delivery ${deliveryId}`
-          )
+          expect(response.body.detail).toEqual(kind.cancelledDetail(deliveryId))
         }
 
         // It's removed, its history kept, with the request that cancelled it
@@ -2354,9 +2367,7 @@ describe(apiVersion, () => {
             type: 'not-found',
             instance: endpoint
           })
-          expect(response.body.detail).toEqual(
-            `Delivery ID not recognised: ${deliveryId}`
-          )
+          expect(response.body.detail).toEqual(kind.notRecognised(deliveryId))
         }
       )
 
@@ -2374,9 +2385,7 @@ describe(apiVersion, () => {
           type: 'not-found',
           instance: endpoint
         })
-        expect(response.body.detail).toEqual(
-          `Delivery ID not recognised: ${deliveryId}`
-        )
+        expect(response.body.detail).toEqual(kind.notRecognised(deliveryId))
       })
     })
 

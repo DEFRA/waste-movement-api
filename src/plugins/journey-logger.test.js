@@ -51,7 +51,11 @@ describe('journeyLogger', () => {
                     findDeliveryMovementIds(db, deliveryId)
                 }
               ),
-              journeyRoute('/receipts', 'undocumented-receipt-recorded')
+              journeyRoute('/receipts', 'undocumented-receipt-recorded'),
+              journeyRoute(
+                '/receipts/{undocumentedReceiptId}',
+                'undocumented-receipt-updated'
+              )
             ])
           }
         }
@@ -168,8 +172,10 @@ describe('journeyLogger', () => {
   })
 
   describe('B1D - waste received without a Delivery ID', () => {
-    it('logs the new delivery, with no movement', async () => {
-      await send('/beta-3/receipts', { journey: [{ deliveryId: 'D9' }] })
+    it('logs the undocumented receipt by its own ID, with no movement or delivery', async () => {
+      await send('/beta-3/receipts', {
+        journey: [{ undocumentedReceiptId: 'U9' }]
+      })
 
       expect(loggedLines()).toEqual([
         {
@@ -178,9 +184,29 @@ describe('journeyLogger', () => {
               action: 'undocumented-receipt-recorded',
               outcome: 'success'
             },
-            'span.id': 'D9'
+            'span.id': 'U9'
           },
-          message: 'Beta-3 undocumented-receipt-recorded: success (delivery D9)'
+          message:
+            'Beta-3 undocumented-receipt-recorded: success (undocumented receipt U9)'
+        }
+      ])
+    })
+
+    it('logs a rejected change against the undocumented receipt ID in its path', async () => {
+      await send('/beta-3/receipts/U9', { fail: 'badRequest' })
+
+      expect(loggedLines()).toEqual([
+        {
+          fields: {
+            event: {
+              action: 'undocumented-receipt-updated',
+              outcome: 'failure'
+            },
+            'span.id': 'U9',
+            error: { code: '400', message: 'step failed' }
+          },
+          message:
+            'Beta-3 undocumented-receipt-updated: failure (undocumented receipt U9)'
         }
       ])
     })

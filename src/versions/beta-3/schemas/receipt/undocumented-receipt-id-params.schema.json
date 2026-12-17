@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Undocumented receipt ID params",
+  "description": "Path params for the routes keyed by an undocumented receipt ID: `/receipts/{undocumentedReceiptId}`.",
+  "examples": [
+    {
+      "undocumentedReceiptId": "25RCP7Q4"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "undocumentedReceiptId": {
+      "$ref": "../common/undocumented-receipt-id.schema.json",
+      "description": "Undocumented receipt ID returned by `POST /receipts`."
+    }
+  },
+  "required": ["undocumentedReceiptId"],
+  "additionalProperties": false
+}
