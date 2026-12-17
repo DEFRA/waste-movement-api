@@ -403,8 +403,10 @@ describe('every API request example, stored through its data module', () => {
             movementIds: [first],
             wasteType: 'NON_HAZARDOUS'
           },
+          // Not the Movement ID, as a route would, so examples sharing a
+          // Movement ID don't break the unique index on deliveryId
           ...rest.map((movementId) => ({
-            deliveryId: movementId,
+            deliveryId: `${requestId}-${movementId}`,
             movementIds: [movementId],
             wasteType: 'HAZARDOUS'
           }))

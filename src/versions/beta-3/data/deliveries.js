@@ -5,9 +5,9 @@ const logger = createLogger()
 /**
  * The delivery data access for one collection, e.g. `beta-3-g<N>-deliveries`.
  * Its schema and indexes are in schemas/delivery/: syncDataSchemas creates
- * the collection with them. Deliveries are looked up by `deliveryId`, which
- * isn't unique: a resubmitted hazardous Movement has a record per
- * submission, all with its Movement ID as their Delivery ID (see
+ * the collection with them. Deliveries are looked up by `deliveryId`, which a
+ * unique index keeps unique: a hazardous Movement's Delivery ID is its
+ * Movement ID, so delivering it again is a duplicate key error (see
  * createDeliveryRecords). The Deliveries one request recorded share its
  * `requestId`.
  *
@@ -19,9 +19,9 @@ export const deliveryData = (store) => ({
   dataSchema: store.dataSchema,
 
   /**
-   * Finds the Movement IDs delivered under the given delivery id. Reads
-   * every record with that id, as a resubmitted hazardous Movement has more
-   * than one (see createDeliveryRecords).
+   * Finds the Movement IDs delivered under the given delivery id. A unique
+   * index keeps `deliveryId` unique, so there's at most one record with it
+   * (see createDeliveryRecords).
    *
    * @param {import('mongodb').Db} db
    * @param {string} deliveryId
@@ -43,7 +43,7 @@ export const deliveryData = (store) => ({
 
   /**
    * Who recorded a Delivery, and what it delivered, for the routes that read
-   * or change its Receipt. Reads every record with that id, as
+   * or change its Receipt. Reads the record with that id, as
    * findDeliveryMovementIds does.
    *
    * @param {import('mongodb').Db} db
@@ -70,8 +70,8 @@ export const deliveryData = (store) => ({
   },
 
   /**
-   * Every Delivery a Movement was delivered in, oldest first: one per stored
-   * record, so a resubmitted hazardous Movement has one per submission.
+   * Every Delivery a Movement was delivered in, oldest first: a non-hazardous
+   * Movement submitted in a second delivery has one per delivery.
    *
    * @param {import('mongodb').Db} db
    * @param {string} movementId
@@ -90,10 +90,10 @@ export const deliveryData = (store) => ({
    * recordRequest's transaction, so a failure leaves none of them behind,
    * nor the request, and the caller can safely retry.
    *
-   * NOTE: nothing stops the same data being stored twice: a Movement
-   * submitted in a second delivery gets a second record, and a resubmitted
-   * hazardous Movement produces two records with the same `deliveryId` (its
-   * Movement ID).
+   * NOTE: a non-hazardous Movement submitted in a second delivery gets a
+   * second record. A hazardous Movement submitted again is a duplicate key
+   * error on `deliveryId` (its Movement ID), which aborts the transaction:
+   * nothing the request recorded is stored.
    *
    * @param {import('mongodb').Db} db
    * @param {import('#/common/data/entity-store.js').Envelope} envelope

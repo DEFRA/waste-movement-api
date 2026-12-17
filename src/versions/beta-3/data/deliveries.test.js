@@ -67,16 +67,6 @@ describe('delivery data', () => {
       expect(result).toEqual(['25HRA0B2', '25HRA0B3'])
     })
 
-    it('combines and deduplicates every record with the delivery id', async () => {
-      // A resubmitted hazardous movement stores a second record
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-
-      const result = await findDeliveryMovementIds(db, '25HRZ9X7')
-
-      expect(result).toEqual(['25HRZ9X7'])
-    })
-
     it('returns null when no delivery with the given id exists', async () => {
       const result = await findDeliveryMovementIds(db, '25KMT4Z9')
 
@@ -91,17 +81,6 @@ describe('delivery data', () => {
       expect(await findDeliverySummary(db, '25KMT4Z9')).toEqual({
         orgIds: [orgId],
         movementIds: ['25HRA0B2', '25HRA0B3']
-      })
-    })
-
-    it('combines and deduplicates every record with the delivery id', async () => {
-      // A resubmitted hazardous movement stores a second record
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-
-      expect(await findDeliverySummary(db, '25HRZ9X7')).toEqual({
-        orgIds: [orgId],
-        movementIds: ['25HRZ9X7']
       })
     })
 
@@ -130,6 +109,29 @@ describe('delivery data', () => {
     ]
 
     const storeInTransaction = (toStore) => createIn(db, toStore)
+
+    it('rejects a Delivery ID already stored, storing nothing', async () => {
+      // A resubmitted hazardous Movement reuses its Movement ID as its
+      // Delivery ID
+      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
+
+      await expect(
+        createIn(db, [
+          {
+            deliveryId: '25KMT4Z9',
+            movementIds: ['25HRA0B2'],
+            wasteType: 'NON_HAZARDOUS'
+          },
+          {
+            deliveryId: '25HRZ9X7',
+            movementIds: ['25HRZ9X7'],
+            wasteType: 'HAZARDOUS'
+          }
+        ])
+      ).rejects.toMatchObject({ code: 11000 })
+
+      expect(await deliveriesCollection.countDocuments({})).toBe(1)
+    })
 
     it('stores every delivery in input order, sharing the requestId', async () => {
       const now = new Date()

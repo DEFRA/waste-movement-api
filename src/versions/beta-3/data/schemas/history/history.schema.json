@@ -31,7 +31,7 @@
     },
     "entityId": {
       "bsonType": "objectId",
-      "description": "The `_id` of the changed document, not its public ID: a `deliveryId` isn't unique, as a resubmitted hazardous Movement repeats it."
+      "description": "The `_id` of the changed document, not its public ID."
     },
     "revision": {
       "bsonType": "int",
