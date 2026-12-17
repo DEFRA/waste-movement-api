@@ -1,6 +1,6 @@
 {
   "twoMovements": {
-    "summary": "Two Movements delivered together",
+    "summary": "Two non-hazardous Movements delivered together",
     "value": {
       "movementIds": ["25HRA0B2", "25HRA0B3"],
       "carrier": {
@@ -34,10 +34,10 @@
       ]
     }
   },
-  "mixedWasteTypes": {
-    "summary": "Two non-hazardous Movements and one hazardous Movement delivered together",
+  "oneMovement": {
+    "summary": "One non-hazardous Movement, without supporting references",
     "value": {
-      "movementIds": ["25HRA0B2", "25HRZ9X7", "25HRA0B3"],
+      "movementIds": ["25HRA0B2"],
       "carrier": {
         "organisationName": "Carrier Demo Ltd",
         "registrationNumber": "CBDU123456",
@@ -54,7 +54,7 @@
       },
       "deliveryDateTime": "2026-01-15T12:12:28Z",
       "deliverySite": {
-        "organisationName": "Hazardous Waste Delivery Site",
+        "organisationName": "Receiver Site Ltd",
         "address": {
           "postcode": "TE1 3RC"
         }

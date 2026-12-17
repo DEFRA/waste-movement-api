@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Record delivery request",
-  "description": "Payload for `POST /deliveries`.",
+  "description": "Payload for `POST /deliveries`: one Delivery of one or more non-hazardous Movements. A hazardous Movement is delivered on its own, with `POST /movements/{movementId}/haz-delivery`.",
   "type": "object",
   "properties": {
     "movementIds": {
@@ -10,15 +10,14 @@
         "$ref": "../common/movement-id.schema.json"
       },
       "minItems": 1,
-      "description": "One or more Movement IDs delivered together in this Delivery."
+      "description": "One or more non-hazardous Movement IDs delivered together in this Delivery."
     },
     "carrier": {
       "$ref": "../common/carrier.schema.json",
       "description": "The carrier that delivered the waste."
     },
     "deliveryDateTime": {
-      "type": "string",
-      "format": "date-time",
+      "$ref": "../common/delivery-date-time.schema.json",
       "description": "The actual time the waste was delivered, as an ISO 8601 date-time with a timezone."
     },
     "deliverySite": {

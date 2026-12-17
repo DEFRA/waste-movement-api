@@ -1,0 +1,90 @@
+{
+  "nonHazardous": {
+    "summary": "Two non-hazardous Movements delivered together",
+    "value": {
+      "data": {
+        "deliveryId": "25KMT4Z9",
+        "movementIds": ["25HRA0B2", "25HRA0B3"],
+        "wasteType": "NON_HAZARDOUS",
+        "carrier": {
+          "organisationName": "Carrier Demo Ltd",
+          "registrationNumber": "CBDU123456",
+          "meansOfTransport": "ROAD",
+          "vehicleRegistration": "AB12 CDE",
+          "contactDetails": {
+            "emailAddress": "carrier@example.com",
+            "phoneNumber": "01234567890"
+          },
+          "address": {
+            "fullAddress": "4 Carrier Lane, Test City",
+            "postcode": "TE1 4CR"
+          }
+        },
+        "deliveryDateTime": "2026-09-15T13:12:28+01:00",
+        "deliverySite": {
+          "organisationName": "Receiver Site Ltd",
+          "address": {
+            "fullAddress": "3 Receiver Road, Test City",
+            "postcode": "TE1 3RC"
+          },
+          "rpsNumbers": [123]
+        },
+        "supportingReferences": [
+          {
+            "label": "WASTE_TICKET_NUMBER",
+            "reference": "WT-7781"
+          }
+        ]
+      },
+      "meta": {
+        "revision": 1,
+        "createdAt": "2026-09-15T12:20:41.512Z",
+        "updatedAt": "2026-09-15T12:20:41.512Z"
+      }
+    }
+  },
+  "hazardous": {
+    "summary": "A hazardous Movement, whose Movement ID is the Delivery ID",
+    "value": {
+      "data": {
+        "deliveryId": "25HRZ9X7",
+        "movementIds": ["25HRZ9X7"],
+        "wasteType": "HAZARDOUS",
+        "carrier": {
+          "organisationName": "Carrier Demo Ltd",
+          "registrationNumber": "CBDU123456",
+          "meansOfTransport": "ROAD",
+          "vehicleRegistration": "AB12 CDE",
+          "contactDetails": {
+            "emailAddress": "carrier@example.com",
+            "phoneNumber": "01234567890"
+          },
+          "address": {
+            "fullAddress": "4 Carrier Lane, Test City",
+            "postcode": "TE1 4CR"
+          }
+        },
+        "deliveryDateTime": "2026-09-15T13:12:28+01:00",
+        "deliverySite": {
+          "organisationName": "Receiver Site Ltd",
+          "address": {
+            "fullAddress": "3 Receiver Road, Test City",
+            "postcode": "TE1 3RC"
+          },
+          "rpsNumbers": [123]
+        },
+        "supportingReferences": [
+          {
+            "label": "WASTE_TICKET_NUMBER",
+            "reference": "WT-7781"
+          }
+        ]
+      },
+      "meta": {
+        "revision": 1,
+        "createdAt": "2026-09-15T12:20:41.512Z",
+        "updatedAt": "2026-09-15T12:20:41.512Z"
+      }
+    }
+  }
+}
