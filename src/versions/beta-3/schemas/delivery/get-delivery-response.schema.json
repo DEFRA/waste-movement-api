@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Get delivery response",
+  "description": "Response returned by `GET /deliveries/{deliveryId}`.",
+  "type": "object",
+  "required": ["data", "meta"],
+  "properties": {
+    "data": {
+      "$ref": "record-delivery-request.schema.json",
+      "description": "The Delivery in the shape `POST /deliveries` accepts: the body of the request that recorded it, with `movementIds` the Movements in this Delivery, as one request can record several."
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the Delivery's record."
+    }
+  },
+  "additionalProperties": false
+}
