@@ -12,6 +12,7 @@ import {
   carrier,
   collectionDateTime,
   collectionSite,
+  deliveryDateTime,
   physicalDetails,
   receiptDateTime,
   receiver,
@@ -129,8 +130,8 @@ export const storeMovements = (
  * @param {string[]} [movementIds] - at least one, as `POST /deliveries`
  * needs: one Movement by default
  * @param {{ orgId?: string, payload?: object, wasteType?: string }} [options] -
- * the organisation recording it, the body sent (just `movementIds` by
- * default) and the Delivery's waste type
+ * the organisation recording it, the body sent (`movementIds` and a
+ * `deliveryDateTime` by default) and the Delivery's waste type
  * @returns {Promise<object[]>} the stored documents
  */
 export const storeDelivery = (
@@ -139,7 +140,7 @@ export const storeDelivery = (
   movementIds = ['25HRA0B2'],
   {
     orgId = forwardedOrganisationId,
-    payload = { movementIds },
+    payload = { movementIds, deliveryDateTime },
     wasteType = 'NON_HAZARDOUS'
   } = {}
 ) => {
@@ -213,10 +214,12 @@ export const storeMovementUpdate = (server, movementId, payload) =>
  *
  * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
  * @param {string} movementId
+ * @param {{ payload?: object }} [options] - the body it was created with, as
+ * for storeMovements
  * @returns {Promise<object>} the document as the cancellation left it
  */
-export const storeCancelledMovement = async (server, movementId) => {
-  await storeMovements(server, [movementId])
+export const storeCancelledMovement = async (server, movementId, options) => {
+  await storeMovements(server, [movementId], options)
 
   return changeMovement(
     server,

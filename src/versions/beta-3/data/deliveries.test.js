@@ -71,16 +71,6 @@ describe('delivery data', () => {
       expect(result).toEqual(['25HRA0B2', '25HRA0B3'])
     })
 
-    it('combines and deduplicates every record with the delivery id', async () => {
-      // A resubmitted hazardous movement stores a second record
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-
-      const result = await findDeliveryMovementIds(db, '25HRZ9X7')
-
-      expect(result).toEqual(['25HRZ9X7'])
-    })
-
     it('returns null when no delivery with the given id exists', async () => {
       const result = await findDeliveryMovementIds(db, '25KMT4Z9')
 
@@ -98,17 +88,6 @@ describe('delivery data', () => {
       })
     })
 
-    it('combines and deduplicates every record with the delivery id', async () => {
-      // A resubmitted hazardous movement stores a second record
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-
-      expect(await findDeliverySummary(db, '25HRZ9X7')).toEqual({
-        orgIds: [orgId],
-        movementIds: ['25HRZ9X7']
-      })
-    })
-
     it('returns null when no delivery with the given id exists', async () => {
       expect(await findDeliverySummary(db, '25KMT4Z9')).toBeNull()
     })
@@ -121,15 +100,6 @@ describe('delivery data', () => {
       const [stored] = await store('25KMT4Z9', ['25HRA0B2', '25HRA0B3'])
 
       expect(await findOwnDeliveryRecord(db, '25KMT4Z9', orgId)).toEqual(stored)
-    })
-
-    it('returns the latest when there is more than one', async () => {
-      // A resubmitted hazardous movement stores a second record
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-      vi.advanceTimersByTime(1000)
-      const [latest] = await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
-
-      expect(await findOwnDeliveryRecord(db, '25HRZ9X7', orgId)).toEqual(latest)
     })
 
     it("returns null for another organisation's delivery", async () => {
@@ -163,6 +133,29 @@ describe('delivery data', () => {
     ]
 
     const storeInTransaction = (toStore) => createIn(db, toStore)
+
+    it('rejects a Delivery ID already stored, storing nothing', async () => {
+      // A resubmitted hazardous Movement reuses its Movement ID as its
+      // Delivery ID
+      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
+
+      await expect(
+        createIn(db, [
+          {
+            deliveryId: '25KMT4Z9',
+            movementIds: ['25HRA0B2'],
+            wasteType: 'NON_HAZARDOUS'
+          },
+          {
+            deliveryId: '25HRZ9X7',
+            movementIds: ['25HRZ9X7'],
+            wasteType: 'HAZARDOUS'
+          }
+        ])
+      ).rejects.toMatchObject({ code: 11000 })
+
+      expect(await deliveriesCollection.countDocuments({})).toBe(1)
+    })
 
     it('stores every delivery in input order, sharing the requestId', async () => {
       const now = new Date()

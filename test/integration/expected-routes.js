@@ -22,5 +22,6 @@ export const expectedRoutes = [
   { method: 'post', path: '/beta-3/receipts' },
   { method: 'get', path: '/beta-3/receipts/{undocumentedReceiptId}' },
   { method: 'put', path: '/beta-3/receipts/{undocumentedReceiptId}' },
-  { method: 'delete', path: '/beta-3/receipts/{undocumentedReceiptId}' }
+  { method: 'delete', path: '/beta-3/receipts/{undocumentedReceiptId}' },
+  { method: 'get', path: '/beta-3/info/movement-details/{movementId}' }
 ]

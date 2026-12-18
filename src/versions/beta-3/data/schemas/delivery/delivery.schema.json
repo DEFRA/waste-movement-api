@@ -36,7 +36,7 @@
     },
     "deliveryId": {
       "type": "string",
-      "description": "The Delivery ID: minted for the non-hazardous Movements' Delivery, or a hazardous Movement's own Movement ID. Not unique, as a resubmitted hazardous Movement has a Delivery per submission."
+      "description": "The Delivery ID: minted for the non-hazardous Movements' Delivery, or a hazardous Movement's own Movement ID. Unique: a hazardous Movement delivered again breaks the unique index, so nothing is stored."
     },
     "movementIds": {
       "type": "array",

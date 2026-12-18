@@ -116,9 +116,7 @@ including what the service created behind the scenes; changed together, so in no
 // mongosh, on the service's database
 const prefix = 'beta-3-g<N>' // <N> is DATA_GENERATION, in ../../generation.js
 
-// one document's history, oldest first. A deliveryId isn't unique (a
-// resubmitted hazardous Movement repeats it), so list every Delivery with it,
-// or narrow by the x-request-id that created the one you mean
+// one document's history, oldest first: a Delivery's, by its deliveryId
 db[`${prefix}-deliveries`]
   .find({ deliveryId: '<deliveryId>' })
   .forEach((delivery) =>

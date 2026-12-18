@@ -27,6 +27,25 @@ export const requestData = (store) => ({
     db.collection(store.collectionName).findOne({ requestId }),
 
   /**
+   * The `DELETE` requests sent to a route for any of the given targets,
+   * oldest first: e.g. every cancellation of a Movement's Collection. A
+   * cancelled Collection or Receipt is removed, so this, with the history
+   * entries each request wrote, is how one is found again.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {{ path: string, param: 'movementId' | 'deliveryId', values: string[] }} target -
+   * `path` as the route declares it, with the version prefix, and the path
+   * parameter's values to match
+   * @returns {Promise<object[]>} the stored documents
+   */
+  findCancellationRequests: async (db, { path, param, values }) =>
+    db
+      .collection(store.collectionName)
+      .find({ method: 'DELETE', path, [`params.${param}`]: { $in: values } })
+      .sort({ createdAt: 1, _id: 1 })
+      .toArray(),
+
+  /**
    * Persists a request: who sent it, and its body. A `requestId` already
    * stored is a duplicate key error.
    *

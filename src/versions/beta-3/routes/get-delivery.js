@@ -4,8 +4,7 @@ import { fromPayload } from '#/common/data/payload.js'
 import { findCurrentRequest, toMeta } from './current-request.js'
 
 /**
- * The stored Delivery a request is for: the latest the organisation recorded
- * with that ID. Another organisation's Delivery is reported exactly as an ID
+ * The stored Delivery a request is for, if the organisation recorded it. Another organisation's Delivery is reported exactly as an ID
  * that has never been issued, a 404, so no one can learn which IDs exist.
  *
  * @param {object} version

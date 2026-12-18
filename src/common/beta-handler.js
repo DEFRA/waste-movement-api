@@ -11,11 +11,14 @@ import { handleBetaRouteError } from './route-errors.js'
 const withValidation = (data) => ({ data, validation: { warnings: [] } })
 
 // A beta route's success status and body follow from its method: a read
-// returns the record's data with its meta, a write its result with
-// validation, and a delete nothing
+// returns the record's data with its meta (a read of no one record, its data
+// alone), a write its result with validation, and a delete nothing
 const SUCCESS = {
   post: { status: HTTP_STATUS.CREATED, body: withValidation },
-  get: { status: HTTP_STATUS.OK, body: (data, { meta }) => ({ data, meta }) },
+  get: {
+    status: HTTP_STATUS.OK,
+    body: (data, { meta }) => (meta ? { data, meta } : { data })
+  },
   put: { status: HTTP_STATUS.OK, body: withValidation },
   delete: { status: HTTP_STATUS.NO_CONTENT, body: () => undefined }
 }

@@ -123,31 +123,6 @@ describe(`get delivery Route Tests version: ${apiVersion}`, () => {
         expect(statusCode).toEqual(HTTP_STATUS.OK)
         expect(result.data).toEqual(fullDeliveryPayload)
       })
-
-      test("returns the latest of a resubmitted hazardous Movement's Deliveries", async ({
-        server,
-        getDelivery
-      }) => {
-        const hazardousId = '25HRZ9X7'
-        const submission = (deliveryDateTimeSent) => ({
-          ...fullDeliveryPayload,
-          movementIds: [hazardousId],
-          deliveryDateTime: deliveryDateTimeSent
-        })
-        await storeDelivery(server, hazardousId, [hazardousId], {
-          payload: submission('2026-01-15T10:00:00Z'),
-          wasteType: 'HAZARDOUS'
-        })
-        await storeDelivery(server, hazardousId, [hazardousId], {
-          payload: submission('2026-01-15T11:00:00Z'),
-          wasteType: 'HAZARDOUS'
-        })
-
-        const { statusCode, result } = await getDelivery(hazardousId)
-
-        expect(statusCode).toEqual(HTTP_STATUS.OK)
-        expect(result.data).toEqual(submission('2026-01-15T11:00:00Z'))
-      })
     })
 
     describe("Scenario: A Delivery isn't returned when they aren't permitted to see it", () => {

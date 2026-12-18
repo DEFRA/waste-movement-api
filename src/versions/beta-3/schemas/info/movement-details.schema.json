@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Movement details",
+  "description": "A summary of a Movement's whole journey, as far as it has gone: the `data` `GET /info/movement-details/{movementId}` returns. The planned collection and waste items come from the Movement as created or last corrected; the rest from its Collection, the Deliveries it was in, and their Receipts, including any cancelled.",
+  "type": "object",
+  "properties": {
+    "movementId": {
+      "$ref": "../common/movement-id.schema.json",
+      "description": "The Movement ID requested."
+    },
+    "isCancelled": {
+      "type": "boolean",
+      "description": "Whether the Movement has been cancelled by `DELETE /movements/{movementId}`. Everything else is returned as usual, as it was when cancelled."
+    },
+    "collectionDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The planned time the waste will be collected, as given when the Movement was created or last corrected. The actual time is the Collection's `collectionDateTime`."
+    },
+    "specialHandlingRequirements": {
+      "$ref": "../common/special-handling-requirements.schema.json",
+      "description": "The Movement's handling instructions. Left out when none were given."
+    },
+    "wasteItems": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "movement-details-waste-item.schema.json"
+      },
+      "description": "The Movement's waste items, as submitted: never aggregated."
+    },
+    "consignmentNote": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "The consignment note code, as given."
+        }
+      },
+      "required": ["code"],
+      "additionalProperties": false,
+      "description": "The Movement's hazardous waste consignment note. Left out when it gave no code."
+    },
+    "collection": {
+      "$ref": "movement-details-collection.schema.json",
+      "description": "The Movement's Collection. Left out when none has been recorded, or it was cancelled."
+    },
+    "cancelledCollections": {
+      "type": "array",
+      "items": {
+        "$ref": "movement-details-collection.schema.json",
+        "type": "object",
+        "properties": {
+          "cancelledDateTime": {
+            "description": "When the Collection was cancelled: always given for a cancelled one."
+          }
+        },
+        "required": ["cancelledDateTime"]
+      },
+      "description": "The Movement's cancelled Collections, oldest cancellation first, each as it was when cancelled. Empty when none was."
+    },
+    "deliveries": {
+      "type": "array",
+      "items": {
+        "$ref": "movement-details-delivery.schema.json"
+      },
+      "description": "One entry for each Delivery the Movement was part of, oldest first. Empty before it is delivered."
+    },
+    "receipt": {
+      "$ref": "movement-details-receipt.schema.json",
+      "description": "The Receipt of the Movement's Delivery: the latest recorded, when it was delivered more than once. Left out when none has been recorded, or it was cancelled."
+    },
+    "cancelledReceipts": {
+      "type": "array",
+      "items": {
+        "$ref": "movement-details-receipt.schema.json",
+        "type": "object",
+        "properties": {
+          "cancelledDateTime": {
+            "description": "When the Receipt was cancelled: always given for a cancelled one."
+          }
+        },
+        "required": ["cancelledDateTime"]
+      },
+      "description": "The cancelled Receipts of the Movement's Deliveries, oldest cancellation first, each as it was when cancelled. Empty when none was."
+    }
+  },
+  "required": [
+    "movementId",
+    "isCancelled",
+    "collectionDateTime",
+    "wasteItems",
+    "cancelledCollections",
+    "deliveries",
+    "cancelledReceipts"
+  ],
+  "additionalProperties": false
+}

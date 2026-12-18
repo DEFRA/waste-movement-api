@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Movement details collection",
+  "description": "A Collection of the Movement, in `GET /info/movement-details/{movementId}`: its current one, or one that was cancelled, with when.",
+  "type": "object",
+  "properties": {
+    "collectionDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The actual time the waste was collected, as recorded."
+    },
+    "isDutyOfCareConfirmed": {
+      "type": "boolean",
+      "description": "Whether the carrier confirmed they inspected the waste, that it is as described, and that they are content to transport it."
+    },
+    "specialHandlingRequirements": {
+      "$ref": "../common/special-handling-requirements.schema.json",
+      "description": "The Collection's handling instructions. Left out when none were given."
+    },
+    "cancelledDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the Collection was cancelled by `DELETE /movements/{movementId}/collection`. Only for a cancelled Collection."
+    }
+  },
+  "required": ["collectionDateTime", "isDutyOfCareConfirmed"],
+  "additionalProperties": false
+}

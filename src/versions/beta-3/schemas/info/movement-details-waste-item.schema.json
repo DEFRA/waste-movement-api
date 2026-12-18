@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Movement details waste item",
+  "description": "One of a Movement's waste items, as submitted when it was created or last corrected, in `GET /info/movement-details/{movementId}`.",
+  "type": "object",
+  "properties": {
+    "classification": {
+      "$ref": "../common/waste-item/classification.schema.json",
+      "description": "What the waste item is: its description, EWC codes, POPs and hazardous properties."
+    },
+    "physicalDetails": {
+      "$ref": "../common/waste-item/physical-details.schema.json",
+      "description": "The physical form, containers and total weight of the waste item."
+    }
+  },
+  "required": ["classification", "physicalDetails"],
+  "additionalProperties": false
+}
