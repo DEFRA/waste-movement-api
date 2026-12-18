@@ -59,10 +59,13 @@ The service serves the Phase 2 waste movement journey as **`beta-3`**, ported fr
 `waste-movement-backend`'s `beta-2` (at `b067981`) with the same contract: routes, JSON Schemas,
 OpenAPI spec and storage. It has no Phase 1 (Receipt of Waste) endpoints and no `beta-1`.
 
+The bundled OpenAPI spec is served at `GET /beta-3/openapi.json` (Basic auth, like every route but
+`/health`): [src/versions/beta-3/schemas/openapi.json](src/versions/beta-3/schemas/openapi.json) with
+every `$ref` resolved, bundled once at startup and served as written, so its `servers` are the public
+URLs in every environment. A spec that can't be bundled stops the service from starting.
+
 Not done yet:
 
-- The bundled OpenAPI spec isn't served (`GET /beta-3/openapi.json`); the spec is in
-  [src/versions/beta-3/schemas/openapi.json](src/versions/beta-3/schemas/openapi.json).
 - No Schemathesis or cross-repo UAT coverage for `beta-3`.
 
 ### Where it fits
@@ -116,7 +119,8 @@ src/
                        (payload and payloadHash), insertOnce (a resubmission of the
                        same request succeeds, a different one is a 409), withTransaction
                        (the driver re-runs it on a transient error), isDuplicateKeyError
-    openapi/           bundle(specPath): an OpenAPI document with every $ref resolved
+    openapi/           bundle(specPath): an OpenAPI document with every $ref resolved;
+                       openApiRoute(specPath): GET /openapi.json, serving it bundled
     client.js          getClient, from the x-dwt-client-id and x-dwt-client-name headers
     organisation.js    getOrganisationId, from the x-dwt-organisation-id header
     route-errors.js    handleBetaRouteError
