@@ -129,25 +129,29 @@ export const storeMovements = (
  * @param {string} deliveryId
  * @param {string[]} [movementIds] - at least one, as `POST /deliveries`
  * needs: one Movement by default
- * @param {{ orgId?: string }} [options] - the organisation recording it
+ * @param {{ orgId?: string, payload?: object, wasteType?: string }} [options] -
+ * the organisation recording it, the body sent (`movementIds` and a
+ * `deliveryDateTime` by default) and the Delivery's waste type
+ * @returns {Promise<object[]>} the stored documents
  */
 export const storeDelivery = (
   { db, mongoClient },
   deliveryId,
   movementIds = ['25HRA0B2'],
-  { orgId = forwardedOrganisationId } = {}
+  {
+    orgId = forwardedOrganisationId,
+    payload = { movementIds, deliveryDateTime },
+    wasteType = 'NON_HAZARDOUS'
+  } = {}
 ) => {
-  const request = seededRequest(orgId, '/beta-3/deliveries', {
-    movementIds,
-    deliveryDateTime
-  })
+  const request = seededRequest(orgId, '/beta-3/deliveries', payload)
   const envelope = { orgId: request.orgId, requestId: request.requestId }
 
   return recordRequest(mongoClient, db, version.requests, request, (session) =>
     version.deliveries.createDeliveryRecords(
       db,
       envelope,
-      [{ deliveryId, movementIds, wasteType: 'NON_HAZARDOUS' }],
+      [{ deliveryId, movementIds, wasteType }],
       { session }
     )
   )

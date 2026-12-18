@@ -70,6 +70,23 @@ export const deliveryData = (store) => ({
   },
 
   /**
+   * The Delivery with this id, if the organisation recorded it, for
+   * `GET /deliveries/{deliveryId}`. A unique index keeps `deliveryId` unique
+   * (see createDeliveryRecords). Another organisation's record is never
+   * returned.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {string} deliveryId
+   * @param {string} orgId
+   * @returns {Promise<object | null>} the stored document; null when the
+   * organisation recorded none with that id
+   */
+  findOwnDeliveryRecord: async (db, deliveryId, orgId) =>
+    db
+      .collection(store.collectionName)
+      .findOne({ deliveryId, orgId }, { sort: { createdAt: -1, _id: -1 } }),
+
+  /**
    * Every Delivery a Movement was delivered in, oldest first: a non-hazardous
    * Movement submitted in a second delivery has one per delivery.
    *

@@ -204,6 +204,9 @@
       "updateCollectionResponse": {
         "$ref": "./collection/update-collection-response.schema.json"
       },
+      "getDeliveryResponse": {
+        "$ref": "./delivery/get-delivery-response.schema.json"
+      },
       "getReceiptResponse": {
         "$ref": "./receipt/get-receipt-response.schema.json"
       },
@@ -1084,6 +1087,13 @@
                 "parameters": {
                   "deliveryId": "$response.body#/data/deliveries/0/deliveryId"
                 }
+              },
+              "GetDelivery": {
+                "operationId": "getDelivery",
+                "description": "Each returned `deliveryId` identifies a Delivery to read.",
+                "parameters": {
+                  "deliveryId": "$response.body#/data/deliveries/0/deliveryId"
+                }
               }
             }
           },
@@ -1092,6 +1102,77 @@
           },
           "401": {
             "$ref": "#/components/responses/401"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/deliveries/{deliveryId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/deliveryIdPath"
+        }
+      ],
+      "get": {
+        "tags": ["Delivery"],
+        "summary": "Get a Delivery",
+        "description": "Returns the details submitted for the Delivery, in the shape `POST /deliveries` accepts, with its revision and timestamps. One `POST /deliveries` can record several Deliveries, so `movementIds` is the Movements in this Delivery, not every one submitted. Another organisation's Delivery is a 404, as for an ID that has not been issued.",
+        "operationId": "getDelivery",
+        "responses": {
+          "200": {
+            "description": "The Delivery.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getDeliveryResponse"
+                },
+                "examples": {
+                  "twoMovements": {
+                    "$ref": "./delivery/get-delivery-response.examples.json#/twoMovements"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Delivery not recognised: no Delivery has been issued with this ID, or it is another organisation's.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "examples": {
+                  "deliveryNotRecognised": {
+                    "summary": "No Delivery of the organisation's with this ID",
+                    "value": {
+                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/not-found",
+                      "title": "Not Found",
+                      "detail": "Delivery ID not recognised: 25KMT4Z9",
+                      "instance": "/deliveries/25KMT4Z9",
+                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
+                    }
+                  }
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/500"

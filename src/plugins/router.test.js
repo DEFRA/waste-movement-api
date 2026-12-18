@@ -23,6 +23,7 @@ describe('#router', () => {
       'DELETE /beta-3/movements/{movementId}',
       'DELETE /beta-3/movements/{movementId}/collection',
       'DELETE /beta-3/receipts/{undocumentedReceiptId}',
+      'GET /beta-3/deliveries/{deliveryId}',
       'GET /beta-3/deliveries/{deliveryId}/receipt',
       'GET /beta-3/info/movement-details/{movementId}',
       'GET /beta-3/movements/{movementId}',
@@ -52,6 +53,7 @@ describe('#router', () => {
     expect(Object.fromEntries(statuses)).toEqual({
       '/health': 200,
       '/beta-3/deliveries': 401,
+      '/beta-3/deliveries/{deliveryId}': 401,
       '/beta-3/deliveries/{deliveryId}/receipt': 401,
       '/beta-3/info/movement-details/{movementId}': 401,
       '/beta-3/movements': 401,

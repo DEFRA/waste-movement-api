@@ -216,6 +216,11 @@ An undocumented Receipt (`POST /receipts`) has no Delivery: it gets an ID of its
 `/receipts/{undocumentedReceiptId}`. One never recorded, cancelled, or another organisation's is the
 same 404.
 
+A Delivery is read at `/deliveries/{deliveryId}`: the body `POST /deliveries` was sent, with
+`movementIds` narrowed to the Movements in that Delivery, as one request can record several. Another
+organisation's Delivery is a 404, as for an unknown ID. Of a resubmitted hazardous Movement's
+Deliveries, which share its ID, the latest is returned.
+
 ## Requirements
 
 ### Node.js
@@ -351,6 +356,7 @@ name in `x-dwt-client-name`), which waste-movement-external-api sets. A missing 
 | `PUT: /beta-3/movements/{movementId}/collection`    | Correct a Collection (needs `x-reason`)            |
 | `DELETE: /beta-3/movements/{movementId}/collection` | Cancel a Collection (needs `x-reason`)             |
 | `POST: /beta-3/deliveries`                          | Record a Delivery of one or more Movements         |
+| `GET: /beta-3/deliveries/{deliveryId}`              | Get a Delivery                                     |
 | `POST: /beta-3/deliveries/{deliveryId}/receipt`     | Record receipt of waste against a Delivery         |
 | `GET: /beta-3/deliveries/{deliveryId}/receipt`      | Get the Receipt for a Delivery                     |
 | `PUT: /beta-3/deliveries/{deliveryId}/receipt`      | Correct a Receipt (needs `x-reason`)               |

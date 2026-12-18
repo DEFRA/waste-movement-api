@@ -2109,6 +2109,94 @@ describe(apiVersion, () => {
     )
   })
 
+  describe(`GET /${apiVersion}/deliveries/{deliveryId}`, () => {
+    // As the external API calls it, with a request ID for its problem responses
+    const traced =
+      (api) =>
+      (path, options = {}) =>
+        api(path, { requestId: randomUUID(), ...options })
+    const otherOrganisation = {
+      'x-dwt-organisation-id': '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+    }
+
+    // Records a Delivery of the Movement, returning its Delivery ID
+    const recordDelivery = async (api, body) => {
+      const { body: recorded } = await api(`/${apiVersion}/deliveries`, {
+        method: 'POST',
+        body
+      })
+      return recorded.data.deliveries[0].deliveryId
+    }
+
+    test('returns the Delivery with all the details submitted', async ({
+      api,
+      movementId
+    }) => {
+      const submitted = {
+        movementIds: [movementId],
+        ...deliveryDetails,
+        supportingReferences: [supportingReference]
+      }
+      const deliveryId = await recordDelivery(api, submitted)
+
+      const { status, body, headers } = await traced(api)(
+        `/${apiVersion}/deliveries/${deliveryId}`
+      )
+
+      expect(status).toEqual(HTTP_STATUS.OK)
+      expectStandardHeaders(headers)
+      expect(body).toEqual({
+        data: submitted,
+        meta: {
+          revision: 1,
+          createdAt: expect.any(String),
+          updatedAt: body.meta.createdAt
+        }
+      })
+    })
+
+    test("treats another organisation's Delivery as not recognised", async ({
+      api,
+      movementId
+    }) => {
+      const deliveryId = await recordDelivery(api, {
+        movementIds: [movementId],
+        ...deliveryDetails
+      })
+      const endpoint = `/${apiVersion}/deliveries/${deliveryId}`
+
+      const response = await traced(api)(endpoint, {
+        headers: otherOrganisation
+      })
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+      expect(response.body.detail).toEqual(
+        `Delivery ID not recognised: ${deliveryId}`
+      )
+    })
+
+    test('returns 404 for a Delivery ID that has not been issued', async ({
+      api
+    }) => {
+      const endpoint = `/${apiVersion}/deliveries/25KMT4Z1`
+
+      const response = await traced(api)(endpoint)
+
+      expectProblemResponse(response, {
+        status: HTTP_STATUS.NOT_FOUND,
+        type: 'not-found',
+        instance: endpoint
+      })
+      expect(response.body.detail).toEqual(
+        'Delivery ID not recognised: 25KMT4Z1'
+      )
+    })
+  })
+
   describe(`GET, PUT and DELETE a Receipt, at /${apiVersion}/deliveries/{deliveryId}/receipt or, undocumented, /${apiVersion}/receipts/{undocumentedReceiptId}`, () => {
     // As the external API calls it, with a request ID for its problem responses
     const traced =
