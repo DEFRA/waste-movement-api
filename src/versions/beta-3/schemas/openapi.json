@@ -344,6 +344,13 @@
                 "parameters": {
                   "movementId": "$response.body#/data/movementId"
                 }
+              },
+              "GetMovementDetails": {
+                "operationId": "getMovementDetails",
+                "description": "The returned `movementId` identifies the Movement whose journey is summarised.",
+                "parameters": {
+                  "movementId": "$response.body#/data/movementId"
+                }
               }
             }
           },
@@ -1107,7 +1114,7 @@
               },
               "GetDelivery": {
                 "operationId": "getDelivery",
-                "description": "Each returned `deliveryId` identifies a Delivery to read.",
+                "description": "The first returned `deliveryId` identifies a Delivery to read; the others are used the same way.",
                 "parameters": {
                   "deliveryId": "$response.body#/data/deliveries/0/deliveryId"
                 }
