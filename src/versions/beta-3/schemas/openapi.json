@@ -329,14 +329,25 @@
               },
               "RecordDelivery": {
                 "operationId": "recordDelivery",
-                "description": "The returned `movementId` can be included in the `movementIds` of a Delivery.",
-                "requestBody": {
-                  "movementIds": ["$response.body#/data/movementId"]
-                }
+                "description": "The returned `movementId` can be included in the `movementIds` of a Delivery."
               },
               "GetMovement": {
                 "operationId": "getMovement",
-                "description": "The returned `movementId` identifies the Movement to read, correct or cancel.",
+                "description": "The returned `movementId` identifies the Movement to read and correct.",
+                "parameters": {
+                  "movementId": "$response.body#/data/movementId"
+                }
+              },
+              "CancelMovement": {
+                "operationId": "cancelMovement",
+                "description": "The returned `movementId` identifies the Movement to cancel.",
+                "parameters": {
+                  "movementId": "$response.body#/data/movementId"
+                }
+              },
+              "GetMovementDetails": {
+                "operationId": "getMovementDetails",
+                "description": "The returned `movementId` identifies the Movement whose journey is summarised.",
                 "parameters": {
                   "movementId": "$response.body#/data/movementId"
                 }
@@ -393,6 +404,9 @@
               "UpdateMovement": {
                 "operationId": "updateMovement",
                 "description": "The `data` returned is a valid body for correcting the Movement.",
+                "parameters": {
+                  "movementId": "$request.path.movementId"
+                },
                 "requestBody": "$response.body#/data"
               }
             }
@@ -723,6 +737,13 @@
                 "parameters": {
                   "movementId": "$request.path.movementId"
                 }
+              },
+              "CancelCollection": {
+                "operationId": "cancelCollection",
+                "description": "The Collection recorded is cancelled at the same path.",
+                "parameters": {
+                  "movementId": "$request.path.movementId"
+                }
               }
             }
           },
@@ -813,6 +834,9 @@
               "UpdateCollection": {
                 "operationId": "updateCollection",
                 "description": "The `data` returned is a valid body for correcting the Collection.",
+                "parameters": {
+                  "movementId": "$request.path.movementId"
+                },
                 "requestBody": "$response.body#/data"
               }
             }
@@ -1083,14 +1107,14 @@
             "links": {
               "RecordReceipt": {
                 "operationId": "recordReceipt",
-                "description": "Each returned `deliveryId` identifies a Delivery whose Receipt is recorded.",
+                "description": "The first returned `deliveryId` identifies a Delivery whose Receipt is recorded; the others are used the same way.",
                 "parameters": {
                   "deliveryId": "$response.body#/data/deliveries/0/deliveryId"
                 }
               },
               "GetDelivery": {
                 "operationId": "getDelivery",
-                "description": "Each returned `deliveryId` identifies a Delivery to read.",
+                "description": "The first returned `deliveryId` identifies a Delivery to read; the others are used the same way.",
                 "parameters": {
                   "deliveryId": "$response.body#/data/deliveries/0/deliveryId"
                 }
@@ -1224,7 +1248,14 @@
             "links": {
               "GetUndocumentedReceipt": {
                 "operationId": "getUndocumentedReceipt",
-                "description": "The returned `undocumentedReceiptId` identifies the undocumented Receipt to read, correct or cancel.",
+                "description": "The returned `undocumentedReceiptId` identifies the undocumented Receipt to read and correct.",
+                "parameters": {
+                  "undocumentedReceiptId": "$response.body#/data/undocumentedReceiptId"
+                }
+              },
+              "CancelUndocumentedReceipt": {
+                "operationId": "cancelUndocumentedReceipt",
+                "description": "The returned `undocumentedReceiptId` identifies the undocumented Receipt to cancel.",
                 "parameters": {
                   "undocumentedReceiptId": "$response.body#/data/undocumentedReceiptId"
                 }
@@ -1293,6 +1324,13 @@
               "GetReceipt": {
                 "operationId": "getReceipt",
                 "description": "The Receipt recorded is read back at the same path.",
+                "parameters": {
+                  "deliveryId": "$response.body#/data/deliveryId"
+                }
+              },
+              "CancelReceipt": {
+                "operationId": "cancelReceipt",
+                "description": "The Receipt recorded is cancelled at the same path.",
                 "parameters": {
                   "deliveryId": "$response.body#/data/deliveryId"
                 }
@@ -1383,6 +1421,9 @@
               "UpdateReceipt": {
                 "operationId": "updateReceipt",
                 "description": "The `data` returned is a valid body for correcting the Receipt.",
+                "parameters": {
+                  "deliveryId": "$request.path.deliveryId"
+                },
                 "requestBody": "$response.body#/data"
               }
             }
@@ -1632,6 +1673,9 @@
               "UpdateUndocumentedReceipt": {
                 "operationId": "updateUndocumentedReceipt",
                 "description": "The `data` returned is a valid body for correcting the undocumented Receipt.",
+                "parameters": {
+                  "undocumentedReceiptId": "$request.path.undocumentedReceiptId"
+                },
                 "requestBody": "$response.body#/data"
               }
             }
