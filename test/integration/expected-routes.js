@@ -14,6 +14,7 @@ export const expectedRoutes = [
   { method: 'put', path: '/beta-3/movements/{movementId}/collection' },
   { method: 'delete', path: '/beta-3/movements/{movementId}/collection' },
   { method: 'post', path: '/beta-3/deliveries' },
+  { method: 'get', path: '/beta-3/deliveries/{deliveryId}' },
   { method: 'post', path: '/beta-3/deliveries/{deliveryId}/receipt' },
   { method: 'get', path: '/beta-3/deliveries/{deliveryId}/receipt' },
   { method: 'put', path: '/beta-3/deliveries/{deliveryId}/receipt' },

@@ -70,6 +70,23 @@ export const deliveryData = (store) => ({
   },
 
   /**
+   * The latest Delivery with this id that the organisation recorded, for
+   * `GET /deliveries/{deliveryId}`. A resubmitted hazardous Movement has a
+   * record per submission (see createDeliveryRecords), so the last one
+   * stored wins. Another organisation's records are never returned.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {string} deliveryId
+   * @param {string} orgId
+   * @returns {Promise<object | null>} the stored document; null when the
+   * organisation recorded none with that id
+   */
+  findOwnDeliveryRecord: async (db, deliveryId, orgId) =>
+    db
+      .collection(store.collectionName)
+      .findOne({ deliveryId, orgId }, { sort: { createdAt: -1, _id: -1 } }),
+
+  /**
    * Persists the deliveries one `POST /deliveries` request recorded, in
    * order, all referring to it by its `requestId`. Pass the session of
    * recordRequest's transaction, so a failure leaves none of them behind,

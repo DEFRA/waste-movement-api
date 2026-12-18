@@ -11,8 +11,12 @@ import {
 const collectionName = versionCollectionName('deliveries')
 
 const { deliveries: data } = version
-const { findDeliveryMovementIds, findDeliverySummary, createDeliveryRecords } =
-  data
+const {
+  findDeliveryMovementIds,
+  findDeliverySummary,
+  findOwnDeliveryRecord,
+  createDeliveryRecords
+} = data
 
 const orgId = '57aed195-325e-45d5-b1fb-5f201e0324cf'
 const requestId = 'e4f5a6b7-8293-4a4b-8d5e-6f7a8b9c0d1e'
@@ -107,6 +111,35 @@ describe('delivery data', () => {
 
     it('returns null when no delivery with the given id exists', async () => {
       expect(await findDeliverySummary(db, '25KMT4Z9')).toBeNull()
+    })
+  })
+
+  describe('findOwnDeliveryRecord', () => {
+    const otherOrgId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+
+    it("returns the organisation's delivery with the given id", async () => {
+      const [stored] = await store('25KMT4Z9', ['25HRA0B2', '25HRA0B3'])
+
+      expect(await findOwnDeliveryRecord(db, '25KMT4Z9', orgId)).toEqual(stored)
+    })
+
+    it('returns the latest when there is more than one', async () => {
+      // A resubmitted hazardous movement stores a second record
+      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
+      vi.advanceTimersByTime(1000)
+      const [latest] = await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
+
+      expect(await findOwnDeliveryRecord(db, '25HRZ9X7', orgId)).toEqual(latest)
+    })
+
+    it("returns null for another organisation's delivery", async () => {
+      await store('25KMT4Z9', ['25HRA0B2'])
+
+      expect(await findOwnDeliveryRecord(db, '25KMT4Z9', otherOrgId)).toBeNull()
+    })
+
+    it('returns null when no delivery with the given id exists', async () => {
+      expect(await findOwnDeliveryRecord(db, '25KMT4Z9', orgId)).toBeNull()
     })
   })
 

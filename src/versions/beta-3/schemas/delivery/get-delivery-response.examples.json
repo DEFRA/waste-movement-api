@@ -1,0 +1,44 @@
+{
+  "twoMovements": {
+    "summary": "Two Movements delivered together",
+    "value": {
+      "data": {
+        "movementIds": ["25HRA0B2", "25HRA0B3"],
+        "carrier": {
+          "organisationName": "Carrier Demo Ltd",
+          "registrationNumber": "CBDU123456",
+          "meansOfTransport": "ROAD",
+          "vehicleRegistration": "AB12 CDE",
+          "contactDetails": {
+            "emailAddress": "carrier@example.com",
+            "phoneNumber": "01234567890"
+          },
+          "address": {
+            "fullAddress": "4 Carrier Lane, Test City",
+            "postcode": "TE1 4CR"
+          }
+        },
+        "deliveryDateTime": "2026-09-15T13:12:28+01:00",
+        "deliverySite": {
+          "organisationName": "Receiver Site Ltd",
+          "address": {
+            "fullAddress": "3 Receiver Road, Test City",
+            "postcode": "TE1 3RC"
+          },
+          "rpsNumbers": [123]
+        },
+        "supportingReferences": [
+          {
+            "label": "WASTE_TICKET_NUMBER",
+            "reference": "WT-7781"
+          }
+        ]
+      },
+      "meta": {
+        "revision": 1,
+        "createdAt": "2026-09-15T13:20:02.418Z",
+        "updatedAt": "2026-09-15T13:20:02.418Z"
+      }
+    }
+  }
+}
