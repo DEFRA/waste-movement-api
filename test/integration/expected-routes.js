@@ -24,5 +24,6 @@ export const expectedRoutes = [
   { method: 'put', path: '/beta-3/receipts/{undocumentedReceiptId}' },
   { method: 'delete', path: '/beta-3/receipts/{undocumentedReceiptId}' },
   { method: 'get', path: '/beta-3/info/movement-details/{movementId}' },
+  { method: 'get', path: '/beta-3/info/delivery-details/{deliveryId}' },
   { method: 'get', path: '/beta-3/openapi.json' }
 ]

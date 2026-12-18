@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery details movement",
+  "description": "The waste from one Movement of the Delivery, in `GET /info/delivery-details/{deliveryId}`, without its Movement ID or anything that identifies a party or a place. For waste received with no Delivery ID, the waste received.",
+  "type": "object",
+  "properties": {
+    "collection": {
+      "$ref": "delivery-details-collection.schema.json",
+      "description": "When the Movement was collected, or is planned to be. Left out for waste received with no Delivery ID."
+    },
+    "specialHandlingRequirements": {
+      "type": "object",
+      "properties": {
+        "atCreation": {
+          "$ref": "../common/special-handling-requirements.schema.json",
+          "description": "Those given when the Movement was created or last corrected. Left out when none were."
+        },
+        "atCollection": {
+          "$ref": "../common/special-handling-requirements.schema.json",
+          "description": "Those given in the Movement's Collection. Left out when none were, or it has not been recorded."
+        }
+      },
+      "additionalProperties": false,
+      "description": "The Movement's special handling requirements, from before and after collection. Left out when none were given."
+    },
+    "wasteItems": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "delivery-details-waste-item.schema.json"
+      },
+      "description": "The Movement's waste items, as submitted: never aggregated."
+    },
+    "consignmentNote": {
+      "$ref": "../common/consignment-note.schema.json",
+      "description": "The hazardous waste consignment note: its code, or the reason for having none, as given. Only for a hazardous Delivery."
+    }
+  },
+  "required": ["wasteItems"],
+  "additionalProperties": false
+}

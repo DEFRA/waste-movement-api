@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Delivery ID params",
-  "description": "Path params for the routes keyed by a Delivery ID: `/deliveries/{deliveryId}` and `/deliveries/{deliveryId}/receipt`.",
+  "description": "Path params for the routes keyed by a Delivery ID: `/deliveries/{deliveryId}`, `/deliveries/{deliveryId}/receipt` and `/info/delivery-details/{deliveryId}`.",
   "examples": [
     {
       "deliveryId": "25KMT4Z9"

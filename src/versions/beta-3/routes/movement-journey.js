@@ -13,7 +13,7 @@ import { fromPayload } from '#/common/data/payload.js'
  * @param {{ entityType: string, entityId: import('mongodb').ObjectId, revision: number }} at
  * @returns {Promise<object>} the body
  */
-const bodyAtRevision = async (
+export const bodyAtRevision = async (
   { logger, history, requests },
   db,
   { entityType, entityId, revision }
@@ -39,7 +39,7 @@ const bodyAtRevision = async (
 }
 
 // A live document's latest body
-const latestBody = (version, db, entityType, document) =>
+export const latestBody = (version, db, entityType, document) =>
   bodyAtRevision(version, db, {
     entityType,
     entityId: document._id,
@@ -90,9 +90,10 @@ const findCancelled = async (version, db, entityType, target) => {
   )
 }
 
-const optional = (name, value) => (value === undefined ? {} : { [name]: value })
+export const optional = (name, value) =>
+  value === undefined ? {} : { [name]: value }
 
-const toWasteItem = ({ classification, physicalDetails }) => ({
+export const toWasteItem = ({ classification, physicalDetails }) => ({
   classification,
   physicalDetails
 })
@@ -107,7 +108,11 @@ const toCollection = ({
   ...optional('specialHandlingRequirements', specialHandlingRequirements)
 })
 
-const toReceipt = ({ receiptDateTime, physicalDetails, treatments }) => ({
+export const toReceipt = ({
+  receiptDateTime,
+  physicalDetails,
+  treatments
+}) => ({
   receiptDateTime,
   physicalDetails,
   treatments

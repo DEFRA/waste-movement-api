@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery details collection",
+  "description": "When a Movement of the Delivery was collected, or is planned to be, in `GET /info/delivery-details/{deliveryId}`.",
+  "examples": [
+    {
+      "status": "CONFIRMED",
+      "collectionDateTime": "2026-01-15T10:15:00Z"
+    },
+    {
+      "status": "PLANNED",
+      "collectionDateTime": "2026-01-15T09:30:00Z"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["CONFIRMED", "PLANNED"],
+      "description": "CONFIRMED when the Movement's Collection has been recorded, and PLANNED when it has not, or it was cancelled."
+    },
+    "collectionDateTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "The actual time the waste was collected when CONFIRMED, as recorded in its Collection; the planned time when PLANNED, as given when the Movement was created or last corrected."
+    }
+  },
+  "required": ["status", "collectionDateTime"],
+  "additionalProperties": false
+}
