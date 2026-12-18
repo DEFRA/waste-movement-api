@@ -6,6 +6,7 @@ import { requestStore } from '#/common/data/request-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
 import { versionedCollections } from '#/common/data/versioned-collections.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
+import { openApiRoute } from '#/common/openapi/openapi-route.js'
 import { DATA_GENERATION } from './data/generation.js'
 import { collectionData } from './data/collections.js'
 import { deliveryData } from './data/deliveries.js'
@@ -94,6 +95,12 @@ export const version = {
   )
 }
 
+// GET /openapi.json: the spec, bundled now, so one that can't be bundled
+// stops the service from starting
+const getOpenApi = openApiRoute(
+  path.join(import.meta.dirname, 'schemas', 'openapi.json')
+)
+
 const routes = [
   createMovement,
   getMovement,
@@ -113,7 +120,8 @@ const routes = [
   getUndocumentedReceipt,
   updateUndocumentedReceipt,
   cancelUndocumentedReceipt,
-  getMovementDetails
+  getMovementDetails,
+  getOpenApi
 ]
 
 /**

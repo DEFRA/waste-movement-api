@@ -28,6 +28,7 @@ describe('#router', () => {
       'GET /beta-3/info/movement-details/{movementId}',
       'GET /beta-3/movements/{movementId}',
       'GET /beta-3/movements/{movementId}/collection',
+      'GET /beta-3/openapi.json',
       'GET /beta-3/receipts/{undocumentedReceiptId}',
       'GET /health',
       'POST /beta-3/deliveries',
@@ -59,6 +60,7 @@ describe('#router', () => {
       '/beta-3/movements': 401,
       '/beta-3/movements/{movementId}': 401,
       '/beta-3/movements/{movementId}/collection': 401,
+      '/beta-3/openapi.json': 401,
       '/beta-3/receipts': 401,
       '/beta-3/receipts/{undocumentedReceiptId}': 401
     })
