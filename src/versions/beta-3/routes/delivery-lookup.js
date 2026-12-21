@@ -15,9 +15,6 @@ export const COLLECTION_STATUS = {
   PLANNED: 'PLANNED'
 }
 
-const isHazardousItem = ({ classification }) =>
-  classification.hazardous?.isPresent === true
-
 // The consignment note as given, code or reason for none: only a hazardous
 // Delivery shows it
 const consignmentNoteOf = (wasteType, consignmentNote) =>
@@ -129,58 +126,10 @@ const toDeliveryDetails = async (version, db, delivery) => {
 }
 
 /**
- * Waste received with no Delivery ID, by `POST /receipts`: its waste items
- * as one group, each with how it was treated, as it has no Delivery or
- * Movements.
- *
- * @param {object} version
- * @param {import('mongodb').Db} db
- * @param {string} deliveryId - its undocumented receipt ID
- * @param {object} undocumentedReceipt - the stored document
- */
-const toUndocumentedDeliveryDetails = async (
-  version,
-  db,
-  deliveryId,
-  undocumentedReceipt
-) => {
-  const received = await latestBody(
-    version,
-    db,
-    'undocumented-receipt',
-    undocumentedReceipt
-  )
-  const wasteType = received.wasteItems.some(isHazardousItem)
-    ? WASTE_TYPE.HAZARDOUS
-    : WASTE_TYPE.NON_HAZARDOUS
-
-  return {
-    deliveryId,
-    wasteType,
-    movements: [
-      {
-        wasteItems: received.wasteItems.map(
-          ({ classification, physicalDetails, treatments }) => ({
-            classification,
-            physicalDetails,
-            treatments
-          })
-        ),
-        ...consignmentNoteOf(wasteType, received.consignmentNote)
-      }
-    ],
-    receipt: { receiptDateTime: received.receiptDateTime }
-  }
-}
-
-/**
  * A Delivery, for any organisation, without the Movement IDs or anything
  * that identifies a party or a place: when it was delivered, the waste from
- * each Movement as a group of its own, and its Receipt.
- * Movement, Delivery and undocumented receipt IDs are minted from one
- * sequence, so an ID that is no Delivery's is looked up as waste received
- * with no Delivery ID. An ID that is neither is a 404, as for
- * `POST /deliveries/{deliveryId}/receipt`.
+ * each Movement as a group of its own, and its Receipt. An ID that is no
+ * Delivery's is a 404, as for `POST /deliveries/{deliveryId}/receipt`.
  *
  * @param {object} version
  * @param {import('mongodb').Db} db
@@ -189,23 +138,9 @@ const toUndocumentedDeliveryDetails = async (
  */
 export const findDeliveryDetails = async (version, db, deliveryId) => {
   const delivery = await version.deliveries.findDeliveryRecord(db, deliveryId)
-  if (delivery) {
-    return toDeliveryDetails(version, db, delivery)
+  if (!delivery) {
+    throw notFound(`No delivery exists with delivery ID: ${deliveryId}`)
   }
 
-  const undocumentedReceipt =
-    await version.undocumentedReceipts.findUndocumentedReceiptRecord(
-      db,
-      deliveryId
-    )
-  if (undocumentedReceipt) {
-    return toUndocumentedDeliveryDetails(
-      version,
-      db,
-      deliveryId,
-      undocumentedReceipt
-    )
-  }
-
-  throw notFound(`No delivery exists with delivery ID: ${deliveryId}`)
+  return toDeliveryDetails(version, db, delivery)
 }

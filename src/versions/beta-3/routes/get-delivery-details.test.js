@@ -9,7 +9,6 @@ import {
   deliveryDateTime,
   hazardousWasteItem,
   physicalDetails,
-  receiptDateTime,
   treatment,
   wasteItem
 } from '../schemas/test-helpers.js'
@@ -23,10 +22,7 @@ import {
   storeDelivery,
   storeMovements,
   storeReceipt,
-  storeReceiptCancellation,
-  storeUndocumentedReceipt,
-  storeUndocumentedReceiptCancellation,
-  undocumentedReceiptPayload
+  storeReceiptCancellation
 } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
@@ -88,7 +84,6 @@ describe(`get delivery details Route Tests version: ${apiVersion}`, () => {
         'collections',
         'deliveries',
         'receipts',
-        'undocumented-receipts',
         'requests',
         'history'
       ].map((name) => server.db.collection(collectionName(name)).deleteMany({}))
@@ -385,66 +380,6 @@ describe(`get delivery details Route Tests version: ${apiVersion}`, () => {
         expect(result.data.movements[0].wasteItems).toEqual([
           hazardousWasteItem
         ])
-      })
-    })
-
-    describe('Scenario: A Delivery recorded with no Delivery ID at receipt is returned with the waste received', () => {
-      const undocumentedReceiptId = '25RCP7Q4'
-
-      test('shows the waste received as a single group', async ({
-        server,
-        getDetails
-      }) => {
-        await storeUndocumentedReceipt(server, undocumentedReceiptId)
-
-        const { statusCode, result } = await getDetails(undocumentedReceiptId)
-
-        expect(statusCode).toEqual(HTTP_STATUS.OK)
-        expect(result).toEqual({
-          data: {
-            deliveryId: undocumentedReceiptId,
-            wasteType: 'NON_HAZARDOUS',
-            movements: [
-              { wasteItems: [{ ...wasteItem, treatments: [treatment] }] }
-            ],
-            receipt: { receiptDateTime }
-          }
-        })
-      })
-
-      test('shows hazardous waste received with its consignment note', async ({
-        server,
-        getDetails
-      }) => {
-        await storeUndocumentedReceipt(server, undocumentedReceiptId, {
-          payload: {
-            ...undocumentedReceiptPayload,
-            wasteItems: [{ ...hazardousWasteItem, treatments: [treatment] }],
-            consignmentNote
-          }
-        })
-
-        const { result } = await getDetails(undocumentedReceiptId)
-
-        expect(result.data.wasteType).toEqual('HAZARDOUS')
-        expect(result.data.movements[0].consignmentNote).toEqual(
-          consignmentNote
-        )
-      })
-
-      test('does not recognise one that was cancelled', async ({
-        server,
-        getDetails
-      }) => {
-        await storeUndocumentedReceipt(server, undocumentedReceiptId)
-        await storeUndocumentedReceiptCancellation(
-          server,
-          undocumentedReceiptId
-        )
-
-        const { statusCode } = await getDetails(undocumentedReceiptId)
-
-        expect(statusCode).toEqual(HTTP_STATUS.NOT_FOUND)
       })
     })
 

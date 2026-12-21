@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Delivery details movement",
-  "description": "The waste from one Movement of the Delivery, in `GET /info/delivery-details/{deliveryId}`, without its Movement ID or anything that identifies a party or a place. For waste received with no Delivery ID, the waste received.",
+  "description": "The waste from one Movement of the Delivery, in `GET /info/delivery-details/{deliveryId}`, without its Movement ID or anything that identifies a party or a place.",
   "type": "object",
   "properties": {
     "collection": {
       "$ref": "delivery-details-collection.schema.json",
-      "description": "When the Movement was collected, or is planned to be. Left out for waste received with no Delivery ID."
+      "description": "When the Movement was collected, or is planned to be."
     },
     "specialHandlingRequirements": {
       "type": "object",
@@ -36,6 +36,6 @@
       "description": "The hazardous waste consignment note: its code, or the reason for having none, as given. Only for a hazardous Delivery."
     }
   },
-  "required": ["wasteItems"],
+  "required": ["collection", "wasteItems"],
   "additionalProperties": false
 }

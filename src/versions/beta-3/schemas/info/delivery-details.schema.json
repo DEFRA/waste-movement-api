@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Delivery details",
-  "description": "A Delivery, for any organisation, without its Movement IDs or anything that identifies a party or a place: the `data` `GET /info/delivery-details/{deliveryId}` returns. Waste received with no Delivery ID is returned as a Delivery of a single group of waste.",
+  "description": "A Delivery, for any organisation, without its Movement IDs or anything that identifies a party or a place: the `data` `GET /info/delivery-details/{deliveryId}` returns.",
   "type": "object",
   "properties": {
     "deliveryId": {
       "$ref": "../common/delivery-id.schema.json",
-      "description": "The Delivery ID requested: for waste received with no Delivery ID, its undocumented receipt ID."
+      "description": "The Delivery ID requested."
     },
     "wasteType": {
       "$ref": "../common/waste-type.schema.json",
@@ -15,7 +15,7 @@
     "deliveryDateTime": {
       "type": "string",
       "format": "date-time",
-      "description": "When the waste was delivered, as given in `POST /deliveries`. Left out for waste received with no Delivery ID."
+      "description": "When the waste was delivered, as given in `POST /deliveries`."
     },
     "movements": {
       "type": "array",
@@ -23,13 +23,13 @@
       "items": {
         "$ref": "delivery-details-movement.schema.json"
       },
-      "description": "The waste from each Movement of the Delivery as a group of its own, always in the same order. Exactly one for a hazardous Delivery, and for waste received with no Delivery ID."
+      "description": "The waste from each Movement of the Delivery as a group of its own, always in the same order. Exactly one for a hazardous Delivery."
     },
     "receipt": {
       "$ref": "delivery-details-receipt.schema.json",
       "description": "The Delivery's Receipt. Left out when none has been recorded, or it was cancelled."
     }
   },
-  "required": ["deliveryId", "wasteType", "movements"],
+  "required": ["deliveryId", "wasteType", "deliveryDateTime", "movements"],
   "additionalProperties": false
 }

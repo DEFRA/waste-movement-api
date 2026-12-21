@@ -17,8 +17,9 @@ describe('Feature: Delivery details movement', () => {
     expect(validateAjv(movement).valid).toBe(true)
   })
 
-  test('waste items alone are accepted, as for waste received with no Delivery ID', () => {
-    expect(validateAjv({ wasteItems: [wasteItem] }).valid).toBe(true)
+  test('a Movement with its collection and waste items alone is accepted', () => {
+    const { collection, wasteItems } = movement
+    expect(validateAjv({ collection, wasteItems }).valid).toBe(true)
   })
 
   test('a consignment note with a reason for no code is accepted', () => {
@@ -39,6 +40,11 @@ describe('Feature: Delivery details movement', () => {
       ).toBe(true)
     }
   )
+
+  test('is rejected when collection is missing', () => {
+    const { collection: _, ...rest } = movement
+    expect(validateAjv(rest).valid).toBe(false)
+  })
 
   test('is rejected when wasteItems is missing or empty', () => {
     const { wasteItems: _, ...rest } = movement

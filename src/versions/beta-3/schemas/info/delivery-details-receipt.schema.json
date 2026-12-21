@@ -10,13 +10,13 @@
     },
     "physicalDetails": {
       "$ref": "../common/waste-item/physical-details.schema.json",
-      "description": "The physical form, containers and total weight of the waste received. Left out for waste received with no Delivery ID, whose waste items have their own."
+      "description": "The physical form, containers and total weight of the waste received."
     },
     "treatments": {
       "$ref": "../common/waste-item/treatments.schema.json",
-      "description": "The disposal or recovery operations applied to the waste received. Left out for waste received with no Delivery ID, whose waste items have their own."
+      "description": "The disposal or recovery operations applied to the waste received."
     }
   },
-  "required": ["receiptDateTime"],
+  "required": ["receiptDateTime", "physicalDetails", "treatments"],
   "additionalProperties": false
 }

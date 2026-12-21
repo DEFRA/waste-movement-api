@@ -78,7 +78,7 @@ A request that stored nothing, such as a `409`, aborts it and isn't kept.
 | deliveries            | `movementIds[]`                                            | `GET /info/movement-details/{id}`, for a Movement's Deliveries                |
 | deliveries            | `deliveryId`                                               | `GET /info/delivery-details/{id}`, for a Delivery and its Movements           |
 | receipts              | `deliveryId` (unique)                                      | its unique index: a Delivery has one Receipt at a time, a second is a 409     |
-| undocumented-receipts | `undocumentedReceiptId` (unique)                           | its routes, `/receipts/{undocumentedReceiptId}`; `GET /info/delivery-details` |
+| undocumented-receipts | `undocumentedReceiptId` (unique)                           | its routes, `/receipts/{undocumentedReceiptId}`                               |
 | history               | `{ entityType, entityId, revision }` (unique), `requestId` | a document's history in order; everything one request changed                 |
 
 A delivery's `wasteType` isn't read back yet, but it's worked out from the Movements rather than

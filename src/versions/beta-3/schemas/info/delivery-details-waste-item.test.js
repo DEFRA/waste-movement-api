@@ -7,9 +7,9 @@ describe('Feature: Delivery details waste item', () => {
     expect(validateAjv(wasteItem).valid).toBe(true)
   })
 
-  test('a waste item received with no Delivery ID, with its treatments, is accepted', () => {
+  test('is rejected when it has treatments', () => {
     expect(validateAjv({ ...wasteItem, treatments: [treatment] }).valid).toBe(
-      true
+      false
     )
   })
 

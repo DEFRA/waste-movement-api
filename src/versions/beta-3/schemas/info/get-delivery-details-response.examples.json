@@ -152,55 +152,5 @@
         ]
       }
     }
-  },
-  "noDeliveryId": {
-    "summary": "Waste received with no Delivery ID, looked up by its undocumented receipt ID",
-    "value": {
-      "data": {
-        "deliveryId": "25RCP7Q4",
-        "wasteType": "NON_HAZARDOUS",
-        "movements": [
-          {
-            "wasteItems": [
-              {
-                "classification": {
-                  "wasteDescription": "Mixed municipal waste",
-                  "ewcCodes": ["200301"],
-                  "pops": {
-                    "isPresent": false
-                  },
-                  "hazardous": {
-                    "isPresent": false
-                  }
-                },
-                "physicalDetails": {
-                  "form": "SOLID",
-                  "containerType": "DRU",
-                  "containerCount": 4,
-                  "totalWeight": {
-                    "amount": 250.5,
-                    "unit": "KILOGRAMS",
-                    "isEstimate": false
-                  }
-                },
-                "treatments": [
-                  {
-                    "disposalOrRecoveryCode": "R3",
-                    "weight": {
-                      "amount": 250.5,
-                      "unit": "KILOGRAMS",
-                      "isEstimate": false
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "receipt": {
-          "receiptDateTime": "2026-01-15T14:45:00Z"
-        }
-      }
-    }
   }
 }

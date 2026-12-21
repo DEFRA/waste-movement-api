@@ -1949,7 +1949,7 @@
       "get": {
         "tags": ["Info"],
         "summary": "Get the details of a Delivery",
-        "description": "Returns a Delivery to any authenticated user, whichever organisation recorded it, without its Movement IDs or anything that identifies a party or a place: no producer, broker or dealer, carrier, receiver, site, or supporting references. It gives when the waste was delivered, and the waste from each Movement as a group of its own, always in the same order, each with its collection, `CONFIRMED` with the actual time or `PLANNED` with the planned time, and its special handling requirements from creation and from collection. It also gives the Receipt once one is recorded. A hazardous Delivery is of a single Movement and gives its consignment note code, or the reason for having none. Waste received with no Delivery ID is looked up by its undocumented receipt ID, as a single group of waste.",
+        "description": "Returns a Delivery to any authenticated user, whichever organisation recorded it, without its Movement IDs or anything that identifies a party or a place: no producer, broker or dealer, carrier, receiver, site, or supporting references. It gives when the waste was delivered, and the waste from each Movement as a group of its own, always in the same order, each with its collection, `CONFIRMED` with the actual time or `PLANNED` with the planned time, and its special handling requirements from creation and from collection. It also gives the Receipt once one is recorded. A hazardous Delivery is of a single Movement and gives its consignment note code, or the reason for having none.",
         "operationId": "getDeliveryDetails",
         "responses": {
           "200": {
@@ -1970,9 +1970,6 @@
                   },
                   "hazardous": {
                     "$ref": "./info/get-delivery-details-response.examples.json#/hazardous"
-                  },
-                  "noDeliveryId": {
-                    "$ref": "./info/get-delivery-details-response.examples.json#/noDeliveryId"
                   }
                 }
               }

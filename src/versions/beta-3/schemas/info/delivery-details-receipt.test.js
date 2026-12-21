@@ -14,14 +14,13 @@ describe('Feature: Delivery details receipt', () => {
     expect(validateAjv(receipt).valid).toBe(true)
   })
 
-  test('a Receipt of waste received with no Delivery ID, with its time alone, is accepted', () => {
-    expect(validateAjv({ receiptDateTime }).valid).toBe(true)
-  })
-
-  test('is rejected when receiptDateTime is missing', () => {
-    const { receiptDateTime: _, ...rest } = receipt
-    expect(validateAjv(rest).valid).toBe(false)
-  })
+  test.each(['receiptDateTime', 'physicalDetails', 'treatments'])(
+    'is rejected when %s is missing',
+    (field) => {
+      const { [field]: _, ...rest } = receipt
+      expect(validateAjv(rest).valid).toBe(false)
+    }
+  )
 
   test.each(['receiver', 'carrier', 'supportingReferences'])(
     'is rejected when it has %s',

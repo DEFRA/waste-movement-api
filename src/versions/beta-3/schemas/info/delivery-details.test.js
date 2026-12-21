@@ -21,15 +21,12 @@ describe('Feature: Delivery details', () => {
     expect(validateAjv(details).valid).toBe(true)
   })
 
-  test.each(['deliveryDateTime', 'receipt'])(
-    'is accepted without %s',
-    (field) => {
-      const { [field]: _, ...rest } = details
-      expect(validateAjv(rest).valid).toBe(true)
-    }
-  )
+  test('is accepted without a receipt', () => {
+    const { receipt: _, ...rest } = details
+    expect(validateAjv(rest).valid).toBe(true)
+  })
 
-  test.each(['deliveryId', 'wasteType', 'movements'])(
+  test.each(['deliveryId', 'wasteType', 'deliveryDateTime', 'movements'])(
     'is rejected when %s is missing',
     (field) => {
       const { [field]: _, ...rest } = details
