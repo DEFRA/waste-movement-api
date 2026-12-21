@@ -19,6 +19,7 @@ describe('#router', () => {
       .sort()
 
     expect(routes).toEqual([
+      'DELETE /beta-3/deliveries/{deliveryId}',
       'DELETE /beta-3/deliveries/{deliveryId}/receipt',
       'DELETE /beta-3/movements/{movementId}',
       'DELETE /beta-3/movements/{movementId}/collection',
@@ -36,6 +37,7 @@ describe('#router', () => {
       'POST /beta-3/deliveries/{deliveryId}/receipt',
       'POST /beta-3/movements',
       'POST /beta-3/movements/{movementId}/collection',
+      'POST /beta-3/movements/{movementId}/haz-delivery',
       'POST /beta-3/receipts',
       'PUT /beta-3/deliveries/{deliveryId}/receipt',
       'PUT /beta-3/movements/{movementId}',
@@ -62,6 +64,7 @@ describe('#router', () => {
       '/beta-3/movements': 401,
       '/beta-3/movements/{movementId}': 401,
       '/beta-3/movements/{movementId}/collection': 401,
+      '/beta-3/movements/{movementId}/haz-delivery': 401,
       '/beta-3/openapi.json': 401,
       '/beta-3/receipts': 401,
       '/beta-3/receipts/{undocumentedReceiptId}': 401

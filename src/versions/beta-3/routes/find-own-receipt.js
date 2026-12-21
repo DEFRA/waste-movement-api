@@ -34,7 +34,7 @@ export const findOwnReceipt = async (
   const notRecognised = () =>
     notFound(`Delivery ID not recognised: ${deliveryId}`)
 
-  const delivery = await deliveries.findDeliverySummary(db, deliveryId)
+  const delivery = await deliveries.findDeliveryRecord(db, deliveryId)
   if (!delivery) {
     throw notRecognised()
   }
@@ -52,7 +52,7 @@ export const findOwnReceipt = async (
     throw notRecognised()
   }
 
-  if (delivery.orgIds.includes(orgId)) {
+  if (delivery.orgId === orgId) {
     throw notFound(`No Receipt has been recorded for Delivery ${deliveryId}`)
   }
   throw notRecognised()

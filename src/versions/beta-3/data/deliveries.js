@@ -1,3 +1,4 @@
+import { ACTION } from '#/common/data/history-entry.js'
 import { createLogger } from '#/common/helpers/logging/logger.js'
 
 const logger = createLogger()
@@ -5,11 +6,10 @@ const logger = createLogger()
 /**
  * The delivery data access for one collection, e.g. `beta-3-g<N>-deliveries`.
  * Its schema and indexes are in schemas/delivery/: syncDataSchemas creates
- * the collection with them. Deliveries are looked up by `deliveryId`, which a
- * unique index keeps unique: a hazardous Movement's Delivery ID is its
- * Movement ID, so delivering it again is a duplicate key error (see
- * createDeliveryRecords). The Deliveries one request recorded share its
- * `requestId`.
+ * the collection with them. A request records one Delivery. Deliveries are
+ * looked up by `deliveryId`, which a unique index keeps unique: a hazardous
+ * Movement's Delivery ID is its Movement ID, so delivering it again is a
+ * duplicate key error (see createDeliveryRecord).
  *
  * @param {ReturnType<typeof import('#/common/data/entity-store.js').entityStore>} store
  */
@@ -19,77 +19,9 @@ export const deliveryData = (store) => ({
   dataSchema: store.dataSchema,
 
   /**
-   * Finds the Movement IDs delivered under the given delivery id. A unique
-   * index keeps `deliveryId` unique, so there's at most one record with it
-   * (see createDeliveryRecords).
-   *
-   * @param {import('mongodb').Db} db
-   * @param {string} deliveryId
-   * @returns {Promise<string[] | null>} deduplicated; null when no delivery
-   * exists
-   */
-  findDeliveryMovementIds: async (db, deliveryId) => {
-    const deliveries = await db
-      .collection(store.collectionName)
-      .find({ deliveryId }, { projection: { movementIds: 1 } })
-      .toArray()
-
-    if (deliveries.length === 0) {
-      return null
-    }
-
-    return [...new Set(deliveries.flatMap(({ movementIds }) => movementIds))]
-  },
-
-  /**
-   * Who recorded a Delivery, and what it delivered, for the routes that read
-   * or change its Receipt. Reads the record with that id, as
-   * findDeliveryMovementIds does.
-   *
-   * @param {import('mongodb').Db} db
-   * @param {string} deliveryId
-   * @returns {Promise<{ orgIds: string[], movementIds: string[] } | null>}
-   * each deduplicated; null when no Delivery exists
-   */
-  findDeliverySummary: async (db, deliveryId) => {
-    const deliveries = await db
-      .collection(store.collectionName)
-      .find({ deliveryId }, { projection: { orgId: 1, movementIds: 1 } })
-      .toArray()
-
-    if (deliveries.length === 0) {
-      return null
-    }
-
-    return {
-      orgIds: [...new Set(deliveries.map(({ orgId }) => orgId))],
-      movementIds: [
-        ...new Set(deliveries.flatMap(({ movementIds }) => movementIds))
-      ]
-    }
-  },
-
-  /**
-   * The Delivery with this id, if the organisation recorded it, for
-   * `GET /deliveries/{deliveryId}`. A unique index keeps `deliveryId` unique
-   * (see createDeliveryRecords). Another organisation's record is never
-   * returned.
-   *
-   * @param {import('mongodb').Db} db
-   * @param {string} deliveryId
-   * @param {string} orgId
-   * @returns {Promise<object | null>} the stored document; null when the
-   * organisation recorded none with that id
-   */
-  findOwnDeliveryRecord: async (db, deliveryId, orgId) =>
-    db
-      .collection(store.collectionName)
-      .findOne({ deliveryId, orgId }, { sort: { createdAt: -1, _id: -1 } }),
-
-  /**
-   * The Delivery with this id, whichever organisation recorded it, for
-   * `GET /info/delivery-details/{deliveryId}`. A unique index keeps
-   * `deliveryId` unique (see createDeliveryRecords).
+   * The Delivery with this id, whichever organisation recorded it and
+   * whether or not it's cancelled: a Receipt can be recorded against any
+   * Delivery, and a hazardous Movement is delivered once by anyone.
    *
    * @param {import('mongodb').Db} db
    * @param {string} deliveryId
@@ -100,8 +32,22 @@ export const deliveryData = (store) => ({
     db.collection(store.collectionName).findOne({ deliveryId }),
 
   /**
-   * Every Delivery a Movement was delivered in, oldest first: a non-hazardous
-   * Movement submitted in a second delivery has one per delivery.
+   * The Delivery with this id, if the organisation recorded it, for
+   * `GET` and `DELETE /deliveries/{deliveryId}`. Another organisation's
+   * record is never returned.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {string} deliveryId
+   * @param {string} orgId
+   * @returns {Promise<object | null>} the stored document; null when the
+   * organisation recorded none with that id
+   */
+  findOwnDeliveryRecord: async (db, deliveryId, orgId) =>
+    db.collection(store.collectionName).findOne({ deliveryId, orgId }),
+
+  /**
+   * Every Delivery a Movement was in that hasn't been cancelled, oldest
+   * first: a non-hazardous Movement delivered again has one per Delivery.
    *
    * @param {import('mongodb').Db} db
    * @param {string} movementId
@@ -110,41 +56,71 @@ export const deliveryData = (store) => ({
   findMovementDeliveries: async (db, movementId) =>
     db
       .collection(store.collectionName)
-      .find({ movementIds: movementId })
+      .find({ movementIds: movementId, isCancelled: false })
       .sort({ createdAt: 1, _id: 1 })
       .toArray(),
 
   /**
-   * Persists the deliveries one `POST /deliveries` request recorded, in
-   * order, all referring to it by its `requestId`. Pass the session of
-   * recordRequest's transaction, so a failure leaves none of them behind,
-   * nor the request, and the caller can safely retry.
+   * Persists the Delivery a request recorded, referring to it by its
+   * `requestId`. Pass the session of recordRequest's transaction, so a
+   * failure leaves neither behind and the caller can safely retry.
    *
-   * NOTE: a non-hazardous Movement submitted in a second delivery gets a
-   * second record. A hazardous Movement submitted again is a duplicate key
-   * error on `deliveryId` (its Movement ID), which aborts the transaction:
-   * nothing the request recorded is stored.
+   * NOTE: a non-hazardous Movement delivered again gets a second record,
+   * under a new Delivery ID. A hazardous Movement delivered again is a
+   * duplicate key error on `deliveryId` (its Movement ID): its route resolves
+   * that with insertOnce.
    *
    * @param {import('mongodb').Db} db
    * @param {import('#/common/data/entity-store.js').Envelope} envelope
-   * @param {{ deliveryId: string, movementIds: string[], wasteType: string }[]} groupings
-   * @param {import('mongodb').BulkWriteOptions} [options] - e.g. a session
-   * @returns {Promise<object[]>} the stored documents, in input order
+   * @param {{ deliveryId: string, movementIds: string[], wasteType: string }} delivery
+   * @param {import('mongodb').InsertOneOptions} [options] - e.g. a session
+   * @returns {Promise<object>} the stored document
    */
-  createDeliveryRecords: async (db, envelope, groupings, options) => {
+  createDeliveryRecord: async (
+    db,
+    envelope,
+    { deliveryId, movementIds, wasteType },
+    options
+  ) => {
     try {
-      // A grouping isn't in the request, it's worked out from the Movements
-      // delivered
-      const documents = groupings.map(
-        ({ deliveryId, movementIds, wasteType }) =>
-          store.newDocument(envelope, { deliveryId, movementIds, wasteType })
-      )
+      const document = store.newDocument(envelope, {
+        deliveryId,
+        movementIds,
+        wasteType,
+        isCancelled: false
+      })
 
-      await store.insertMany(db, documents, { ...options, ordered: true })
+      await store.insertOne(db, document, options)
 
-      return documents
+      return document
     } catch (error) {
-      logger.error({ error }, 'Failed to create deliveries')
+      logger.error({ error }, 'Failed to create delivery')
+      throw error
+    }
+  },
+
+  /**
+   * Cancels a Delivery: it is kept, marked `isCancelled`, as its next
+   * revision, with a `cancelled` history entry.
+   *
+   * @param {import('mongodb').Db} db
+   * @param {object} current - the document as read
+   * @param {{ requestId: string, reason: string }} change
+   * @param {import('mongodb').UpdateOptions} options - with the session of
+   * recordRequest's transaction
+   * @returns {Promise<object>} the document as the cancellation left it
+   */
+  cancelDeliveryRecord: async (db, current, { requestId, reason }, options) => {
+    try {
+      return await store.reviseOne(
+        db,
+        current,
+        { isCancelled: true },
+        { action: ACTION.CANCELLED, requestId, reason },
+        options
+      )
+    } catch (error) {
+      logger.error({ error }, 'Failed to cancel delivery')
       throw error
     }
   }

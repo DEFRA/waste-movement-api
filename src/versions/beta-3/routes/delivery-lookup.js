@@ -86,7 +86,8 @@ const findDeliveredMovement = async (version, db, movementId, wasteType) => {
 }
 
 /**
- * A Delivery recorded by `POST /deliveries`, its Movements in the order they
+ * A Delivery recorded by `POST /deliveries` or
+ * `POST /movements/{movementId}/haz-delivery`, its Movements in the order they
  * were delivered in, which never changes.
  *
  * @param {object} version

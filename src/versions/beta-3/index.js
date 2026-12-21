@@ -16,6 +16,7 @@ import { receiptData } from './data/receipts.js'
 import { requestData } from './data/requests.js'
 import { undocumentedReceiptData } from './data/undocumented-receipts.js'
 import { cancelCollection } from './routes/cancel-collection.js'
+import { cancelDelivery } from './routes/cancel-delivery.js'
 import { cancelMovement } from './routes/cancel-movement.js'
 import { createMovement } from './routes/create-movement.js'
 import { getCollection } from './routes/get-collection.js'
@@ -25,6 +26,7 @@ import { getMovement } from './routes/get-movement.js'
 import { getMovementDetails } from './routes/get-movement-details.js'
 import { recordCollection } from './routes/record-collection.js'
 import { recordDelivery } from './routes/record-delivery.js'
+import { recordHazDelivery } from './routes/record-haz-delivery.js'
 import { recordReceipt } from './routes/record-receipt.js'
 import { recordUndocumentedReceipt } from './routes/record-undocumented-receipt.js'
 import {
@@ -113,7 +115,9 @@ const routes = [
   updateCollection,
   cancelCollection,
   recordDelivery,
+  recordHazDelivery,
   getDelivery,
+  cancelDelivery,
   recordReceipt,
   getReceipt,
   updateReceipt,

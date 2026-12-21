@@ -19,7 +19,7 @@ import {
   wasteItem
 } from '../schemas/test-helpers.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
-import { storeMovements } from '../data/test-helpers.js'
+import { storeCancelledMovement, storeMovements } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
@@ -127,15 +127,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
-      data: {
-        deliveries: [
-          {
-            deliveryId: '25KMT4Z9',
-            movementIds: [movementId1, movementId2],
-            wasteType: 'NON_HAZARDOUS'
-          }
-        ]
-      },
+      data: { deliveryId: '25KMT4Z9' },
       validation: { warnings: [] }
     })
     expect(headers['x-request-id']).toBeDefined()
@@ -192,7 +184,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
       // e.g. a network drop or a primary election
       const transientError = new MongoError('connection reset')
       transientError.addErrorLabel('TransientTransactionError')
-      vi.spyOn(delivery, 'createDeliveryRecords').mockRejectedValueOnce(
+      vi.spyOn(delivery, 'createDeliveryRecord').mockRejectedValueOnce(
         transientError
       )
 
@@ -206,7 +198,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
       server
     }) => {
       await storeMovements(server, [movementId1])
-      vi.spyOn(delivery, 'createDeliveryRecords').mockRejectedValueOnce(
+      vi.spyOn(delivery, 'createDeliveryRecord').mockRejectedValueOnce(
         new Error('Unexpected')
       )
 
@@ -249,7 +241,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
     })
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-    expect(result.data.deliveries).toHaveLength(1)
+    expect(result.data).toEqual({ deliveryId: '25KMT4Z9' })
   })
 
   test('returns a 400 when a supportingReference has an unrecognised label', async ({
@@ -394,13 +386,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
       })
 
       expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-      expect(result.data.deliveries).toEqual([
-        {
-          deliveryId: '25KMT4Z9',
-          movementIds: [movementId1],
-          wasteType: 'NON_HAZARDOUS'
-        }
-      ])
+      expect(result.data).toEqual({ deliveryId: '25KMT4Z9' })
     })
 
     test.for([
@@ -619,7 +605,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
   test('returns a 500 when persistence fails', async ({ server }) => {
     await storeMovements(server, [movementId1])
 
-    vi.spyOn(delivery, 'createDeliveryRecords').mockRejectedValue(
+    vi.spyOn(delivery, 'createDeliveryRecord').mockRejectedValue(
       new Error('Database connection failed')
     )
 
@@ -663,15 +649,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
     await storeMovements(server, [movementId1])
     breakNextResponse(server, (body) => ({
       ...body,
-      data: {
-        deliveries: [
-          {
-            deliveryId: 42,
-            movementIds: [movementId1],
-            wasteType: 'NON_HAZARDOUS'
-          }
-        ]
-      }
+      data: { deliveryId: 42 }
     }))
 
     const { statusCode, result } = await server.inject({
@@ -690,73 +668,11 @@ describe(`POST /${apiVersion}/deliveries`, () => {
     })
   })
 
-  describe('splits the movements by waste type', () => {
-    const mintedDeliveryId = '25KMT4Z9'
-    const nonHazardous = (...movementIds) => ({
-      deliveryId: mintedDeliveryId,
-      movementIds,
-      wasteType: 'NON_HAZARDOUS'
-    })
-    const hazardous = (movementId) => ({
-      deliveryId: movementId,
-      movementIds: [movementId],
-      wasteType: 'HAZARDOUS'
-    })
-
-    test.for([
-      {
-        nonHazardousIds: ['261B23B4'],
-        hazardousIds: [],
-        submitted: ['261B23B4'],
-        expected: [nonHazardous('261B23B4')],
-        nextCalls: 1
-      },
-      {
-        nonHazardousIds: ['261B23B4', '262C34C5'],
-        hazardousIds: [],
-        submitted: ['261B23B4', '262C34C5'],
-        expected: [nonHazardous('261B23B4', '262C34C5')],
-        nextCalls: 1
-      },
-      {
-        nonHazardousIds: ['261B23B4'],
-        hazardousIds: ['269X8Y7Z'],
-        submitted: ['269X8Y7Z', '261B23B4'],
-        expected: [nonHazardous('261B23B4'), hazardous('269X8Y7Z')],
-        nextCalls: 1
-      },
-      {
-        nonHazardousIds: ['261B23B4', '262C34C5'],
-        hazardousIds: ['269X8Y7Z'],
-        submitted: ['261B23B4', '269X8Y7Z', '262C34C5'],
-        expected: [nonHazardous('261B23B4', '262C34C5'), hazardous('269X8Y7Z')],
-        nextCalls: 1
-      },
-      {
-        nonHazardousIds: ['261B23B4', '262C34C5'],
-        hazardousIds: ['269X8Y7Z', '268W7X6Y'],
-        submitted: ['269X8Y7Z', '261B23B4', '268W7X6Y', '262C34C5'],
-        expected: [
-          nonHazardous('261B23B4', '262C34C5'),
-          hazardous('269X8Y7Z'),
-          hazardous('268W7X6Y')
-        ],
-        nextCalls: 1
-      },
-      {
-        nonHazardousIds: [],
-        hazardousIds: ['269X8Y7Z', '268W7X6Y'],
-        submitted: ['269X8Y7Z', '268W7X6Y'],
-        expected: [hazardous('269X8Y7Z'), hazardous('268W7X6Y')],
-        nextCalls: 0
-      }
-    ])(
-      'non-hazardous $nonHazardousIds and hazardous $hazardousIds',
-      async (
-        { nonHazardousIds, hazardousIds, submitted, expected, nextCalls },
-        { server, seedMovements, findDeliveries }
-      ) => {
-        await seedMovements(nonHazardousIds, hazardousIds)
+  describe('delivers only non-hazardous movements', () => {
+    test.for([['261B23B4'], ['261B23B4', '262C34C5']])(
+      'records one Delivery of %s',
+      async (submitted, { server, seedMovements, findDeliveries }) => {
+        await seedMovements(submitted, [])
 
         const { statusCode, result } = await server.inject({
           method: 'POST',
@@ -767,68 +683,91 @@ describe(`POST /${apiVersion}/deliveries`, () => {
 
         expect(statusCode).toEqual(HTTP_STATUS.CREATED)
         expect(result).toEqual({
-          data: { deliveries: expected },
+          data: { deliveryId: '25KMT4Z9' },
           validation: { warnings: [] }
         })
-        expect(createDeliveryId).toHaveBeenCalledTimes(nextCalls)
+        expect(createDeliveryId).toHaveBeenCalledTimes(1)
         const { requestId } = await version.requests.findRequestRecord(
           server.db,
           traceId
         )
-        expect(await findDeliveries()).toEqual(
-          expected.map((item) => ({
+        expect(await findDeliveries()).toEqual([
+          {
             orgId: forwardedOrganisationId,
-            // Every Delivery one request recorded shares its requestId
             requestId,
-            ...item
-          }))
-        )
-        // and its request, stored once
-        expect(
-          await server.db
-            .collection(collectionName('requests'))
-            .countDocuments({ requestId: traceId })
-        ).toBe(1)
-        // Each Delivery has its own created entry, under the user's request
-        const stored = await server.db
+            deliveryId: '25KMT4Z9',
+            movementIds: submitted,
+            wasteType: 'NON_HAZARDOUS'
+          }
+        ])
+        // Its created entry, under the user's request
+        const [stored] = await server.db
           .collection(collectionName('deliveries'))
           .find({ requestId })
           .toArray()
-        const written = await historyOf(server.db, requestId)
-        expect(written).toHaveLength(stored.length)
-        expect(written).toEqual(
-          expect.arrayContaining(
-            stored.map(({ _id }) => ({
-              entityType: 'delivery',
-              entityId: _id,
-              action: 'created'
-            }))
-          )
-        )
+        expect(await historyOf(server.db, requestId)).toEqual([
+          { entityType: 'delivery', entityId: stored._id, action: 'created' }
+        ])
       }
     )
 
+    test.for([
+      {
+        description: 'only a hazardous movement',
+        submitted: ['269X8Y7Z'],
+        named: '269X8Y7Z'
+      },
+      {
+        description: 'hazardous and non-hazardous movements',
+        submitted: ['268W7X6Y', '261B23B4', '269X8Y7Z'],
+        named: '268W7X6Y, 269X8Y7Z'
+      }
+    ])(
+      'returns a 400 naming each hazardous movement, for $description',
+      async (
+        { submitted, named },
+        { seedMovements, deliver, findDeliveries }
+      ) => {
+        await seedMovements(['261B23B4'], ['269X8Y7Z', '268W7X6Y'])
+
+        const { statusCode, result } = await deliver(submitted)
+
+        expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
+        expect(result).toEqual({
+          detail: `Hazardous Movement(s) must be delivered individually: ${named}`,
+          instance: url,
+          title: 'Bad Request',
+          type: `${expectedTypeBase}bad-request`,
+          requestId: traceId
+        })
+        expect(createDeliveryId).not.toHaveBeenCalled()
+        expect(await findDeliveries()).toEqual([])
+      }
+    )
+
+    test('names the unrecognised movements first, when there are hazardous ones too', async ({
+      seedMovements,
+      deliver
+    }) => {
+      await seedMovements([], ['269X8Y7Z'])
+
+      const { statusCode, result } = await deliver(['269X8Y7Z', '26ZZZZZZ'])
+
+      expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
+      expect(result.detail).toEqual('Movement ID(s) not recognised: 26ZZZZZZ')
+    })
+
     test('treats a movement as hazardous when any one of its waste items declares hazardous properties', async ({
       server,
-      seedMovements
+      deliver
     }) => {
-      await seedMovements(['261B23B4'], [])
       await storeMovements(server, ['269X8Y7Z'], {
         wasteItems: [wasteItem, hazardousWasteItem]
       })
 
-      const { statusCode, result } = await server.inject({
-        method: 'POST',
-        url,
-        payload: { movementIds: ['261B23B4', '269X8Y7Z'], ...deliveryDetails },
-        headers: tracedAuthHeaders
-      })
+      const { statusCode } = await deliver(['269X8Y7Z'])
 
-      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-      expect(result.data.deliveries).toEqual([
-        nonHazardous('261B23B4'),
-        hazardous('269X8Y7Z')
-      ])
+      expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
     })
 
     // The declaration decides, not the EWC codes.
@@ -838,71 +777,97 @@ describe(`POST /${apiVersion}/deliveries`, () => {
         classification: { ...item.classification, hazardous }
       })
 
-      test('delivers a non-hazardous EWC code declared as having hazardous properties on its own', async ({
+      test('rejects a non-hazardous EWC code declared as having hazardous properties', async ({
         server,
-        seedMovements,
         deliver
       }) => {
-        await seedMovements(['261B23B4'], [])
         await storeMovements(server, ['269X8Y7Z'], {
           wasteItems: [
             withDeclaration(wasteItem, { isPresent: true, codes: ['HP_4'] })
           ]
         })
 
-        const { statusCode, result } = await deliver(['261B23B4', '269X8Y7Z'])
+        const { statusCode } = await deliver(['269X8Y7Z'])
 
-        expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-        expect(result.data.deliveries).toEqual([
-          nonHazardous('261B23B4'),
-          hazardous('269X8Y7Z')
-        ])
+        expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
       })
 
-      test('delivers a hazardous EWC code declared as having no hazardous properties with the non-hazardous movements', async ({
+      test('delivers a hazardous EWC code declared as having no hazardous properties', async ({
         server,
-        seedMovements,
         deliver
       }) => {
-        await seedMovements(['261B23B4'], [])
         await storeMovements(server, ['262C34C5'], {
           wasteItems: [
             withDeclaration(hazardousWasteItem, { isPresent: false })
           ]
         })
 
-        const { statusCode, result } = await deliver(['261B23B4', '262C34C5'])
+        const { statusCode, result } = await deliver(['262C34C5'])
 
         expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-        expect(result.data.deliveries).toEqual([
-          nonHazardous('261B23B4', '262C34C5')
-        ])
+        expect(result.data).toEqual({ deliveryId: '25KMT4Z9' })
       })
     })
 
     test('delivers a movement ID submitted more than once only once', async ({
+      seedMovements,
+      deliver,
+      findDeliveries
+    }) => {
+      await seedMovements(['261B23B4'], [])
+
+      const { statusCode } = await deliver(['261B23B4', '261B23B4'])
+
+      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
+      expect(await findDeliveries()).toEqual([
+        expect.objectContaining({ movementIds: ['261B23B4'] })
+      ])
+    })
+
+    test("delivers another organisation's movement", async ({
+      server,
+      deliver
+    }) => {
+      await storeMovements(server, ['261B23B4'], {
+        orgId: '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
+      })
+
+      const { statusCode } = await deliver(['261B23B4'])
+
+      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
+    })
+
+    test('delivers a cancelled movement', async ({ server, deliver }) => {
+      await storeCancelledMovement(server, '261B23B4')
+
+      const { statusCode } = await deliver(['261B23B4'])
+
+      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
+    })
+
+    test('delivers a movement already in a Delivery again, under a new Delivery ID', async ({
       server,
       seedMovements,
       findDeliveries
     }) => {
-      await seedMovements(['261B23B4'], ['269X8Y7Z'])
+      await seedMovements(['261B23B4'], [])
+      vi.mocked(createDeliveryId)
+        .mockResolvedValueOnce('26DLV001')
+        .mockResolvedValueOnce('26DLV002')
+      const send = (requestId) =>
+        server.inject({
+          method: 'POST',
+          url,
+          payload: { movementIds: ['261B23B4'], ...deliveryDetails },
+          headers: { ...tracedAuthHeaders, 'x-cdp-request-id': requestId }
+        })
 
-      const { statusCode, result } = await server.inject({
-        method: 'POST',
-        url,
-        payload: {
-          movementIds: ['261B23B4', '269X8Y7Z', '261B23B4', '269X8Y7Z'],
-          ...deliveryDetails
-        },
-        headers: tracedAuthHeaders
-      })
+      expect((await send('first')).statusCode).toEqual(HTTP_STATUS.CREATED)
+      expect((await send('second')).statusCode).toEqual(HTTP_STATUS.CREATED)
 
-      expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-      expect(result.data.deliveries).toEqual([
-        nonHazardous('261B23B4'),
-        hazardous('269X8Y7Z')
-      ])
-      expect(await findDeliveries()).toHaveLength(2)
+      expect(
+        (await findDeliveries()).map(({ deliveryId }) => deliveryId)
+      ).toEqual(['26DLV001', '26DLV002'])
     })
 
     describe('rejects the request without minting or storing anything', () => {
