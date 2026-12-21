@@ -1,0 +1,94 @@
+name: OpenAPI Spec Changes
+
+# When a PR changes an API version's spec, publish the spec as served (see
+# scripts/publish-specs.js) as an artifact, and say so in one PR comment,
+# updated on every push. DB schemas (data/schemas/) don't match the paths.
+on:
+  pull_request:
+    branches:
+      - main
+      - minimal
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+    paths:
+      - 'src/versions/*/schemas/**'
+      - '!**/*.test.js'
+      - '!**/README.md'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: spec-changes-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  publish-spec:
+    name: Publish OpenAPI spec
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Write the specs as served
+        run: node scripts/publish-specs.js specs
+
+      - name: Upload the specs
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: openapi-spec
+          path: specs/
+          if-no-files-found: error
+
+      # Fork and Dependabot PRs get a read-only token: the artifact is still
+      # published, only the comment is skipped
+      - name: Comment on the PR
+        continue-on-error: true
+        uses: actions/github-script@v9
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const marker = '<!-- openapi-spec -->'
+            const body = [
+              marker,
+              '### OpenAPI spec changed',
+              `As of \`${process.env.HEAD_SHA.slice(0, 7)}\` · [openapi-spec artifact](${process.env.ARTIFACT_URL})`
+            ].join('\n')
+
+            const { owner, repo } = context.repo
+            const issue_number = context.issue.number
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number
+            })
+            const existing = comments.find(
+              (comment) =>
+                comment.user.login === 'github-actions[bot]' &&
+                comment.body.includes(marker)
+            )
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body
+              })
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body })
+            }

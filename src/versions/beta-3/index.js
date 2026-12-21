@@ -97,8 +97,9 @@ export const version = {
 }
 
 // GET /openapi.json: the spec, bundled now, so one that can't be bundled
-// stops the service from starting
-const getOpenApi = openApiRoute(
+// stops the service from starting. Exported for scripts/publish-specs.js,
+// which publishes the same bytes from CI
+export const getOpenApi = openApiRoute(
   path.join(import.meta.dirname, 'schemas', 'openapi.json')
 )
 
