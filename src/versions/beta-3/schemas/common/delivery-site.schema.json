@@ -35,6 +35,6 @@
       "description": "The regulatory position statements the waste was delivered under. Leave out when there are none."
     }
   },
-  "required": ["organisationName", "address"],
+  "required": ["organisationName", "address", "rpsNumbers"],
   "additionalProperties": false
 }

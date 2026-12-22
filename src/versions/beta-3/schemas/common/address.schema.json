@@ -13,13 +13,18 @@
     "fullAddress": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 5000,
+      "maxLength": 500,
       "description": "Full address line."
     },
     "postcode": {
       "type": "string",
       "pattern": "^\\s*(?:(?:(([Gg][Ii][Rr] 0[Aa]{2})|((([A-Za-z]\\d{1,2})|(([A-Za-z][A-Ha-hJ-Yj-y]\\d{1,2})|(([A-Za-z]\\d[A-Za-z])|([A-Za-z][A-Ha-hJ-Yj-y]\\d?[A-Za-z])))) \\d[A-Za-z]{2})))|(?:(?:[Dd]6[Ww]|[AaC-Fc-fHhKkNnPpRrTtV-Yv-y]\\d{2}) ?[0-9AaC-Fc-fHhKkNnPpRrTtV-Yv-y]{4}))\\s*$",
       "description": "Accepts UK postcodes and Irish Eircodes."
+    },
+    "country": {
+      "type": "string",
+      "enum": ["GB", "IE"],
+      "description": "FAKE (spec diff preview): the address's country."
     }
   },
   "required": ["postcode"],
