@@ -95,7 +95,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 255,
-      "description": "Name of the carrier organisation."
+      "description": "Name of the carrier organisation (PREVIEW: docs-only change)."
     },
     "registrationNumber": {
       "$ref": "registration-number.schema.json",
@@ -115,6 +115,7 @@
         "SEA",
         "INLAND_WATERWAY",
         "PIPED",
+        "DRONE",
         "OTHER"
       ],
       "description": "How the carrier will transport the waste."

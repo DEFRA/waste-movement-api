@@ -1,8 +1,9 @@
 name: OpenAPI Spec Changes
 
 # When a PR changes an API version's spec, publish the spec as served (see
-# scripts/publish-specs.js) as an artifact, and say so in one PR comment,
-# updated on every push. DB schemas (data/schemas/) don't match the paths.
+# scripts/publish-specs.js) as an artifact, and say what changed against the
+# base's spec in one PR comment, updated on every push. DB schemas
+# (data/schemas/) don't match the paths.
 on:
   pull_request:
     branches:
@@ -52,6 +53,52 @@ jobs:
           path: specs/
           if-no-files-found: error
 
+      # What changed is described by diffing against the specs of the PR's
+      # base (scripts/spec-diff-comment.js). It's informational: if any of
+      # these steps fail, the comment falls back to the artifact's link.
+      - name: Checkout the base
+        id: base
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Write the base's specs as served
+        id: base-specs
+        if: steps.base.outcome == 'success'
+        continue-on-error: true
+        working-directory: base
+        run: |
+          npm ci
+          node scripts/publish-specs.js "$RUNNER_TEMP/base-specs"
+
+      # A POC dependency, CI only: oasdiff isn't on the tech radar. Pinned to a
+      # release over 7 days old, checked against its published checksum
+      - name: Install oasdiff
+        id: oasdiff
+        if: steps.base-specs.outcome == 'success'
+        continue-on-error: true
+        env:
+          VERSION: 1.44.0
+          SHA256: d718efa02a133d67b3615a877f606be45ca413707ddc7bd86ea886c32700f680
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/oasdiff.tar.gz" \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${VERSION}/oasdiff_${VERSION}_linux_amd64.tar.gz"
+          echo "${SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
+          echo "OASDIFF=$RUNNER_TEMP/oasdiff" >> "$GITHUB_ENV"
+
+      - name: Describe the changes
+        if: steps.oasdiff.outcome == 'success'
+        continue-on-error: true
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node scripts/spec-diff-comment.js "$RUNNER_TEMP/base-specs" specs "$RUNNER_TEMP/spec-comment.md"
+          cat "$RUNNER_TEMP/spec-comment.md" >> "$GITHUB_STEP_SUMMARY"
+
       # Fork and Dependabot PRs get a read-only token: the artifact is still
       # published, only the comment is skipped
       - name: Comment on the PR
@@ -60,14 +107,20 @@ jobs:
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          COMMENT_FILE: ${{ runner.temp }}/spec-comment.md
         with:
           script: |
+            const fs = require('node:fs')
             const marker = '<!-- openapi-spec -->'
-            const body = [
-              marker,
-              '### OpenAPI spec changed',
-              `As of \`${process.env.HEAD_SHA.slice(0, 7)}\` · [openapi-spec artifact](${process.env.ARTIFACT_URL})`
-            ].join('\n')
+            const body = fs.existsSync(process.env.COMMENT_FILE)
+              ? fs.readFileSync(process.env.COMMENT_FILE, 'utf-8')
+              : [
+                  marker,
+                  '### OpenAPI spec changed',
+                  `As of \`${process.env.HEAD_SHA.slice(0, 7)}\` · [openapi-spec artifact](${process.env.ARTIFACT_URL})`,
+                  '',
+                  '_Could not describe the changes: see the "Describe the changes" step._'
+                ].join('\n')
 
             const { owner, repo } = context.repo
             const issue_number = context.issue.number
