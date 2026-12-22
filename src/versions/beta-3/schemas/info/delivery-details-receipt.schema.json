@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Delivery details receipt",
+  "description": "The Receipt of the Delivery, in `GET /info/delivery-details/{deliveryId}`, without anything that identifies a party or a place.",
+  "type": "object",
+  "properties": {
+    "receiptDateTime": {
+      "$ref": "../common/receipt-date-time.schema.json",
+      "description": "When the waste was received at the receiver's site."
+    },
+    "physicalDetails": {
+      "$ref": "../common/waste-item/physical-details.schema.json",
+      "description": "The physical form, containers and total weight of the waste received."
+    },
+    "treatments": {
+      "$ref": "../common/waste-item/treatments.schema.json",
+      "description": "The disposal or recovery operations applied to the waste received."
+    }
+  },
+  "required": ["receiptDateTime", "physicalDetails", "treatments"],
+  "additionalProperties": false
+}

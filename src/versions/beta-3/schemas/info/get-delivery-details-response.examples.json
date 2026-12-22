@@ -1,0 +1,156 @@
+{
+  "nonHazardous": {
+    "summary": "Waste from two Movements, one collected and one not yet, received",
+    "value": {
+      "data": {
+        "deliveryId": "25KMT4Z9",
+        "wasteType": "NON_HAZARDOUS",
+        "deliveryDateTime": "2026-01-15T12:12:28Z",
+        "movements": [
+          {
+            "collection": {
+              "status": "CONFIRMED",
+              "collectionDateTime": "2026-01-15T10:15:00Z"
+            },
+            "specialHandlingRequirements": {
+              "atCreation": "Handle with care and keep upright.",
+              "atCollection": "Keep dry."
+            },
+            "wasteItems": [
+              {
+                "classification": {
+                  "wasteDescription": "Mixed municipal waste",
+                  "ewcCodes": ["200301"],
+                  "pops": {
+                    "isPresent": false
+                  },
+                  "hazardous": {
+                    "isPresent": false
+                  }
+                },
+                "physicalDetails": {
+                  "form": "SOLID",
+                  "containerType": "DRU",
+                  "containerCount": 4,
+                  "totalWeight": {
+                    "amount": 250.5,
+                    "unit": "KILOGRAMS",
+                    "isEstimate": false
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "collection": {
+              "status": "PLANNED",
+              "collectionDateTime": "2026-01-15T09:30:00Z"
+            },
+            "wasteItems": [
+              {
+                "classification": {
+                  "wasteDescription": "Soil and stones",
+                  "ewcCodes": ["170504"],
+                  "pops": {
+                    "isPresent": false
+                  },
+                  "hazardous": {
+                    "isPresent": false
+                  }
+                },
+                "physicalDetails": {
+                  "form": "MIXED",
+                  "containerType": "LOO",
+                  "containerCount": 0,
+                  "totalWeight": {
+                    "amount": 2,
+                    "unit": "TONNES",
+                    "isEstimate": true
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "receipt": {
+          "receiptDateTime": "2026-01-15T14:45:00Z",
+          "physicalDetails": {
+            "form": "MIXED",
+            "containerType": "LOO",
+            "containerCount": 0,
+            "totalWeight": {
+              "amount": 2250.5,
+              "unit": "KILOGRAMS",
+              "isEstimate": false
+            }
+          },
+          "treatments": [
+            {
+              "disposalOrRecoveryCode": "R5",
+              "weight": {
+                "amount": 2250.5,
+                "unit": "KILOGRAMS",
+                "isEstimate": false
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "hazardous": {
+    "summary": "A hazardous Movement delivered, not yet received",
+    "value": {
+      "data": {
+        "deliveryId": "25HRA0B2",
+        "wasteType": "HAZARDOUS",
+        "deliveryDateTime": "2026-01-15T12:12:28Z",
+        "movements": [
+          {
+            "collection": {
+              "status": "CONFIRMED",
+              "collectionDateTime": "2026-01-15T10:15:00Z"
+            },
+            "wasteItems": [
+              {
+                "classification": {
+                  "wasteDescription": "Fluorescent tubes",
+                  "ewcCodes": ["200121"],
+                  "pops": {
+                    "isPresent": false
+                  },
+                  "hazardous": {
+                    "isPresent": true,
+                    "codes": ["HP_4"],
+                    "componentsSource": "OWN_TESTING",
+                    "isComponentsNotApplicable": false,
+                    "components": [
+                      {
+                        "name": "Mercury",
+                        "unit": "MG_PER_KG",
+                        "amount": 5
+                      }
+                    ]
+                  }
+                },
+                "physicalDetails": {
+                  "form": "SOLID",
+                  "containerType": "DRU",
+                  "containerCount": 4,
+                  "totalWeight": {
+                    "amount": 250.5,
+                    "unit": "KILOGRAMS",
+                    "isEstimate": false
+                  }
+                }
+              }
+            ],
+            "consignmentNote": {
+              "code": "CJTILE/A0001"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

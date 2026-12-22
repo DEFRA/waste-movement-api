@@ -36,7 +36,7 @@
     },
     {
       "name": "Info",
-      "description": "Look up a Movement's journey, whichever organisation recorded it."
+      "description": "Look up a Movement's journey or a Delivery, whichever organisation recorded it."
     }
   ],
   "components": {
@@ -221,6 +221,9 @@
       },
       "getMovementDetailsResponse": {
         "$ref": "./info/get-movement-details-response.schema.json"
+      },
+      "getDeliveryDetailsResponse": {
+        "$ref": "./info/get-delivery-details-response.schema.json"
       }
     },
     "responses": {
@@ -1927,6 +1930,75 @@
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }
                   }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/info/delivery-details/{deliveryId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/deliveryIdPath"
+        }
+      ],
+      "get": {
+        "tags": ["Info"],
+        "summary": "Get the details of a Delivery",
+        "description": "Returns a Delivery to any authenticated user, whichever organisation recorded it, without its Movement IDs or anything that identifies a party or a place: no producer, broker or dealer, carrier, receiver, site, or supporting references. It gives when the waste was delivered, and the waste from each Movement as a group of its own, always in the same order, each with its collection, `CONFIRMED` with the actual time or `PLANNED` with the planned time, and its special handling requirements from creation and from collection. It also gives the Receipt once one is recorded. A hazardous Delivery is of a single Movement and gives its consignment note code, or the reason for having none.",
+        "operationId": "getDeliveryDetails",
+        "responses": {
+          "200": {
+            "description": "The Delivery.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getDeliveryDetailsResponse"
+                },
+                "examples": {
+                  "nonHazardous": {
+                    "$ref": "./info/get-delivery-details-response.examples.json#/nonHazardous"
+                  },
+                  "hazardous": {
+                    "$ref": "./info/get-delivery-details-response.examples.json#/hazardous"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "404": {
+            "description": "Delivery not found.",
+            "headers": {
+              "x-request-id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problemDetails"
+                },
+                "example": {
+                  "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/not-found",
+                  "title": "Not Found",
+                  "detail": "No delivery exists with delivery ID: 25KMT4Z9",
+                  "instance": "/info/delivery-details/25KMT4Z9",
+                  "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                 }
               }
             }

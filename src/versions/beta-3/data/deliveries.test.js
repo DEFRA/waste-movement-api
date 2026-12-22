@@ -15,6 +15,7 @@ const {
   findDeliveryMovementIds,
   findDeliverySummary,
   findOwnDeliveryRecord,
+  findDeliveryRecord,
   createDeliveryRecords
 } = data
 
@@ -90,6 +91,18 @@ describe('delivery data', () => {
 
     it('returns null when no delivery with the given id exists', async () => {
       expect(await findDeliverySummary(db, '25KMT4Z9')).toBeNull()
+    })
+  })
+
+  describe('findDeliveryRecord', () => {
+    it('returns the delivery with the given id, whichever organisation recorded it', async () => {
+      const [stored] = await store('25KMT4Z9', ['25HRA0B2', '25HRA0B3'])
+
+      expect(await findDeliveryRecord(db, '25KMT4Z9')).toEqual(stored)
+    })
+
+    it('returns null when no delivery with the given id exists', async () => {
+      expect(await findDeliveryRecord(db, '25KMT4Z9')).toBeNull()
     })
   })
 

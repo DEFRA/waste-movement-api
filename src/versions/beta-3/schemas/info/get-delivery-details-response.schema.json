@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Get delivery details response",
+  "description": "Response returned by `GET /info/delivery-details/{deliveryId}`.",
+  "type": "object",
+  "required": ["data"],
+  "properties": {
+    "data": {
+      "$ref": "delivery-details.schema.json",
+      "description": "The Delivery, without its Movement IDs or anything that identifies a party or a place."
+    }
+  },
+  "additionalProperties": false
+}

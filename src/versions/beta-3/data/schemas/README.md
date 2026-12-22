@@ -76,6 +76,7 @@ A request that stored nothing, such as a `409`, aborts it and isn't kept.
 | collections           | `movementId` (unique)                                      | its unique index: a Movement has one Collection at a time, a second is a 409  |
 | deliveries            | `deliveryId`, `movementIds[]`, `wasteType`                 | `POST /deliveries/{id}/receipt`, for its Movements                            |
 | deliveries            | `movementIds[]`                                            | `GET /info/movement-details/{id}`, for a Movement's Deliveries                |
+| deliveries            | `deliveryId`                                               | `GET /info/delivery-details/{id}`, for a Delivery and its Movements           |
 | receipts              | `deliveryId` (unique)                                      | its unique index: a Delivery has one Receipt at a time, a second is a 409     |
 | undocumented-receipts | `undocumentedReceiptId` (unique)                           | its routes, `/receipts/{undocumentedReceiptId}`                               |
 | history               | `{ entityType, entityId, revision }` (unique), `requestId` | a document's history in order; everything one request changed                 |
