@@ -6,8 +6,51 @@
   "required": ["data", "meta"],
   "properties": {
     "data": {
-      "$ref": "record-delivery-request.schema.json",
-      "description": "The Delivery in the shape `POST /deliveries` accepts: the body of the request that recorded it, with `movementIds` the Movements in this Delivery, as one request can record several."
+      "type": "object",
+      "description": "The Delivery: the body of the request that recorded it, with the Delivery ID, the Movements it covers and their waste type.",
+      "properties": {
+        "deliveryId": {
+          "$ref": "../common/delivery-id.schema.json",
+          "description": "The Delivery's ID."
+        },
+        "movementIds": {
+          "type": "array",
+          "items": {
+            "$ref": "../common/movement-id.schema.json"
+          },
+          "minItems": 1,
+          "description": "The Movements delivered: those submitted to `POST /deliveries`, or the one hazardous Movement whose ID is the Delivery ID."
+        },
+        "wasteType": {
+          "$ref": "../common/waste-type.schema.json",
+          "description": "Whether the Delivery is of hazardous or non-hazardous waste."
+        },
+        "carrier": {
+          "$ref": "../common/carrier.schema.json",
+          "description": "The carrier that delivered the waste."
+        },
+        "deliveryDateTime": {
+          "$ref": "../common/delivery-date-time.schema.json",
+          "description": "The actual time the waste was delivered, as an ISO 8601 date-time with a timezone."
+        },
+        "deliverySite": {
+          "$ref": "../common/delivery-site.schema.json",
+          "description": "The place the waste was delivered to."
+        },
+        "supportingReferences": {
+          "$ref": "../common/supporting-references.schema.json",
+          "description": "References that help identify the Delivery, such as a PO or job number."
+        }
+      },
+      "required": [
+        "deliveryId",
+        "movementIds",
+        "wasteType",
+        "carrier",
+        "deliveryDateTime",
+        "deliverySite"
+      ],
+      "additionalProperties": false
     },
     "meta": {
       "$ref": "../common/event-meta.schema.json",

@@ -2,31 +2,33 @@ import { MongoClient, ObjectId } from 'mongodb'
 import { DocumentValidationError } from '#/common/data/document-store.js'
 import { syncDataSchemas } from '#/common/data/sync-data-schemas.js'
 import { withTransaction } from '#/common/data/with-transaction.js'
-import {
-  dataSchemas,
-  collectionName as versionCollectionName,
-  version
-} from '../index.js'
+import { collectionName as versionCollectionName, version } from '../index.js'
 
 const collectionName = versionCollectionName('deliveries')
 
 const { deliveries: data } = version
 const {
-  findDeliveryMovementIds,
-  findDeliverySummary,
-  findOwnDeliveryRecord,
   findDeliveryRecord,
-  createDeliveryRecords
+  findOwnDeliveryRecord,
+  findMovementDeliveries,
+  createDeliveryRecord,
+  cancelDeliveryRecord
 } = data
 
 const orgId = '57aed195-325e-45d5-b1fb-5f201e0324cf'
+const otherOrgId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
 const requestId = 'e4f5a6b7-8293-4a4b-8d5e-6f7a8b9c0d1e'
-const envelope = { orgId, requestId }
 const failingDb = (error) => ({
   collection: vi.fn().mockImplementation(() => {
     throw error
   })
 })
+
+const nonHazardous = {
+  deliveryId: '25KMT4Z9',
+  movementIds: ['25HRA0B2', '25HRA0B3'],
+  wasteType: 'NON_HAZARDOUS'
+}
 
 describe('delivery data', () => {
   // Connects on its first operation. The shared in-memory MongoDB is a
@@ -37,13 +39,27 @@ describe('delivery data', () => {
   const deliveriesCollection = db.collection(collectionName)
 
   // Entities are written in a transaction, as recordRequest's
-  const createIn = (database, groupings) =>
+  const createIn = (database, delivery, envelope = { orgId, requestId }) =>
     withTransaction(client, (session) =>
-      createDeliveryRecords(database, envelope, groupings, { session })
+      createDeliveryRecord(database, envelope, delivery, { session })
     )
 
-  const store = (deliveryId, movementIds, wasteType = 'NON_HAZARDOUS') =>
-    createIn(db, [{ deliveryId, movementIds, wasteType }])
+  const store = (delivery = nonHazardous, envelope) =>
+    createIn(db, delivery, {
+      orgId,
+      requestId: `${requestId}-${delivery.deliveryId}`,
+      ...envelope
+    })
+
+  const cancel = (current) =>
+    withTransaction(client, (session) =>
+      cancelDeliveryRecord(
+        db,
+        current,
+        { requestId: `cancel-${current.deliveryId}`, reason: 'Wrong site' },
+        { session }
+      )
+    )
 
   beforeAll(async () => {
     await db.dropDatabase()
@@ -63,42 +79,23 @@ describe('delivery data', () => {
     await db.collection(version.history.collectionName).deleteMany({})
   })
 
-  describe('findDeliveryMovementIds', () => {
-    it('returns the movement ids delivered under the delivery id', async () => {
-      await store('25KMT4Z9', ['25HRA0B2', '25HRA0B3'])
-
-      const result = await findDeliveryMovementIds(db, '25KMT4Z9')
-
-      expect(result).toEqual(['25HRA0B2', '25HRA0B3'])
-    })
-
-    it('returns null when no delivery with the given id exists', async () => {
-      const result = await findDeliveryMovementIds(db, '25KMT4Z9')
-
-      expect(result).toBeNull()
-    })
-  })
-
-  describe('findDeliverySummary', () => {
-    it('returns who recorded the delivery and the movement ids it delivered', async () => {
-      await store('25KMT4Z9', ['25HRA0B2', '25HRA0B3'])
-
-      expect(await findDeliverySummary(db, '25KMT4Z9')).toEqual({
-        orgIds: [orgId],
-        movementIds: ['25HRA0B2', '25HRA0B3']
-      })
-    })
-
-    it('returns null when no delivery with the given id exists', async () => {
-      expect(await findDeliverySummary(db, '25KMT4Z9')).toBeNull()
-    })
-  })
-
   describe('findDeliveryRecord', () => {
-    it('returns the delivery with the given id, whichever organisation recorded it', async () => {
-      const [stored] = await store('25KMT4Z9', ['25HRA0B2', '25HRA0B3'])
+    it('returns the delivery with the given id', async () => {
+      const stored = await store()
 
       expect(await findDeliveryRecord(db, '25KMT4Z9')).toEqual(stored)
+    })
+
+    it('returns another organisation’s delivery', async () => {
+      const stored = await store(nonHazardous, { orgId: otherOrgId })
+
+      expect(await findDeliveryRecord(db, '25KMT4Z9')).toEqual(stored)
+    })
+
+    it('returns a cancelled delivery', async () => {
+      const cancelled = await cancel(await store())
+
+      expect(await findDeliveryRecord(db, '25KMT4Z9')).toEqual(cancelled)
     })
 
     it('returns null when no delivery with the given id exists', async () => {
@@ -107,16 +104,14 @@ describe('delivery data', () => {
   })
 
   describe('findOwnDeliveryRecord', () => {
-    const otherOrgId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
-
     it("returns the organisation's delivery with the given id", async () => {
-      const [stored] = await store('25KMT4Z9', ['25HRA0B2', '25HRA0B3'])
+      const stored = await store()
 
       expect(await findOwnDeliveryRecord(db, '25KMT4Z9', orgId)).toEqual(stored)
     })
 
     it("returns null for another organisation's delivery", async () => {
-      await store('25KMT4Z9', ['25HRA0B2'])
+      await store()
 
       expect(await findOwnDeliveryRecord(db, '25KMT4Z9', otherOrgId)).toBeNull()
     })
@@ -126,125 +121,129 @@ describe('delivery data', () => {
     })
   })
 
-  describe('createDeliveryRecords', () => {
-    const groupings = [
-      {
-        deliveryId: '25KMT4Z9',
-        movementIds: ['25HRA0B1', '25HRA0B2'],
-        wasteType: 'NON_HAZARDOUS'
-      },
-      {
-        deliveryId: '25HRA0B4',
-        movementIds: ['25HRA0B4'],
-        wasteType: 'HAZARDOUS'
-      },
-      {
-        deliveryId: '25HRA0B3',
-        movementIds: ['25HRA0B3'],
+  describe('findMovementDeliveries', () => {
+    it('returns every delivery of the movement, oldest first', async () => {
+      const first = await store()
+      vi.advanceTimersByTime(1000)
+      const second = await store({
+        ...nonHazardous,
+        deliveryId: '25KMT5A1',
+        movementIds: ['25HRA0B2']
+      })
+
+      expect(await findMovementDeliveries(db, '25HRA0B2')).toEqual([
+        first,
+        second
+      ])
+    })
+
+    it('leaves out a cancelled delivery', async () => {
+      await cancel(await store())
+
+      expect(await findMovementDeliveries(db, '25HRA0B2')).toEqual([])
+    })
+  })
+
+  describe('createDeliveryRecord', () => {
+    it('stores the delivery, not cancelled, under the request', async () => {
+      const now = new Date()
+
+      const result = await createIn(db, nonHazardous)
+
+      expect(await deliveriesCollection.find({}).toArray()).toEqual([result])
+      expect(result).toEqual({
+        _id: expect.any(ObjectId),
+        orgId,
+        requestId,
+        revision: 0,
+        createdAt: now,
+        updatedAt: now,
+        ...nonHazardous,
+        isCancelled: false
+      })
+    })
+
+    it('rejects a Delivery ID already stored, storing nothing more', async () => {
+      // A hazardous Movement delivered again reuses its Movement ID
+      const hazardous = {
+        deliveryId: '25HRZ9X7',
+        movementIds: ['25HRZ9X7'],
         wasteType: 'HAZARDOUS'
       }
-    ]
-
-    const storeInTransaction = (toStore) => createIn(db, toStore)
-
-    it('rejects a Delivery ID already stored, storing nothing', async () => {
-      // A resubmitted hazardous Movement reuses its Movement ID as its
-      // Delivery ID
-      await store('25HRZ9X7', ['25HRZ9X7'], 'HAZARDOUS')
+      await store(hazardous)
 
       await expect(
-        createIn(db, [
-          {
-            deliveryId: '25KMT4Z9',
-            movementIds: ['25HRA0B2'],
-            wasteType: 'NON_HAZARDOUS'
-          },
-          {
-            deliveryId: '25HRZ9X7',
-            movementIds: ['25HRZ9X7'],
-            wasteType: 'HAZARDOUS'
-          }
-        ])
+        createIn(db, hazardous, { orgId: otherOrgId, requestId: 'second' })
       ).rejects.toMatchObject({ code: 11000 })
 
       expect(await deliveriesCollection.countDocuments({})).toBe(1)
     })
 
-    it('stores every delivery in input order, sharing the requestId', async () => {
-      const now = new Date()
-
-      const result = await createIn(db, groupings)
-
-      const recordsInDb = await deliveriesCollection
-        .find({ requestId })
-        .toArray()
-
-      expect(recordsInDb).toEqual(result)
-      expect(recordsInDb).toEqual(
-        groupings.map((grouping) => ({
-          _id: expect.any(ObjectId),
-          orgId,
-          requestId,
-          revision: 0,
-          createdAt: now,
-          updatedAt: now,
-          ...grouping
-        }))
-      )
-    })
-
     it('is rejected by MongoDB when it does not match the DB schema', async () => {
-      const [nonHazardous] = groupings
-
       await expect(
-        createIn(db, [{ ...nonHazardous, wasteType: 'UNKNOWN' }])
+        createIn(db, { ...nonHazardous, wasteType: 'UNKNOWN' })
       ).rejects.toBeInstanceOf(DocumentValidationError)
 
       expect(await deliveriesCollection.countDocuments()).toBe(0)
     })
 
-    describe('when a write fails part-way through the batch, in a transaction', () => {
-      // Rejects the second delivery, after the first has been written, then
-      // puts the collection's own validator back.
-      const schemaValidator = { $jsonSchema: dataSchemas.delivery.schema }
-      const [, second] = groupings
-      const setValidator = (validator) =>
-        db.command({ collMod: collectionName, validator })
+    it('handles database errors', async () => {
+      const mockError = new Error('Database error')
 
-      beforeEach(() =>
-        setValidator({
-          $and: [schemaValidator, { deliveryId: { $ne: second.deliveryId } }]
-        })
-      )
-      afterEach(() => setValidator(schemaValidator))
+      await expect(
+        createIn(failingDb(mockError), nonHazardous)
+      ).rejects.toThrow(mockError.message)
+    })
+  })
 
-      it('writes none of the deliveries', async () => {
-        await expect(storeInTransaction(groupings)).rejects.toThrow()
+  describe('cancelDeliveryRecord', () => {
+    it('keeps the delivery, marked cancelled, as its next revision', async () => {
+      const stored = await store()
+      vi.advanceTimersByTime(1000)
 
-        expect(await deliveriesCollection.countDocuments()).toBe(0)
+      const cancelled = await cancel(stored)
+
+      expect(cancelled).toEqual({
+        ...stored,
+        revision: 1,
+        updatedAt: new Date(),
+        isCancelled: true
       })
+      expect(await findDeliveryRecord(db, '25KMT4Z9')).toEqual(cancelled)
+    })
 
-      it('leaves exactly one copy of each delivery once a retry succeeds', async () => {
-        await expect(storeInTransaction(groupings)).rejects.toThrow()
-        await setValidator(schemaValidator)
+    it('writes a cancelled history entry with the reason', async () => {
+      const stored = await store()
 
-        await storeInTransaction(groupings)
+      await cancel(stored)
 
-        const recordsInDb = await deliveriesCollection
-          .find({}, { projection: { _id: 0, deliveryId: 1 } })
-          .toArray()
-        expect(recordsInDb).toEqual(
-          groupings.map(({ deliveryId }) => ({ deliveryId }))
-        )
+      const history = await version.history.findEntityHistory(
+        db,
+        'delivery',
+        stored._id
+      )
+      expect(history.at(-1)).toMatchObject({
+        revision: 1,
+        action: 'cancelled',
+        requestId: 'cancel-25KMT4Z9',
+        reason: 'Wrong site'
       })
     })
 
     it('handles database errors', async () => {
+      const stored = await store()
       const mockError = new Error('Database error')
 
-      await expect(createIn(failingDb(mockError), groupings)).rejects.toThrow(
-        mockError.message
-      )
+      await expect(
+        withTransaction(client, (session) =>
+          cancelDeliveryRecord(
+            failingDb(mockError),
+            stored,
+            { requestId, reason: 'Wrong site' },
+            { session }
+          )
+        )
+      ).rejects.toThrow(mockError.message)
     })
   })
 })

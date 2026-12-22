@@ -9,17 +9,19 @@ import {
   deliverySite,
   supportingReference
 } from '../schemas/test-helpers.js'
-import { storeDelivery } from '../data/test-helpers.js'
+import { storeCancelledDelivery, storeDelivery } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
 
 const deliveryService = version.deliveries
 
+const HTTP_STATUS_GONE = 410
 const traceId = 'get-delivery-trace-id-123'
 const goodDeliveryId = '25KMT4Z9'
 const unissuedDeliveryId = '25KMT4Z1'
 const movementIds = ['25HRA0B2', '25HRA0B3']
+const hazardousMovementId = '25HRZ9X7'
 const otherOrganisationId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
 
 const expectedTypeBase =
@@ -85,7 +87,7 @@ describe(`get delivery Route Tests version: ${apiVersion}`, () => {
         server,
         getDelivery
       }) => {
-        const [stored] = await storeDelivery(
+        const stored = await storeDelivery(
           server,
           goodDeliveryId,
           movementIds,
@@ -97,7 +99,11 @@ describe(`get delivery Route Tests version: ${apiVersion}`, () => {
         expect(statusCode).toEqual(HTTP_STATUS.OK)
         expect(headers['x-request-id']).toEqual(traceId)
         expect(result).toEqual({
-          data: fullDeliveryPayload,
+          data: {
+            ...fullDeliveryPayload,
+            deliveryId: goodDeliveryId,
+            wasteType: 'NON_HAZARDOUS'
+          },
           meta: {
             revision: 1,
             createdAt: stored.createdAt.toISOString(),
@@ -106,22 +112,67 @@ describe(`get delivery Route Tests version: ${apiVersion}`, () => {
         })
       })
 
-      test('returns only the Movements in this Delivery, when the request recorded others', async ({
+      test('returns the Movements delivered once, when one was submitted twice', async ({
         server,
         getDelivery
       }) => {
-        // A hazardous Movement submitted beside them got its own Delivery
         await storeDelivery(server, goodDeliveryId, movementIds, {
           payload: {
             ...fullDeliveryPayload,
-            movementIds: [...movementIds, '25HRZ9X7']
+            movementIds: [...movementIds, movementIds[0]]
           }
         })
 
         const { statusCode, result } = await getDelivery()
 
         expect(statusCode).toEqual(HTTP_STATUS.OK)
-        expect(result.data).toEqual(fullDeliveryPayload)
+        expect(result.data.movementIds).toEqual(movementIds)
+      })
+
+      test("returns a hazardous Delivery, under its Movement's ID", async ({
+        server,
+        getDelivery
+      }) => {
+        const { movementIds: _omitted, ...hazPayload } = fullDeliveryPayload
+        await storeDelivery(
+          server,
+          hazardousMovementId,
+          [hazardousMovementId],
+          {
+            payload: hazPayload,
+            wasteType: 'HAZARDOUS'
+          }
+        )
+
+        const { statusCode, result } = await getDelivery(hazardousMovementId)
+
+        expect(statusCode).toEqual(HTTP_STATUS.OK)
+        expect(result.data).toEqual({
+          ...hazPayload,
+          deliveryId: hazardousMovementId,
+          movementIds: [hazardousMovementId],
+          wasteType: 'HAZARDOUS'
+        })
+      })
+    })
+
+    describe("Scenario: A cancelled Delivery isn't returned", () => {
+      test('returns a 410, saying the Delivery has been cancelled', async ({
+        server,
+        getDelivery
+      }) => {
+        await storeCancelledDelivery(server, goodDeliveryId, movementIds)
+
+        const { statusCode, result } = await getDelivery()
+
+        expect(statusCode).toEqual(HTTP_STATUS_GONE)
+        expect(result).toEqual({
+          type: `${expectedTypeBase}gone`,
+          title: 'Gone',
+          detail: `Delivery ${goodDeliveryId} has been cancelled`,
+          instance: `/${apiVersion}/deliveries/${goodDeliveryId}`,
+          requestId: traceId
+        })
       })
     })
 

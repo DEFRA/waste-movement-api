@@ -132,7 +132,7 @@ export const storeMovements = (
  * @param {{ orgId?: string, payload?: object, wasteType?: string }} [options] -
  * the organisation recording it, the body sent (`movementIds` and a
  * `deliveryDateTime` by default) and the Delivery's waste type
- * @returns {Promise<object[]>} the stored documents
+ * @returns {Promise<object>} the stored document
  */
 export const storeDelivery = (
   { db, mongoClient },
@@ -148,12 +148,56 @@ export const storeDelivery = (
   const envelope = { orgId: request.orgId, requestId: request.requestId }
 
   return recordRequest(mongoClient, db, version.requests, request, (session) =>
-    version.deliveries.createDeliveryRecords(
+    version.deliveries.createDeliveryRecord(
       db,
       envelope,
-      [{ deliveryId, movementIds, wasteType }],
+      { deliveryId, movementIds, wasteType },
       { session }
     )
+  )
+}
+
+/**
+ * Stores a Delivery and cancels it, as `POST /deliveries` and then
+ * `DELETE /deliveries/{deliveryId}` would.
+ *
+ * @param {{ db: import('mongodb').Db, mongoClient: import('mongodb').MongoClient }} server
+ * @param {string} deliveryId
+ * @param {string[]} [movementIds]
+ * @param {{ orgId?: string }} [options] - the organisation recording it
+ * @returns {Promise<object>} the document as the cancellation left it
+ */
+export const storeCancelledDelivery = async (
+  server,
+  deliveryId,
+  movementIds,
+  { orgId = forwardedOrganisationId } = {}
+) => {
+  const stored = await storeDelivery(server, deliveryId, movementIds, {
+    orgId
+  })
+  const request = seededRequest(
+    orgId,
+    '/beta-3/deliveries/{deliveryId}',
+    null,
+    { method: 'DELETE', params: { deliveryId } }
+  )
+
+  return recordRequest(
+    server.mongoClient,
+    server.db,
+    version.requests,
+    request,
+    (session) =>
+      version.deliveries.cancelDeliveryRecord(
+        server.db,
+        stored,
+        {
+          requestId: request.requestId,
+          reason: 'Delivered to the wrong site.'
+        },
+        { session }
+      )
   )
 }
 

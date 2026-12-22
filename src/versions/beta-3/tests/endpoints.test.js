@@ -319,11 +319,10 @@ describe(apiVersion, () => {
 
     expect(status).toEqual(HTTP_STATUS.CREATED)
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
-    expect(body.data.deliveries).toHaveLength(1)
-    expect(body.data.deliveries[0].movementIds).toEqual([movementId])
+    expect(body.data).toEqual({ deliveryId: expect.any(String) })
     expectStandardHeaders(headers)
 
-    const { deliveryId } = body.data.deliveries[0]
+    const { deliveryId } = body.data
     const delivery = await service.db
       .collection(collectionName('deliveries'))
       .findOne({ deliveryId })
@@ -366,61 +365,62 @@ describe(apiVersion, () => {
     expect(movement).not.toHaveProperty('wasteItems')
   })
 
-  test(`POST /${apiVersion}/deliveries splits hazardous movements into their own deliveries`, async ({
+  test(`POST /${apiVersion}/deliveries rejects a hazardous movement, to be delivered on its own`, async ({
     api,
     service,
     createMovement
   }) => {
-    const nonHazardousId1 = await createMovement()
+    const nonHazardousId = await createMovement()
     const hazardousId = await createMovement(hazardousMovement)
-    const nonHazardousId2 = await createMovement()
 
-    const { status, body, headers } = await api(`/${apiVersion}/deliveries`, {
+    const { status, body } = await api(`/${apiVersion}/deliveries`, {
       method: 'POST',
-      body: {
-        movementIds: [nonHazardousId1, hazardousId, nonHazardousId2],
-        ...deliveryDetails
-      }
+      body: { movementIds: [nonHazardousId, hazardousId], ...deliveryDetails }
     })
+
+    expect(status).toEqual(HTTP_STATUS.BAD_REQUEST)
+    expect(body.detail).toEqual(
+      `Hazardous Movement(s) must be delivered individually: ${hazardousId}`
+    )
+    expect(
+      await service.db
+        .collection(collectionName('deliveries'))
+        .countDocuments({ movementIds: hazardousId })
+    ).toBe(0)
+  })
+
+  test(`POST /${apiVersion}/movements/{movementId}/haz-delivery records a hazardous movement's delivery under its movement ID`, async ({
+    api,
+    service,
+    createMovement
+  }) => {
+    const hazardousId = await createMovement(hazardousMovement)
+    const deliver = () =>
+      api(`/${apiVersion}/movements/${hazardousId}/haz-delivery`, {
+        method: 'POST',
+        body: deliveryDetails
+      })
+
+    const { status, body, headers } = await deliver()
 
     expect(status).toEqual(HTTP_STATUS.CREATED)
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
-    expect(body.data.deliveries).toEqual([
-      {
-        deliveryId: expect.any(String),
-        movementIds: [nonHazardousId1, nonHazardousId2],
-        wasteType: 'NON_HAZARDOUS'
-      },
-      {
-        deliveryId: hazardousId,
-        movementIds: [hazardousId],
-        wasteType: 'HAZARDOUS'
-      }
-    ])
+    expect(body.data).toEqual({ deliveryId: hazardousId })
+    expectStandardHeaders(headers)
 
-    const deliveries = await service.db
+    const delivery = await service.db
       .collection(collectionName('deliveries'))
-      .find({
-        deliveryId: {
-          $in: body.data.deliveries.map(({ deliveryId }) => deliveryId)
-        }
-      })
-      .toArray()
+      .findOne({ deliveryId: hazardousId })
+    expect(delivery).toMatchObject({
+      orgId: forwardedOrganisationId,
+      requestId: headers.get('x-request-id'),
+      movementIds: [hazardousId],
+      wasteType: 'HAZARDOUS',
+      isCancelled: false
+    })
 
-    const requestId = headers.get('x-request-id')
-    expect(deliveries).toHaveLength(2)
-    expect(deliveries).toEqual(
-      expect.arrayContaining(
-        body.data.deliveries.map((delivery) =>
-          expect.objectContaining({
-            ...delivery,
-            orgId: forwardedOrganisationId,
-            // Both were recorded by the one request
-            requestId
-          })
-        )
-      )
-    )
+    // The same request again is the request resubmitted
+    expect((await deliver()).status).toEqual(HTTP_STATUS.CREATED)
   })
 
   test(`POST /${apiVersion}/deliveries/{deliveryId}/receipt records a receipt against a delivery`, async ({
@@ -437,7 +437,7 @@ describe(apiVersion, () => {
       method: 'POST',
       body: { movementIds: [movementId], ...deliveryDetails }
     })
-    const { deliveryId } = createDeliveryRes.body.data.deliveries[0]
+    const { deliveryId } = createDeliveryRes.body.data
 
     const { status, body, headers } = await api(
       `/${apiVersion}/deliveries/${deliveryId}/receipt`,
@@ -572,7 +572,7 @@ describe(apiVersion, () => {
 
     expect(status).toEqual(HTTP_STATUS.CREATED)
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
-    expect(body.data.deliveries[0].movementIds).toEqual([movementId])
+    expect(body.data).toEqual({ deliveryId: expect.any(String) })
     expectStandardHeaders(headers)
   })
 
@@ -585,7 +585,7 @@ describe(apiVersion, () => {
       method: 'POST',
       body: { movementIds: [movementId], ...deliveryDetails }
     })
-    const { deliveryId } = createDeliveryRes.body.data.deliveries[0]
+    const { deliveryId } = createDeliveryRes.body.data
 
     const { status, body, headers } = await api(
       `/${apiVersion}/deliveries/${deliveryId}/receipt`,
@@ -1000,7 +1000,7 @@ describe(apiVersion, () => {
         method: 'POST',
         body: { movementIds: [movementId], ...deliveryDetails }
       })
-      const { deliveryId } = createDeliveryRes.body.data.deliveries[0]
+      const { deliveryId } = createDeliveryRes.body.data
 
       const endpoint = `/${apiVersion}/deliveries/${deliveryId}/receipt`
       const response = await api(endpoint, {
@@ -1039,7 +1039,7 @@ describe(apiVersion, () => {
         method: 'POST',
         body: { movementIds: [movementId], ...deliveryDetails }
       })
-      const { deliveryId } = createDeliveryRes.body.data.deliveries[0]
+      const { deliveryId } = createDeliveryRes.body.data
 
       const endpoint = `/${apiVersion}/deliveries/${deliveryId}/receipt`
       const response = await api(endpoint, {
@@ -1105,7 +1105,7 @@ describe(apiVersion, () => {
         method: 'POST',
         body: { movementIds: [movementId], ...deliveryDetails }
       })
-      const { deliveryId } = createDeliveryRes.body.data.deliveries[0]
+      const { deliveryId } = createDeliveryRes.body.data
 
       const endpoint = `/${apiVersion}/deliveries/${deliveryId}/receipt`
       const response = await api(endpoint, {
@@ -1138,7 +1138,7 @@ describe(apiVersion, () => {
         method: 'POST',
         body: { movementIds: [movementId], ...deliveryDetails }
       })
-      const { deliveryId } = createDeliveryRes.body.data.deliveries[0]
+      const { deliveryId } = createDeliveryRes.body.data
 
       const endpoint = `/${apiVersion}/deliveries/${deliveryId}/receipt`
       const response = await api(endpoint, {
@@ -2125,7 +2125,7 @@ describe(apiVersion, () => {
         method: 'POST',
         body
       })
-      return recorded.data.deliveries[0].deliveryId
+      return recorded.data.deliveryId
     }
 
     test('returns the Delivery with all the details submitted', async ({
@@ -2146,7 +2146,7 @@ describe(apiVersion, () => {
       expect(status).toEqual(HTTP_STATUS.OK)
       expectStandardHeaders(headers)
       expect(body).toEqual({
-        data: submitted,
+        data: { ...submitted, deliveryId, wasteType: 'NON_HAZARDOUS' },
         meta: {
           revision: 1,
           createdAt: expect.any(String),
@@ -2194,6 +2194,34 @@ describe(apiVersion, () => {
       expect(response.body.detail).toEqual(
         'Delivery ID not recognised: 25KMT4Z1'
       )
+    })
+
+    test('cancels a non-hazardous Delivery, after which it is gone', async ({
+      api,
+      movementId
+    }) => {
+      const deliveryId = await recordDelivery(api, {
+        movementIds: [movementId],
+        ...deliveryDetails
+      })
+      const endpoint = `/${apiVersion}/deliveries/${deliveryId}`
+      const cancel = () =>
+        traced(api)(endpoint, {
+          method: 'DELETE',
+          headers: { 'x-reason': '%"Delivered to the wrong site."' }
+        })
+
+      const { status, headers } = await cancel()
+
+      expect(status).toEqual(HTTP_STATUS.NO_CONTENT)
+      expectStandardHeaders(headers, { contentType: null })
+      for (const response of [await traced(api)(endpoint), await cancel()]) {
+        expectProblemResponse(response, {
+          status: 410,
+          type: 'gone',
+          instance: endpoint
+        })
+      }
     })
   })
 
@@ -2252,7 +2280,7 @@ describe(apiVersion, () => {
               ...deliveryDetails
             }
           })
-          const { deliveryId } = delivery.body.data.deliveries[0]
+          const { deliveryId } = delivery.body.data
           await api(`/${apiVersion}/deliveries/${deliveryId}/receipt`, {
             method: 'POST',
             body: documentedReceipt
@@ -2485,7 +2513,7 @@ describe(apiVersion, () => {
         method: 'POST',
         body: { movementIds: [movementId], ...deliveryDetails }
       })
-      const { deliveryId } = delivery.body.data.deliveries[0]
+      const { deliveryId } = delivery.body.data
       const endpoint = `/${apiVersion}/deliveries/${deliveryId}/receipt`
 
       const response = await traced(api)(endpoint)

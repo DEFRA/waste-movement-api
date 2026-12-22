@@ -109,8 +109,8 @@ same bytes (see the schema README).
 - **Personal data in one place.** A request body may hold personal data. Kept apart from the
   entities, it can later be encrypted, given a retention period or restricted in access without
   touching them.
-- **No copies.** One request can create several entities: a `POST /deliveries` records one
-  Delivery per hazardous Movement plus one for the rest. Each used to keep a whole copy of the body.
+- **No copies.** An entity never keeps a copy of the body it was created from. (When one
+  `POST /deliveries` recorded several Deliveries, each used to keep a whole copy.)
 - **History.** Each history entry refers to the request behind its change in the same way (see
   "Every history entry is a user's action").
 - The stored request is always the data the client sent. The business fields stay small and can
@@ -119,8 +119,8 @@ same bytes (see the schema README).
 **Risk accepted:** `requestId` is the trace ID, unique in `requests`. When the external API sends a
 request again with the same trace ID, after its timeout fired or the response was lost though the
 first was stored, the second is a duplicate key: a `500` for `POST /movements`, `POST /deliveries` and
-`POST /receipts`, and nothing more is stored. (A Collection or Receipt sent again is answered `201`
-by its own unique key.) This only happens inside CDP, between the two services, so it's left
+`POST /receipts`, and nothing more is stored. (A Collection, hazardous Delivery or Receipt sent again is
+answered `201` by its own unique key.) This only happens inside CDP, between the two services, so it's left
 unhandled.
 
 ## `_id` is internal; `requestId` links what one request created
@@ -130,9 +130,9 @@ Every document's `_id` is a generated ObjectId that's never exposed. Public IDs 
 request that created it, which never changes: the request's trace ID, which the API returns as
 `x-request-id`. It's unique in `requests`.
 
-**Why:** the public IDs aren't always unique (a resubmitted hazardous Movement's Delivery ID repeats),
-and keeping them out of `_id` leaves room to change that. A `requestId` that never changes is what
-ties together the several Deliveries one `POST /deliveries` records. Being the trace ID, it maps what's
+**Why:** a public ID can be shared between entities (a hazardous Delivery's `deliveryId` is its
+Movement's `movementId`), and keeping them out of `_id` leaves room to change their format. A
+`requestId` that never changes ties a document to the request that created it. Being the trace ID, it maps what's
 stored to the logs and to the `x-request-id` a client quotes. The request behind a later change will
 be its history entry's `requestId`; a document's own `requestId` stays that of the request that
 created it.
@@ -150,10 +150,11 @@ between them, so knowing which sent a request helps to debug it. The ID is what 
 can change, so it's a snapshot, kept only to read. Neither takes part in telling a resubmission from a
 conflict: the same organisation's same request through another provider is still the same request.
 
-## A Movement is collected once and a Delivery received once; a different second one is a 409
+## A Movement is collected once, a hazardous Movement delivered once and a Delivery received once; a different second one is a 409
 
-A Collection's `movementId` and a Receipt's `deliveryId` each have a unique index. When a
-`POST /movements/{movementId}/collection` or `POST /deliveries/{deliveryId}/receipt` finds the key taken,
+A Collection's `movementId`, a Delivery's `deliveryId` (a hazardous Movement's is its Movement ID) and
+a Receipt's `deliveryId` each have a unique index. When a `POST /movements/{movementId}/collection`,
+`POST /movements/{movementId}/haz-delivery` or `POST /deliveries/{deliveryId}/receipt` finds the key taken,
 the `orgId` and `payloadHash` of the request that stored the document decide (see `insertOnce`): the same organisation's same
 request is answered `201` again and nothing more is stored; anything else is `409 Conflict`, and the
 first is kept. The index also stops two concurrent requests both storing one.
@@ -168,9 +169,38 @@ are written together, so it's a 500. This departs from the
 [API standards](../../digital-waste-tracking-api-docs/docs/api/standards.md) §1, which hold off on
 `409` and keep `400` for every client error.
 
+Another organisation's request for the same key is a `409` too: it isn't a resubmission.
+
 **Risk accepted:** an undocumented receipt (`POST /receipts`) mints a new undocumented receipt ID
 every time, so it has no key the client sends to find a resubmission by. One sent again as a new request records a second one,
 as do `POST /movements` and `POST /deliveries`.
+
+## A request records one Delivery, and a hazardous Delivery can't be cancelled
+
+`POST /deliveries` records one Delivery of one or more non-hazardous Movements, under a minted
+Delivery ID; a hazardous Movement in it is a 400. A hazardous Movement is delivered on its own, with
+`POST /movements/{movementId}/haz-delivery`, under its Movement ID. Any organisation can deliver a
+Movement, not only its creator, as for a Collection. `DELETE /deliveries/{deliveryId}` cancels a
+non-hazardous Delivery, keeping it marked `isCancelled`; a hazardous one is a 409, decided from the
+stored Delivery's `wasteType`. A non-hazardous Movement can be in more than one Delivery. A cancelled
+Delivery is left out of Movement details, with its Receipt, but a Receipt can still be recorded
+against it.
+
+The first failing check decides the response:
+
+- `POST /deliveries`: an unknown Movement (400), then a hazardous one (400).
+- `haz-delivery`: an unknown Movement (404), then a cancelled one (410), then a non-hazardous one
+  (400), then the unique key (a resubmission, or 409).
+- `DELETE`: not the organisation's (404), then cancelled (410), then hazardous (409).
+
+**Why:** a request used to split its Movements into several Deliveries, which made it unclear what
+reading or cancelling "the" Delivery meant. A non-hazardous Delivery ID is minted, so a cancelled one
+can stay and the Movements be delivered again under a new ID. A hazardous Delivery ID is its Movement
+ID: kept cancelled, it would use up the Movement's only possible Delivery ID, and removing it would
+let the ID be reused, which we decided against.
+
+**Risk accepted:** a hazardous Delivery recorded in error can't be withdrawn. There's no `PUT` for
+Deliveries either.
 
 ## Every history entry is a user's action
 
@@ -183,11 +213,10 @@ own: no derived status, cascade or background fix-up.
   `movementId`, its Deliveries by `movementIds`, and their Receipts by those Deliveries'
   `deliveryId`s), not from its history. A future "Movement delivered" message can be built from the
   `delivery / created` entry and the Delivery's `movementIds`.
-- **Documents created as a direct result of a request are recorded under it.** The Deliveries one
-  `POST /deliveries` splits a submission into each get an ordinary `created` entry with the user's
-  `requestId`. They're the request's direct
-  result, in its transaction, not a later change of the service's own. Each keeps its own history, as
-  each can later be updated or cancelled on its own.
+- **Documents created as a direct result of a request are recorded under it.** The Delivery a
+  `POST /deliveries` records gets an ordinary `created` entry with the user's `requestId`, though its
+  ID and waste type were worked out by the service. It's the request's direct result, in its
+  transaction, not a later change of the service's own.
 
 **Why:** regulators are shown history as the record of what each user did, and only that. Every
 change has to trace back to a request the user sent.
@@ -235,8 +264,8 @@ entry, and a route's transaction is `recordRequest`'s, which stores the user's r
 - **`reason` is on the entry, not only on the request,** because it's about the change: regulators
   need to see why each user changed something, next to what changed. It's required, so a create gets
   a fixed `Created` rather than nothing.
-- **`entityId` is `_id`,** as public IDs aren't always unique: a resubmitted hazardous Movement
-  repeats its `deliveryId`.
+- **`entityId` is `_id`,** as a public ID can be shared between entities: a hazardous Delivery's
+  `deliveryId` is its Movement's `movementId`.
 
 **Prepared for:** future updates will use `revision` as an optimistic lock (`updateOne({ _id,
 revision })`, `$inc: { revision: 1 }`, a conflict when nothing matched) and write the entry for the
@@ -262,8 +291,8 @@ change.
 - **A snapshot before the change**, as waste-movement-backend's `waste-inputs-history` does: creates
   have no entry, and an entry pairs one writer's identity with another writer's state.
 - **One collection per entity**: with event-only entries, four identical schemas for no gain.
-- **Copying the payload or actor onto each entry**: a second copy of personal data, repeated for
-  each Delivery one request records.
+- **Copying the payload or actor onto each entry**: a second copy of personal data, repeated on
+  every entry.
 
 **Risk accepted:** past business fields aren't stored and have to be recomputed: one read of the
 request's payload, as an update sends the whole document. A duplicate key on the history index would

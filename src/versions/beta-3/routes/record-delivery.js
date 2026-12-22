@@ -4,51 +4,16 @@ import { createDeliveryId } from '#/common/http/waste-tracking.js'
 import { WASTE_TYPE } from '../checks/waste-type.js'
 
 /**
- * Groups the submitted movements into deliveries: one minted Delivery for all
- * the non-hazardous movements, then one Delivery per hazardous movement whose
- * Delivery ID is its own Movement ID. A movement is hazardous when any of its
- * waste items declares hazardous properties.
- *
- * @param {string[]} movementIds - deduplicated, in submission order
- * @param {Map<string, { isHazardous: boolean }>} movementsById
- * @returns {Promise<{ deliveryId: string, movementIds: string[], wasteType: string }[]>}
- */
-const splitIntoDeliveries = async (movementIds, movementsById) => {
-  const isHazardousMovement = (movementId) =>
-    movementsById.get(movementId).isHazardous
-  const hazardousIds = movementIds.filter(isHazardousMovement)
-  const nonHazardousIds = movementIds.filter((id) => !isHazardousMovement(id))
-
-  const hazardousDeliveries = hazardousIds.map((movementId) => ({
-    deliveryId: movementId,
-    movementIds: [movementId],
-    wasteType: WASTE_TYPE.HAZARDOUS
-  }))
-
-  if (nonHazardousIds.length === 0) {
-    return hazardousDeliveries
-  }
-
-  return [
-    {
-      deliveryId: await createDeliveryId(),
-      movementIds: nonHazardousIds,
-      wasteType: WASTE_TYPE.NON_HAZARDOUS
-    },
-    ...hazardousDeliveries
-  ]
-}
-
-/**
- * Looks up the submitted movements, by ID, with whether each is hazardous.
- * Any that don't exist reject the whole request.
+ * Looks up the submitted Movements, by ID. Any organisation can deliver a
+ * Movement, and a cancelled one can still be delivered. An unknown one
+ * rejects the whole request, as does a hazardous one, which is delivered on
+ * its own with `POST /movements/{movementId}/haz-delivery`.
  *
  * @param {object} version
  * @param {import('mongodb').Db} db
  * @param {string[]} movementIds - deduplicated
- * @returns {Promise<Map<string, { isHazardous: boolean }>>}
  */
-const findDeliverableMovements = async (
+const checkDeliverableMovements = async (
   { logger, movements },
   db,
   movementIds
@@ -57,10 +22,10 @@ const findDeliverableMovements = async (
   const movementsById = new Map(
     found.map((movement) => [movement.movementId, movement])
   )
+
   const missingMovementIds = movementIds.filter(
     (movementId) => !movementsById.has(movementId)
   )
-
   if (missingMovementIds.length > 0) {
     const message = `Movement ID(s) not recognised: ${missingMovementIds.join(', ')}`
     logger.error({ movementIds, missingMovementIds }, message)
@@ -68,31 +33,24 @@ const findDeliverableMovements = async (
     throw badRequest(message)
   }
 
-  return movementsById
-}
-
-/**
- * @param {{ deliveryId: string, movementIds: string[], wasteType: string }[]} recordedDeliveries -
- * in the order stored
- * @returns {object} the 201 response's data
- */
-const toResponseData = (recordedDeliveries) => ({
-  deliveries: recordedDeliveries.map(
-    ({ deliveryId, movementIds, wasteType }) => ({
-      deliveryId,
-      movementIds,
-      wasteType
-    })
+  const hazardousIds = movementIds.filter(
+    (movementId) => movementsById.get(movementId).isHazardous
   )
-})
+  if (hazardousIds.length > 0) {
+    const message = `Hazardous Movement(s) must be delivered individually: ${hazardousIds.join(', ')}`
+    logger.error({ movementIds, hazardousIds }, message)
+
+    throw badRequest(message)
+  }
+}
 
 export const recordDelivery = (version) => ({
   method: 'POST',
   path: '/deliveries',
   options: {
-    description: 'Record a Delivery',
+    description: 'Record a Delivery of non-hazardous Movements',
     notes:
-      'Records a Delivery and returns one Delivery for all non-hazardous Movements, plus one per hazardous Movement.',
+      'Records one Delivery of one or more non-hazardous Movements, under a new Delivery ID. A Movement ID listed twice is delivered once. An unknown Movement is a 400, as is a hazardous one: deliver each with `POST /movements/{movementId}/haz-delivery` instead.',
     app: { journeyStep: 'delivery-recorded' },
     validate: {
       payload: version.validators.request('delivery/record-delivery-request')
@@ -109,40 +67,32 @@ export const recordDelivery = (version) => ({
     // A Movement ID submitted twice is only delivered once.
     const movementIds = [...new Set(request.payload.movementIds)]
 
-    const movementsById = await findDeliverableMovements(
-      version,
-      request.db,
-      movementIds
-    )
+    await checkDeliverableMovements(version, request.db, movementIds)
 
-    const recordedDeliveries = await splitIntoDeliveries(
-      movementIds,
-      movementsById
-    )
+    const deliveryId = await createDeliveryId()
 
-    // The request and its Deliveries are stored together. Finding the
-    // request already stored is a 500.
+    // The request and its Delivery are stored together. Finding the request
+    // already stored, or the minted ID taken, is a 500.
     await record((session) =>
-      deliveries.createDeliveryRecords(
+      deliveries.createDeliveryRecord(
         request.db,
         { orgId, requestId },
-        recordedDeliveries,
+        { deliveryId, movementIds, wasteType: WASTE_TYPE.NON_HAZARDOUS },
         { session }
       )
     )
 
-    const deliveryIds = recordedDeliveries.map(({ deliveryId }) => deliveryId)
     logger.info(
-      { deliveryIds },
-      `Successfully recorded deliveries with ids ${deliveryIds.join(', ')}`
+      { deliveryId },
+      `Successfully recorded delivery with id ${deliveryId}`
     )
 
-    return respond(toResponseData(recordedDeliveries), {
-      message: 'Successfully recorded a delivery',
-      journey: recordedDeliveries.flatMap(
-        ({ deliveryId, movementIds: deliveredIds }) =>
-          deliveredIds.map((movementId) => ({ movementId, deliveryId }))
-      )
-    })
+    return respond(
+      { deliveryId },
+      {
+        message: 'Successfully recorded a delivery',
+        journey: movementIds.map((movementId) => ({ movementId, deliveryId }))
+      }
+    )
   })
 })

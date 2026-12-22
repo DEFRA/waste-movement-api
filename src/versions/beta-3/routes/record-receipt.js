@@ -6,6 +6,7 @@ import {
   emptyIsNotProvided,
   notInFuture
 } from '#/common/validation/date-time-checks.js'
+import { deliveryMovementIds } from './find-own-delivery.js'
 import { receiptJourney } from './find-own-receipt.js'
 
 const receiptDateTime = ['receiptDateTime']
@@ -44,8 +45,7 @@ export const recordReceipt = (version) => ({
     app: {
       journeyStep: 'receipt-recorded',
       // So a rejected receipt is logged against the delivered Movements too
-      findDeliveryMovementIds: (db, deliveryId) =>
-        version.deliveries.findDeliveryMovementIds(db, deliveryId)
+      findDeliveryMovementIds: deliveryMovementIds(version)
     },
     validate: {
       payload: withPayloadChecks(
@@ -65,12 +65,12 @@ export const recordReceipt = (version) => ({
     const { request, orgId, requestId, record, respond } = context
     const { deliveryId } = request.params
 
-    const movementIds = await version.deliveries.findDeliveryMovementIds(
+    const delivery = await version.deliveries.findDeliveryRecord(
       request.db,
       deliveryId
     )
 
-    if (!movementIds) {
+    if (!delivery) {
       const message = `No delivery exists with delivery ID: ${deliveryId}`
       version.logger.error({ deliveryId }, message)
 
@@ -94,7 +94,7 @@ export const recordReceipt = (version) => ({
       { deliveryId },
       {
         message: 'Successfully recorded a receipt',
-        journey: receiptJourney(movementIds, deliveryId)
+        journey: receiptJourney(delivery.movementIds, deliveryId)
       }
     )
   })

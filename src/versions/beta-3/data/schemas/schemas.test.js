@@ -391,47 +391,38 @@ describe('every API request example, stored through its data module', () => {
     }
   )
 
-  describe.each(apiExamples('delivery/record-delivery-request'))(
-    'delivery: %s',
-    (name, { value }) => {
-      test('is stored once, as sent, for every Delivery it records', async () => {
-        const requestId = `delivery-${name}`
-        const [first, ...rest] = value.movementIds
-        const groupings = [
+  describe.each([
+    ...apiExamples('delivery/record-delivery-request').map(
+      ([name, example]) => [`delivery: ${name}`, example, '/beta-3/deliveries']
+    ),
+    ...apiExamples('delivery/haz-delivery').map(([name, example]) => [
+      `haz-delivery: ${name}`,
+      example,
+      '/beta-3/movements/{movementId}/haz-delivery'
+    ])
+  ])('%s', (name, { value }, route) => {
+    test('is stored once, as sent, with the Delivery it records', async () => {
+      const requestId = name.replace(/[^a-z-]/gi, '-')
+
+      await store(requestId, { path: route }, value, (envelope, options) =>
+        deliveries.createDeliveryRecord(
+          db,
+          envelope,
           {
             deliveryId: requestId,
-            movementIds: [first],
-            wasteType: 'NON_HAZARDOUS'
+            movementIds: value.movementIds ?? ['25HRZ9X7'],
+            wasteType: value.movementIds ? 'NON_HAZARDOUS' : 'HAZARDOUS'
           },
-          // Not the Movement ID, as a route would, so examples sharing a
-          // Movement ID don't break the unique index on deliveryId
-          ...rest.map((movementId) => ({
-            deliveryId: `${requestId}-${movementId}`,
-            movementIds: [movementId],
-            wasteType: 'HAZARDOUS'
-          }))
-        ]
-
-        await store(
-          requestId,
-          { path: '/beta-3/deliveries' },
-          value,
-          (envelope, options) =>
-            deliveries.createDeliveryRecords(db, envelope, groupings, options)
+          options
         )
+      )
 
-        expect(
-          await db
-            .collection(deliveries.collectionName)
-            .countDocuments({ requestId })
-        ).toBe(value.movementIds.length)
-        expect(
-          await storedPayload(deliveries, { deliveryId: requestId })
-        ).toEqual(value)
-        await expectCreatedHistory(deliveries, 'delivery', { requestId })
-      })
-    }
-  )
+      expect(
+        await storedPayload(deliveries, { deliveryId: requestId })
+      ).toEqual(value)
+      await expectCreatedHistory(deliveries, 'delivery', { requestId })
+    })
+  })
 
   describe.each(apiExamples('receipt/receipt'))(
     'receipt: %s',

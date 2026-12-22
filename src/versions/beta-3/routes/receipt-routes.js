@@ -8,6 +8,7 @@ import {
   notInFuture
 } from '#/common/validation/date-time-checks.js'
 import { findCurrentRequest, toMeta } from './current-request.js'
+import { deliveryMovementIds } from './find-own-delivery.js'
 import { findOwnReceipt, receiptJourney } from './find-own-receipt.js'
 
 // The `GET`, `PUT` and `DELETE` of a Receipt recorded against a Delivery. An
@@ -22,8 +23,7 @@ const commonOptions = (version) => ({
   },
   // So a rejected change is logged against the delivered Movements too
   app: {
-    findDeliveryMovementIds: (db, deliveryId) =>
-      version.deliveries.findDeliveryMovementIds(db, deliveryId)
+    findDeliveryMovementIds: deliveryMovementIds(version)
   }
 })
 

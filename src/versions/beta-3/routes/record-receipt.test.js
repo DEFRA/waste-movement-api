@@ -722,9 +722,7 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
 
   test('returns a 500 when the delivery lookup fails', async ({ server }) => {
     const error = 'Database connection failed'
-    vi.spyOn(delivery, 'findDeliveryMovementIds').mockRejectedValue(
-      new Error(error)
-    )
+    vi.spyOn(delivery, 'findDeliveryRecord').mockRejectedValue(new Error(error))
 
     const { statusCode, result } = await server.inject({
       method: 'POST',

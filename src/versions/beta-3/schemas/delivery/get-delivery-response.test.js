@@ -1,45 +1,70 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { validatorFor } from '../test-helpers.js'
+import {
+  carrier,
+  deliveryDateTime,
+  deliverySite,
+  validatorFor
+} from '../test-helpers.js'
 
 const validateAjv = validatorFor('delivery/get-delivery-response.schema.json')
 
-// A valid Delivery: the first example of the request that records it
-const examples = JSON.parse(
-  readFileSync(
-    path.join(import.meta.dirname, 'record-delivery-request.examples.json'),
-    'utf8'
-  )
-)
-
 describe('Feature: Get delivery response', () => {
-  const [{ value: data }] = Object.values(examples)
   const meta = {
     revision: 1,
-    createdAt: '2026-01-15T09:31:02.418Z',
-    updatedAt: '2026-01-15T09:31:02.418Z'
+    createdAt: '2026-09-15T12:20:41.512Z',
+    updatedAt: '2026-09-15T12:20:41.512Z'
   }
-  const body = { data, meta }
+  const data = {
+    deliveryId: '25KMT4Z9',
+    movementIds: ['25HRA0B2', '25HRA0B3'],
+    wasteType: 'NON_HAZARDOUS',
+    carrier,
+    deliveryDateTime,
+    deliverySite
+  }
 
-  test('a response with the Delivery and its meta is accepted', () => {
-    expect(validateAjv(body).valid).toBe(true)
+  test('a non-hazardous Delivery is accepted', () => {
+    expect(validateAjv({ data, meta }).valid).toBe(true)
   })
 
-  test.each(['data', 'meta'])(
-    'a response is rejected when %s is missing',
+  test("a hazardous Delivery under its Movement's ID is accepted", () => {
+    const hazardous = {
+      ...data,
+      deliveryId: '25HRZ9X7',
+      movementIds: ['25HRZ9X7'],
+      wasteType: 'HAZARDOUS'
+    }
+    expect(validateAjv({ data: hazardous, meta }).valid).toBe(true)
+  })
+
+  test.each(['deliveryId', 'movementIds', 'wasteType', 'carrier'])(
+    'a response is rejected when data has no %s',
     (field) => {
-      const { [field]: _, ...rest } = body
-      expect(validateAjv(rest).valid).toBe(false)
+      const { [field]: _omitted, ...rest } = data
+      expect(validateAjv({ data: rest, meta }).valid).toBe(false)
     }
   )
 
-  test('a response is rejected when data is not a valid Delivery', () => {
-    expect(validateAjv({ ...body, data: {} }).valid).toBe(false)
+  test('a response is rejected when the Delivery covers no Movements', () => {
+    expect(
+      validateAjv({ data: { ...data, movementIds: [] }, meta }).valid
+    ).toBe(false)
+  })
+
+  test('a response is rejected when wasteType is unknown', () => {
+    expect(
+      validateAjv({ data: { ...data, wasteType: 'INERT' }, meta }).valid
+    ).toBe(false)
+  })
+
+  test('a response is rejected when meta is missing', () => {
+    expect(validateAjv({ data }).valid).toBe(false)
+  })
+
+  test('a response is rejected when data has an extra property', () => {
+    expect(validateAjv({ data: { ...data, extra: 1 }, meta }).valid).toBe(false)
   })
 
   test('a response is rejected when it has an extra property', () => {
-    expect(validateAjv({ ...body, validation: { warnings: [] } }).valid).toBe(
-      false
-    )
+    expect(validateAjv({ data, meta, extra: 1 }).valid).toBe(false)
   })
 })

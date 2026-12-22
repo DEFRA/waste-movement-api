@@ -1,6 +1,6 @@
 {
   "nonHazardous": {
-    "summary": "The one Delivery for every non-hazardous Movement submitted",
+    "summary": "A Delivery of non-hazardous Movements, under a minted Delivery ID",
     "value": {
       "_id": {
         "$oid": "6966b3a6c2f1a40b8e9d1a14"
@@ -16,17 +16,18 @@
       },
       "deliveryId": "25KMT4Z9",
       "movementIds": ["25HRA0B2", "25HRA0B3"],
-      "wasteType": "NON_HAZARDOUS"
+      "wasteType": "NON_HAZARDOUS",
+      "isCancelled": false
     }
   },
   "hazardous": {
-    "summary": "A hazardous Movement's own Delivery, with its Movement ID as the Delivery ID, from the same request",
+    "summary": "A hazardous Movement's Delivery, with its Movement ID as the Delivery ID",
     "value": {
       "_id": {
         "$oid": "6966b3a6c2f1a40b8e9d1a15"
       },
       "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
-      "requestId": "e4f5a6b7-8293-4a4b-8d5e-6f7a8b9c0d1e",
+      "requestId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
       "revision": 0,
       "createdAt": {
         "$date": "2026-01-15T14:02:11Z"
@@ -36,7 +37,29 @@
       },
       "deliveryId": "25HRZ9X7",
       "movementIds": ["25HRZ9X7"],
-      "wasteType": "HAZARDOUS"
+      "wasteType": "HAZARDOUS",
+      "isCancelled": false
+    }
+  },
+  "cancelled": {
+    "summary": "A Delivery of non-hazardous Movements, cancelled: kept, marked cancelled",
+    "value": {
+      "_id": {
+        "$oid": "6966b3a6c2f1a40b8e9d1a16"
+      },
+      "orgId": "d829f66d-857f-401d-b5e9-5061b7dbb29d",
+      "requestId": "e4f5a6b7-8293-4a4b-8d5e-6f7a8b9c0d1e",
+      "revision": 1,
+      "createdAt": {
+        "$date": "2026-01-15T14:02:11Z"
+      },
+      "updatedAt": {
+        "$date": "2026-01-16T08:15:00Z"
+      },
+      "deliveryId": "25KMT5A1",
+      "movementIds": ["25HRA0B2", "25HRA0B3"],
+      "wasteType": "NON_HAZARDOUS",
+      "isCancelled": true
     }
   }
 }

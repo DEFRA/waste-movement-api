@@ -13,9 +13,8 @@ document the request creates:
 - **Personal data in one place.** A request body may hold personal data (names, addresses, phone
   numbers). Kept apart from the entities, it can be encrypted, given a retention period or locked
   down in one place, without touching movements, collections, deliveries or receipts.
-- **No copies.** One request can create several entities: `POST /deliveries` records a Delivery for
-  the non-hazardous Movements and one per hazardous Movement. Each used to keep a whole copy of the
-  body.
+- **No copies.** An entity never keeps a copy of the body it was created from: its business
+  fields are picked from it, and the rest stays here.
 - **One place to trace a request.** `requestId` is the trace ID: the `x-request-id` the API returns,
   the ID in the logs, and the `requestId` in an error response. Whatever a client or a log quotes
   finds the request, and from it everything it created.

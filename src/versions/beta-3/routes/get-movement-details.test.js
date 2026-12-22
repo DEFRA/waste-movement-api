@@ -15,6 +15,7 @@ import {
   collectionPayload,
   movementPayload,
   receiptPayload,
+  storeCancelledDelivery,
   storeCancelledMovement,
   storeCollection,
   storeCollectionCancellation,
@@ -265,6 +266,23 @@ describe(`get movement details Route Tests version: ${apiVersion}`, () => {
         expect(result.data).not.toHaveProperty('receipt')
         expect(result.data.cancelledCollections).toHaveLength(1)
         expect(result.data.cancelledReceipts).toHaveLength(1)
+      })
+    })
+
+    describe('Scenario: A cancelled Delivery', () => {
+      test('leaves out the cancelled Delivery and its Receipt', async ({
+        server,
+        getDetails
+      }) => {
+        await storeMovements(server, [goodMovementId], {
+          payload: movementPayload
+        })
+        await storeCancelledDelivery(server, '25KMT4Z9', [goodMovementId])
+        await storeReceipt(server, '25KMT4Z9')
+
+        const { result } = await getDetails()
+
+        expect(result).toEqual({ data: createdDetails() })
       })
     })
 

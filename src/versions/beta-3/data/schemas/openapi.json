@@ -55,6 +55,9 @@
       "deliveryHazardous": {
         "$ref": "./delivery/delivery.examples.json#/hazardous"
       },
+      "deliveryCancelled": {
+        "$ref": "./delivery/delivery.examples.json#/cancelled"
+      },
       "receiptWithBrokerAndReferences": {
         "$ref": "./receipt/receipt.examples.json#/withBrokerAndReferences"
       },
@@ -129,6 +132,9 @@
       },
       "historyDeliveryHazardous": {
         "$ref": "./history/history.examples.json#/deliveryHazardous"
+      },
+      "historyDeliveryCancelled": {
+        "$ref": "./history/history.examples.json#/deliveryCancelled"
       },
       "historyReceiptWithBrokerAndReferences": {
         "$ref": "./history/history.examples.json#/receiptWithBrokerAndReferences"

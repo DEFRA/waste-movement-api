@@ -160,7 +160,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
         test.skipIf(kind.undocumented)(
           'leaves its Delivery as it was',
           async ({ server, storedReceipt, cancelReceipt }) => {
-            const before = await version.deliveries.findDeliverySummary(
+            const before = await version.deliveries.findDeliveryRecord(
               server.db,
               goodDeliveryId
             )
@@ -168,7 +168,7 @@ describe(`cancel receipt Route Tests version: ${apiVersion}`, () => {
             await cancelReceipt()
 
             expect(
-              await version.deliveries.findDeliverySummary(
+              await version.deliveries.findDeliveryRecord(
                 server.db,
                 goodDeliveryId
               )
