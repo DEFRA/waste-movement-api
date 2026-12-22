@@ -1,33 +1,72 @@
 import { MARKER, renderComment } from './spec-diff-comment.js'
 
-const spec = (properties, required) => ({
-  paths: { '/things': { post: {} } },
-  components: { schemas: { thing: { type: 'object', properties, required } } }
+const address = (properties) => ({ type: 'object', properties })
+
+// A spec whose POST /things takes a thing with an array of addresses
+const spec = (thing) => ({
+  paths: {
+    '/things': {
+      post: {
+        requestBody: { content: { 'application/json': { schema: thing } } }
+      }
+    }
+  }
 })
 
 describe('renderComment', () => {
-  test('draws the changed fields of a component as a card', () => {
-    const base = spec({ name: { type: 'string' }, size: { type: 'integer' } }, [
-      'name'
-    ])
-    const head = spec(
-      { name: { type: 'string' }, colour: { type: 'string' } },
-      ['name', 'colour']
-    )
-    // The shape oasdiff's `diff --format json` and `changelog --format json` give
+  test('draws the changed schemas as cards, and where each is used', () => {
+    const base = spec({
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        size: { type: 'integer' },
+        addresses: {
+          type: 'array',
+          items: address({ postcode: { type: 'string' } })
+        }
+      },
+      required: ['name']
+    })
+    const head = spec({
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        colour: { type: 'string' },
+        addresses: {
+          type: 'array',
+          items: address({
+            postcode: { type: 'string' },
+            country: { type: 'string' }
+          })
+        }
+      },
+      required: ['name', 'colour']
+    })
+    // The shapes of oasdiff's `diff` and `changelog`, as JSON
+    const thingChange = {
+      required: { added: ['colour'] },
+      properties: {
+        added: ['colour'],
+        deleted: ['size'],
+        modified: {
+          name: { description: { from: 'a', to: 'b' } },
+          addresses: { items: { properties: { added: ['country'] } } }
+        }
+      }
+    }
     const diff = {
       paths: {
-        modified: { '/things': { operations: { modified: { POST: {} } } } }
-      },
-      components: {
-        schemas: {
-          modified: {
-            thing: {
-              required: { added: ['colour'] },
-              properties: {
-                added: ['colour'],
-                deleted: ['size'],
-                modified: { name: { description: { from: 'a', to: 'b' } } }
+        modified: {
+          '/things': {
+            operations: {
+              modified: {
+                POST: {
+                  requestBody: {
+                    content: {
+                      modified: { 'application/json': { schema: thingChange } }
+                    }
+                  }
+                }
               }
             }
           }
@@ -35,7 +74,12 @@ describe('renderComment', () => {
       }
     }
     const changelog = [
-      { level: 3, text: 'removed `size`', operation: 'POST', path: '/things' }
+      {
+        level: 3,
+        text: 'removed the request property `a/b/size`',
+        operation: 'POST',
+        path: '/things'
+      }
     ]
 
     const body = renderComment({
@@ -49,17 +93,25 @@ describe('renderComment', () => {
       '`abcdef1` · [openapi-spec artifact](https://example.test/artifact)'
     )
     expect(body).toContain(
-      '#### `beta-9` · ⛔ **1 breaking** · 0 endpoints changed'
+      '#### `beta-9` · ⛔ **1 breaking change**, 1 across endpoints · 1 endpoint changed'
     )
-    expect(body).toContain('```mermaid')
     expect(body).toContain('🟢 ● colour · string')
     expect(body).toContain('🔴 size · integer')
     expect(body).toContain('✏️ 1 field: docs only')
-    expect(body).toContain('- ⛔ removed `size`')
+    expect(body).toContain('**addresses[]**\n🟢 country · string')
+    // Unquoted, `[` in an edge label breaks Mermaid's parser
+    expect(body).toContain('-->|"addresses[]"|')
+    expect(body).toContain('| 🟠 | `POST /things` | changed | req | req |')
+    expect(body).toContain(
+      '- ⛔ removed the request property `size` · `POST /things`'
+    )
   })
 
   test('says when a version is new, or only its docs changed', () => {
-    const base = spec({ name: { type: 'string' } })
+    const base = spec({
+      type: 'object',
+      properties: { name: { type: 'string' } }
+    })
     const diff = {
       components: {
         schemas: {

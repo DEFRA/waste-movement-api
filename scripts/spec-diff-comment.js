@@ -1,7 +1,9 @@
 // Writes the PR comment that shows how each API version's served OpenAPI
-// spec changed (.github/workflows/spec-changes.yml): per version, the
-// endpoints changed, a Mermaid diagram of the component schemas changed, as
-// cards of their fields, and oasdiff's changelog.
+// spec changed (.github/workflows/spec-changes.yml). Per version: a Mermaid
+// diagram of the schemas that changed, as cards of their changed fields, each
+// drawn once however many places it's inlined in; a table of the endpoints
+// changed, saying which of those cards each one's request or response has;
+// and oasdiff's changelog, a line per change.
 //
 // The specs are the ones scripts/publish-specs.js writes, for the PR's base
 // and head; oasdiff (https://github.com/oasdiff/oasdiff) does the diffing.
@@ -22,6 +24,8 @@ const MAX_BODY = 60_000
 // are drawn (a changed schema is drawn as deep as its changes go)
 const MAX_ROWS = 12
 const MAX_DEPTH = 2
+// Changed cards given a column in the endpoint table
+const MAX_COLUMNS = 6
 
 // Keywords whose changes don't change the contract
 const DOCS_KEYWORDS = new Set([
@@ -123,7 +127,7 @@ const wholeRows = ({ status, schema, depth }) =>
  */
 const childCard = (title, change, base, head) => {
   if (change.properties && isObject(head)) {
-    return { title, status: 'modified', change, base, head }
+    return { title, change, base, head }
   }
   if (change.items && head?.type === 'array') {
     return childCard(`${title}[]`, change.items, base?.items, head.items)
@@ -182,7 +186,12 @@ const changedRows = ({ change, base = {}, head = {} }) => {
     ([name, c]) => !hasContractChange(c) && !requiredNote(name)
   ).length
   const docsRows = docsOnly
-    ? [{ line: `✏️ ${docsOnly} field${docsOnly > 1 ? 's' : ''}: docs only` }]
+    ? [
+        {
+          line: `✏️ ${docsOnly} field${docsOnly > 1 ? 's' : ''}: docs only`,
+          docs: true
+        }
+      ]
     : []
 
   return [
@@ -195,100 +204,213 @@ const changedRows = ({ change, base = {}, head = {} }) => {
 }
 
 /**
- * A card and the cards of the objects it links to. A card the same as one
- * already drawn, name included, such as an address inlined in several
- * places, isn't drawn again: its links point to the first. `seen` maps a card's content to its id.
- * @returns {{ root: string, nodes: object[], edges: object[] }}
+ * The cards of a schema added or removed whole, as deep as MAX_DEPTH.
+ * @returns {{ nodes: object[], edges: object[] }}
  */
-const cardTree = (card, id, seen) => {
-  const rows = card.status === 'modified' ? changedRows(card) : wholeRows(card)
+const wholeTree = (card, id) => {
+  const rows = wholeRows(card)
   const subtrees = rows.flatMap((row, i) =>
     row.child
-      ? [{ ...cardTree(row.child, `${id}_${i}`, seen), field: row.child.title }]
+      ? [{ ...wholeTree(row.child, `${id}_${i}`), to: `${id}_${i}` }]
       : []
   )
-  const lines = rows.map((row) => row.line)
-  const shown =
-    lines.length > MAX_ROWS
-      ? [...lines.slice(0, MAX_ROWS), `… ${lines.length - MAX_ROWS} more`]
-      : lines
-  const content = JSON.stringify([
-    card.title,
-    card.status,
-    shown,
-    subtrees.map((tree) => tree.root)
-  ])
-  const drawn = seen.get(content)
-  // A component always gets its own card
-  if (drawn && !card.subtitle) {
-    return { root: drawn, nodes: [], edges: [] }
-  }
-  if (!drawn) {
-    seen.set(content, id)
-  }
   return {
-    root: id,
     nodes: [
       {
         id,
         status: card.status,
         title: card.title,
         subtitle: card.subtitle,
-        lines: shown
+        lines: rows.map((row) => row.line)
       },
       ...subtrees.flatMap((tree) => tree.nodes)
     ],
     edges: subtrees.flatMap((tree) => [
-      { from: id, to: tree.root, label: tree.field },
+      { from: id, to: tree.to, label: tree.nodes[0].title },
       ...tree.edges
     ])
   }
 }
 
-const componentCards = ({ diff, base, head }) => {
-  const schemas = diff.components?.schemas ?? {}
-  const baseSchemas = base.components?.schemas ?? {}
-  const headSchemas = head.components?.schemas ?? {}
-  return [
-    ...(schemas.added ?? []).map((name) => ({
-      title: name,
-      subtitle: 'component · added',
-      status: 'added',
-      schema: headSchemas[name],
-      depth: 0
-    })),
-    ...(schemas.deleted ?? []).map((name) => ({
-      title: name,
-      subtitle: 'component · removed',
-      status: 'deleted',
-      schema: baseSchemas[name],
-      depth: 0
-    })),
-    ...Object.entries(schemas.modified ?? {})
-      .filter(([, change]) => hasContractChange(change))
-      .map(([name, change]) => ({
-        title: name,
-        subtitle: 'component',
-        status: 'modified',
-        change,
-        base: baseSchemas[name],
-        head: headSchemas[name]
+const unique = (items) => [...new Set(items)]
+
+/**
+ * Finds, under a changed schema, the cards with changes of their own, and
+ * adds them to `cards` (content → { names, lines, links }). A card that only
+ * leads to others, such as `data ▸`, isn't one; a card the same as one
+ * already found, such as an address inlined in many places, is that one, with
+ * its name added.
+ * @returns {{ nearest: string[], all: string[] }} the keys of the cards found:
+ * the nearest ones, to link to, and all of them
+ */
+const collectCards = (card, cards) => {
+  const rows = changedRows(card)
+  const below = rows.map((row) =>
+    row.child ? collectCards(row.child, cards) : { nearest: [], all: [] }
+  )
+  const nearest = unique(below.flatMap((found) => found.nearest))
+  const all = unique(below.flatMap((found) => found.all))
+  if (!rows.some((row) => !row.child && !row.docs)) {
+    return { nearest, all }
+  }
+
+  const lines = rows.map((row) => row.line)
+  const key = JSON.stringify([lines, nearest])
+  const names = cards.get(key)?.names ?? []
+  cards.set(key, {
+    names: unique([...names, card.title]),
+    lines,
+    links: nearest
+  })
+  return { nearest: [key], all: [key, ...all] }
+}
+
+/** The request and response schemas an operation's change touches. */
+const bodyChanges = (change, baseOperation = {}, headOperation = {}) => {
+  const bodies = (side, content = {}, baseContent = {}, headContent = {}) =>
+    Object.entries(content.modified ?? {})
+      .filter(([, media]) => media.schema)
+      .map(([type, media]) => ({
+        side,
+        card: {
+          title: `${side} body`,
+          change: media.schema,
+          base: baseContent[type]?.schema,
+          head: headContent[type]?.schema
+        }
       }))
+  return [
+    ...bodies(
+      'request',
+      change.requestBody?.content,
+      baseOperation.requestBody?.content,
+      headOperation.requestBody?.content
+    ),
+    ...Object.entries(change.responses?.modified ?? {}).flatMap(
+      ([status, response]) =>
+        bodies(
+          'response',
+          response.content,
+          baseOperation.responses?.[status]?.content,
+          headOperation.responses?.[status]?.content
+        )
+    )
   ]
 }
 
-const mermaid = (cards, prefix) => {
-  const seen = new Map()
-  const trees = cards.map((card, i) => cardTree(card, `${prefix}${i}`, seen))
-  const nodes = trees.flatMap((tree) => tree.nodes)
-  const edges = trees.flatMap((tree) => tree.edges)
+const operationsOf = (pathItem = {}) =>
+  Object.keys(pathItem).filter((key) => METHODS.includes(key.toLowerCase()))
+
+/**
+ * Each endpoint whose contract changed, with the changed cards its request
+ * and response reach: { mark, endpoint, what, uses: { key: Set(sides) } }.
+ */
+const endpointChanges = ({ diff, base, head }, cards) => {
+  const paths = diff.paths ?? {}
+  const endpoint = (mark, method, p, what, uses = {}) => ({
+    mark,
+    endpoint: `${method.toUpperCase()} ${p}`,
+    what,
+    uses
+  })
+  const changed = (p, method, change) => {
+    const operation = method.toLowerCase()
+    const uses = bodyChanges(
+      change,
+      base.paths?.[p]?.[operation],
+      head.paths?.[p]?.[operation]
+    ).reduce((acc, { side, card }) => {
+      const { all } = collectCards(card, cards)
+      return Object.fromEntries([
+        ...Object.entries(acc),
+        ...all.map((key) => [key, unique([...(acc[key] ?? []), side])])
+      ])
+    }, {})
+    return endpoint('🟠', method, p, 'changed', uses)
+  }
+  return [
+    ...(paths.added ?? []).flatMap((p) =>
+      operationsOf(head.paths?.[p]).map((m) => endpoint('🟢', m, p, 'added'))
+    ),
+    ...(paths.deleted ?? []).flatMap((p) =>
+      operationsOf(base.paths?.[p]).map((m) => endpoint('🔴', m, p, 'removed'))
+    ),
+    ...Object.entries(paths.modified ?? {}).flatMap(([p, change]) => [
+      ...(change.operations?.added ?? []).map((m) =>
+        endpoint('🟢', m, p, 'added')
+      ),
+      ...(change.operations?.deleted ?? []).map((m) =>
+        endpoint('🔴', m, p, 'removed')
+      ),
+      ...Object.entries(change.operations?.modified ?? {})
+        .filter(([, c]) => hasContractChange(c))
+        .map(([m, c]) => changed(p, m, c))
+    ])
+  ]
+}
+
+/** Components added or removed whole, drawn as cards. */
+const wholeComponents = ({ diff, base, head }) => {
+  const schemas = diff.components?.schemas ?? {}
+  const whole = (status, names, schemas, word) =>
+    names.map((name) => ({
+      title: name,
+      subtitle: `component · ${word}`,
+      status,
+      schema: schemas?.[name],
+      depth: 0
+    }))
+  return [
+    ...whole('added', schemas.added ?? [], head.components?.schemas, 'added'),
+    ...whole(
+      'deleted',
+      schemas.deleted ?? [],
+      base.components?.schemas,
+      'removed'
+    )
+  ]
+}
+
+/** Each changed card's name, made unique: `data (2)` for a second `data`. */
+const cardNames = (cards) =>
+  [...cards.entries()].reduce((acc, [key, card]) => {
+    const name = card.names.join(' / ')
+    const taken = Object.values(acc).filter(
+      (other) => other === name || other.startsWith(`${name} (`)
+    ).length
+    return { ...acc, [key]: taken ? `${name} (${taken + 1})` : name }
+  }, {})
+
+// Edge labels are quoted: `[` in an unquoted label opens a node shape
+const mermaid = ({ cards, names, whole, prefix }) => {
+  const keys = [...cards.keys()]
+  const ids = Object.fromEntries(keys.map((key, i) => [key, `${prefix}k${i}`]))
+  const changedNodes = keys.map((key) => ({
+    id: ids[key],
+    status: 'modified',
+    title: names[key],
+    lines: cards.get(key).lines
+  }))
+  const changedEdges = keys.flatMap((key) =>
+    cards.get(key).links.map((link) => ({
+      from: ids[key],
+      to: ids[link],
+      label: names[link]
+    }))
+  )
+  const trees = whole.map((card, i) => wholeTree(card, `${prefix}w${i}`))
+  const nodes = [...trees.flatMap((tree) => tree.nodes), ...changedNodes]
+  const edges = [...trees.flatMap((tree) => tree.edges), ...changedEdges]
+  const shown = (lines) =>
+    lines.length > MAX_ROWS
+      ? [...lines.slice(0, MAX_ROWS), `… ${lines.length - MAX_ROWS} more`]
+      : lines
   const label = (node) =>
     [
       `**${esc(node.title)}**`,
-      ...(node.subtitle ? [`_${esc(node.subtitle)}_`] : [])
-    ]
-      .concat(node.lines.map(esc))
-      .join('\n')
+      ...(node.subtitle ? [`_${esc(node.subtitle)}_`] : []),
+      ...shown(node.lines).map(esc)
+    ].join('\n')
   return [
     '```mermaid',
     'flowchart LR',
@@ -298,60 +420,82 @@ const mermaid = (cards, prefix) => {
     ...nodes.map(
       (node) => `  ${node.id}["\`${label(node)}\`"]:::${node.status}`
     ),
-    ...edges.map((edge) => `  ${edge.from} -->|${esc(edge.label)}| ${edge.to}`),
+    ...edges.map(
+      (edge) => `  ${edge.from} -->|"${esc(edge.label)}"| ${edge.to}`
+    ),
     '```'
   ].join('\n')
 }
 
-const operationsOf = (pathItem = {}) =>
-  Object.keys(pathItem).filter((key) => METHODS.includes(key.toLowerCase()))
-
-/** [mark, "METHOD /path", what] for each endpoint whose contract changed. */
-const endpointRows = ({ diff, base, head }) => {
-  const paths = diff.paths ?? {}
-  const row = (mark, method, p, what) => [
-    mark,
-    `\`${method.toUpperCase()} ${p}\``,
-    what
+/**
+ * The endpoints changed, with a column per changed card saying whether the
+ * endpoint's request or response has it.
+ */
+const endpointTable = (endpoints, names) => {
+  const keys = Object.keys(names)
+  const columns = keys.slice(0, MAX_COLUMNS)
+  const more = keys.length - columns.length
+  const cell = (uses, key) =>
+    (uses[key] ?? []).map((side) => side.slice(0, 3)).join(', ')
+  const header = [
+    '',
+    'Endpoint',
+    '',
+    ...columns.map((key) => `\`${names[key]}\``)
   ]
   return [
-    ...(paths.added ?? []).flatMap((p) =>
-      operationsOf(head.paths?.[p]).map((m) => row('🟢', m, p, 'added'))
+    `| ${header.join(' | ')} |`,
+    `|${header.map(() => '---').join('|')}|`,
+    ...endpoints.map(
+      ({ mark, endpoint, what, uses }) =>
+        `| ${[mark, `\`${endpoint}\``, what, ...columns.map((key) => cell(uses, key))].join(' | ')} |`
     ),
-    ...(paths.deleted ?? []).flatMap((p) =>
-      operationsOf(base.paths?.[p]).map((m) => row('🔴', m, p, 'removed'))
-    ),
-    ...Object.entries(paths.modified ?? {}).flatMap(([p, change]) => [
-      ...(change.operations?.added ?? []).map((m) => row('🟢', m, p, 'added')),
-      ...(change.operations?.deleted ?? []).map((m) =>
-        row('🔴', m, p, 'removed')
-      ),
-      ...Object.entries(change.operations?.modified ?? {})
-        .filter(([, c]) => hasContractChange(c))
-        .map(([m]) => row('🟠', m, p, 'changed'))
-    ])
+    ...(more ? ['', `_and ${more} more changed cards, in the diagram_`] : [])
   ]
 }
 
 const LEVELS = { 3: '⛔ ', 2: '⚠️ ', 1: '' }
 
-/** oasdiff's changelog, as a list under each endpoint. */
-const changelogMarkdown = (changelog) => {
-  const byEndpoint = Object.groupBy(changelog, (entry) =>
-    entry.path ? `${entry.operation ?? ''} ${entry.path}`.trim() : 'Components'
+// oasdiff names a property by its path (`carrier/address/fullAddress`): by
+// its name alone, the same change in many places reads as one
+const byName = (text) =>
+  text.replace(
+    /`([^`]*\/[^`]*)`/g,
+    (_, path) => `\`${path.split('/').at(-1)}\``
   )
-  return Object.entries(byEndpoint)
-    .map(([endpoint, entries]) =>
-      [
-        `**\`${endpoint}\`**`,
-        ...entries.map((entry) => `- ${LEVELS[entry.level] ?? ''}${entry.text}`)
-      ].join('\n')
-    )
-    .join('\n\n')
+
+/** oasdiff's changelog, one line per change, with the endpoints it's in. */
+const changelogGroups = (changelog) => {
+  const groups = Object.groupBy(
+    changelog,
+    (entry) => `${entry.level}\n${byName(entry.text)}`
+  )
+  return Object.entries(groups)
+    .map(([key, entries]) => ({
+      level: entries[0].level,
+      text: key.split('\n')[1],
+      endpoints: unique(
+        entries.map((e) =>
+          e.path ? `${e.operation ?? ''} ${e.path}`.trim() : 'components'
+        )
+      )
+    }))
+    .toSorted((a, b) => b.level - a.level)
 }
 
+const changelogMarkdown = (groups) =>
+  groups
+    .map(({ level, text, endpoints }) => {
+      const where =
+        endpoints.length > 3
+          ? `${endpoints.length} endpoints: ${endpoints.map((e) => `\`${e}\``).join(', ')}`
+          : endpoints.map((e) => `\`${e}\``).join(', ')
+      return `- ${LEVELS[level] ?? ''}${text} · ${where}`
+    })
+    .join('\n')
+
 const LEGEND =
-  '🟢 added · 🔴 removed · 🟠 changed · ● required · ▸ object, drawn as its own card · ✏️ only titles, descriptions or examples changed'
+  '🟢 added · 🔴 removed · 🟠 changed · ● required · ▸ object, drawn as its own card · ✏️ only titles, descriptions or examples changed. A card drawn once may be in many places: the table says where.'
 
 /**
  * One version's section of the comment.
@@ -367,7 +511,6 @@ const versionSection = (change, detail, index) => {
   if (!head) {
     return `#### \`${version}\` · 🔴 version removed`
   }
-
   if (Object.keys(diff).length === 0) {
     return `#### \`${version}\` · no changes`
   }
@@ -375,28 +518,28 @@ const versionSection = (change, detail, index) => {
     return `#### \`${version}\` · ✏️ only titles, descriptions or examples changed`
   }
 
-  const endpoints = endpointRows(change)
-  const cards = componentCards(change)
-  const breaking = changelog.filter((entry) => entry.level === 3).length
+  const cards = new Map()
+  const endpoints = endpointChanges(change, cards)
+  const names = cardNames(cards)
+  const whole = wholeComponents(change)
+  const groups = changelogGroups(changelog)
+  const breaking = groups.filter((group) => group.level === 3).length
+  const breakingAll = changelog.filter((entry) => entry.level === 3).length
   const headline = [
     `#### \`${version}\``,
-    breaking ? `⛔ **${breaking} breaking**` : '✅ no breaking changes',
+    breaking
+      ? `⛔ **${breaking} breaking change${breaking === 1 ? '' : 's'}**, ${breakingAll} across endpoints`
+      : '✅ no breaking changes',
     `${endpoints.length} endpoint${endpoints.length === 1 ? '' : 's'} changed`
   ].join(' · ')
 
-  const table = endpoints.length
-    ? [
-        '| | Endpoint | |',
-        '|---|---|---|',
-        ...endpoints.map((r) => `| ${r.join(' | ')} |`)
-      ]
-    : []
+  const hasCards = cards.size + whole.length > 0
   const diagram = {
-    full: cards.length ? [mermaid(cards, `v${index}c`), '', LEGEND] : [],
-    'no-diagram': cards.length
-      ? [
-          `_${cards.length} schema cards are too large for a comment: see the changelog._`
-        ]
+    full: hasCards
+      ? [mermaid({ cards, names, whole, prefix: `v${index}` }), '', LEGEND]
+      : [],
+    'no-diagram': hasCards
+      ? ['_The diagram is too large for a comment: see the changelog._']
       : [],
     summary: []
   }[detail]
@@ -406,12 +549,20 @@ const versionSection = (change, detail, index) => {
       : [
           '<details><summary>Changelog (oasdiff)</summary>',
           '',
-          changelogMarkdown(changelog),
+          changelogMarkdown(groups),
           '',
           '</details>'
         ]
 
-  return [headline, '', ...table, '', ...diagram, '', ...details].join('\n')
+  return [
+    headline,
+    '',
+    ...diagram,
+    '',
+    ...(endpoints.length ? endpointTable(endpoints, names) : []),
+    '',
+    ...details
+  ].join('\n')
 }
 
 /**
@@ -458,9 +609,10 @@ const versionsIn = (dir) =>
 
 /** Reads each version's base and head spec and diffs them with oasdiff. */
 const diffVersions = (baseDir, headDir) => {
-  const versions = [
-    ...new Set([...versionsIn(baseDir), ...versionsIn(headDir)])
-  ].toSorted()
+  const versions = unique([
+    ...versionsIn(baseDir),
+    ...versionsIn(headDir)
+  ]).toSorted()
   return versions.map((version) => {
     const baseFile = path.join(baseDir, version, 'openapi.json')
     const headFile = path.join(headDir, version, 'openapi.json')
