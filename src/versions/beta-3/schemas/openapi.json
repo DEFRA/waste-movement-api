@@ -1123,6 +1123,13 @@
               }
             },
             "links": {
+              "GetDeliveryDetails": {
+                "operationId": "getDeliveryDetails",
+                "description": "The Delivery recorded is looked up by its Delivery ID, as any organisation sees it.",
+                "parameters": {
+                  "deliveryId": "$response.body#/data/deliveryId"
+                }
+              },
               "GetDelivery": {
                 "operationId": "getDelivery",
                 "description": "The Delivery recorded is read back by its Delivery ID.",
@@ -1304,6 +1311,20 @@
               }
             },
             "links": {
+              "GetDeliveryDetails": {
+                "operationId": "getDeliveryDetails",
+                "description": "The Delivery recorded is looked up by its Delivery ID, as any organisation sees it.",
+                "parameters": {
+                  "deliveryId": "$response.body#/data/deliveryId"
+                }
+              },
+              "CancelDelivery": {
+                "operationId": "cancelDelivery",
+                "description": "The Delivery recorded is cancelled by its Delivery ID.",
+                "parameters": {
+                  "deliveryId": "$response.body#/data/deliveryId"
+                }
+              },
               "GetDelivery": {
                 "operationId": "getDelivery",
                 "description": "The Delivery recorded is read back by its Delivery ID.",
