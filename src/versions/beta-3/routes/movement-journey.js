@@ -222,9 +222,7 @@ export const findMovementJourney = async (version, db, movementId) => {
       created.specialHandlingRequirements
     ),
     wasteItems: created.wasteItems.map(toWasteItem),
-    ...(created.consignmentNote?.code
-      ? { consignmentNote: { code: created.consignmentNote.code } }
-      : {}),
+    ...optional('consignmentNote', created.consignmentNote),
     ...(collection
       ? {
           collection: toCollection(

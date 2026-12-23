@@ -162,7 +162,7 @@ describe(`get movement details Route Tests version: ${apiVersion}`, () => {
             collectionDateTime: fullMovementPayload.collectionDateTime,
             specialHandlingRequirements,
             wasteItems: [hazardousWasteItem, wasteItem],
-            consignmentNote: { code: consignmentNote.code },
+            consignmentNote,
             collection: {
               collectionDateTime: collectionPayload.collectionDateTime,
               isDutyOfCareConfirmed: true
@@ -223,6 +223,33 @@ describe(`get movement details Route Tests version: ${apiVersion}`, () => {
         expect(result.data.collection.collectionDateTime).toEqual(
           '2026-01-16T08:20:00Z'
         )
+      })
+    })
+
+    describe('Scenario: A hazardous Movement is returned with its consignment note code', () => {
+      test('returns the reason for no consignment note code, when given instead of a code', async ({
+        server,
+        getDetails
+      }) => {
+        const reasonForNoCode = 'Carrier did not provide a consignment note'
+        await storeMovements(server, [goodMovementId], {
+          payload: {
+            ...movementPayload,
+            wasteItems: [hazardousWasteItem],
+            consignmentNote: { reasonForNoCode }
+          }
+        })
+
+        const { statusCode, result } = await getDetails()
+
+        expect(statusCode).toEqual(HTTP_STATUS.OK)
+        expect(result).toEqual({
+          data: {
+            ...createdDetails(),
+            wasteItems: [hazardousWasteItem],
+            consignmentNote: { reasonForNoCode }
+          }
+        })
       })
     })
 

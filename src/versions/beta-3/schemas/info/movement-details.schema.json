@@ -30,17 +30,8 @@
       "description": "The Movement's waste items, as submitted: never aggregated."
     },
     "consignmentNote": {
-      "type": "object",
-      "properties": {
-        "code": {
-          "type": "string",
-          "maxLength": 255,
-          "description": "The consignment note code, as given."
-        }
-      },
-      "required": ["code"],
-      "additionalProperties": false,
-      "description": "The Movement's hazardous waste consignment note. Left out when it gave no code."
+      "$ref": "../common/consignment-note.schema.json",
+      "description": "The Movement's hazardous waste consignment note: its code, or the reason for having none, as given. Left out when it gave none."
     },
     "collection": {
       "$ref": "movement-details-collection.schema.json",
