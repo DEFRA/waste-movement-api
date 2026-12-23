@@ -49,11 +49,20 @@ describe('Feature: Movement details', () => {
     ).toBe(false)
   })
 
-  test('is rejected when the consignment note has a reason instead of a code', () => {
+  test('accepts a consignment note with a reason for no code', () => {
     expect(
       validateAjv({
         ...full,
         consignmentNote: { reasonForNoCode: 'Not provided' }
+      }).valid
+    ).toBe(true)
+  })
+
+  test('is rejected when the consignment note has both a code and a reason', () => {
+    expect(
+      validateAjv({
+        ...full,
+        consignmentNote: { ...consignmentNote, reasonForNoCode: 'Not provided' }
       }).valid
     ).toBe(false)
   })
