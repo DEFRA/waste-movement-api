@@ -3,12 +3,23 @@
   "title": "Update collection response",
   "description": "Response returned when a Collection is corrected with `PUT /movements/{movementId}/collection`.",
   "type": "object",
-  "required": ["data", "validation"],
+  "required": ["data", "meta", "validation"],
   "properties": {
     "data": {
-      "type": "null",
-      "description": "Nothing is returned for a correction; always null.",
-      "examples": [null]
+      "type": "object",
+      "description": "The Movement whose Collection is corrected, echoed from the path of `PUT /movements/{movementId}/collection`.",
+      "required": ["movementId"],
+      "properties": {
+        "movementId": {
+          "$ref": "../common/movement-id.schema.json",
+          "description": "The Movement ID whose Collection was corrected, echoed from the path."
+        }
+      },
+      "additionalProperties": false
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the record as the correction left it: a new revision, or the current one when the same data was sent again."
     },
     "validation": {
       "$ref": "../common/validation.schema.json",

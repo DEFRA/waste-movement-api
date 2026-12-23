@@ -3,12 +3,23 @@
   "title": "Update receipt response",
   "description": "Response returned when a Receipt is corrected with `PUT /deliveries/{deliveryId}/receipt`.",
   "type": "object",
-  "required": ["data", "validation"],
+  "required": ["data", "meta", "validation"],
   "properties": {
     "data": {
-      "type": "null",
-      "description": "Nothing is returned for a correction; always null.",
-      "examples": [null]
+      "type": "object",
+      "description": "The Delivery whose Receipt is corrected, echoed from the path of `PUT /deliveries/{deliveryId}/receipt`.",
+      "required": ["deliveryId"],
+      "properties": {
+        "deliveryId": {
+          "$ref": "../common/delivery-id.schema.json",
+          "description": "The Delivery ID whose Receipt was corrected, echoed from the path."
+        }
+      },
+      "additionalProperties": false
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the record as the correction left it: a new revision, or the current one when the same data was sent again."
     },
     "validation": {
       "$ref": "../common/validation.schema.json",

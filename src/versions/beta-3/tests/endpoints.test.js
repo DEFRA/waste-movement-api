@@ -29,6 +29,7 @@ import {
   wasteItem
 } from '../schemas/test-helpers.js'
 import { collectionName, version } from '../index.js'
+import { createdMeta } from '../data/test-helpers.js'
 
 const { apiVersion } = version
 
@@ -111,6 +112,7 @@ describe(apiVersion, () => {
       expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
       expect(body).toEqual({
         data: { movementId: expect.any(String) },
+        meta: createdMeta(),
         validation: { warnings: [] }
       })
       expectStandardHeaders(headers)
@@ -155,6 +157,7 @@ describe(apiVersion, () => {
       expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
       expect(body).toMatchObject({
         data: { movementId: expect.any(String) },
+        meta: createdMeta(),
         validation: { warnings: [] }
       })
       expectStandardHeaders(headers)
@@ -205,6 +208,7 @@ describe(apiVersion, () => {
       expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
       expect(body).toMatchObject({
         data: { movementId: expect.any(String) },
+        meta: createdMeta(),
         validation: { warnings: [] }
       })
       expectStandardHeaders(headers)
@@ -249,7 +253,8 @@ describe(apiVersion, () => {
     expect(status).toEqual(HTTP_STATUS.CREATED)
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
     expect(body).toEqual({
-      data: null,
+      data: { movementId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expectStandardHeaders(headers)
@@ -296,7 +301,8 @@ describe(apiVersion, () => {
     expect(status).toEqual(HTTP_STATUS.CREATED)
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
     expect(body).toEqual({
-      data: null,
+      data: { movementId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expectStandardHeaders(headers)
@@ -457,6 +463,7 @@ describe(apiVersion, () => {
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
     expect(body).toEqual({
       data: { deliveryId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expectStandardHeaders(headers)
@@ -501,6 +508,7 @@ describe(apiVersion, () => {
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
     expect(body).toEqual({
       data: { undocumentedReceiptId: expect.any(String) },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expectStandardHeaders(headers)
@@ -550,7 +558,8 @@ describe(apiVersion, () => {
     expect(status).toEqual(HTTP_STATUS.CREATED)
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
     expect(body).toEqual({
-      data: null,
+      data: { movementId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expectStandardHeaders(headers)
@@ -607,6 +616,7 @@ describe(apiVersion, () => {
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
     expect(body).toEqual({
       data: { deliveryId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expectStandardHeaders(headers)
@@ -632,6 +642,7 @@ describe(apiVersion, () => {
     expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
     expect(body).toEqual({
       data: { undocumentedReceiptId: expect.any(String) },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expectStandardHeaders(headers)
@@ -1713,9 +1724,13 @@ describe(apiVersion, () => {
       expect(status).toEqual(HTTP_STATUS.OK)
       expectStandardHeaders(headers)
       expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
-      expect(body).toEqual({ data: null, validation: { warnings: [] } })
-
       const updated = await call(endpoint)
+      // The meta of what the update left, as its GET then gives it
+      expect(body).toEqual({
+        data: { movementId },
+        meta: updated.body.meta,
+        validation: { warnings: [] }
+      })
       expect(updated.body.data).toEqual(update)
       expect(updated.body.meta).toMatchObject({
         revision: 2,
@@ -1962,9 +1977,13 @@ describe(apiVersion, () => {
       expect(status).toEqual(HTTP_STATUS.OK)
       expectStandardHeaders(headers)
       expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
-      expect(body).toEqual({ data: null, validation: { warnings: [] } })
-
       const updated = await call(endpoint)
+      // The meta of what the update left, as its GET then gives it
+      expect(body).toEqual({
+        data: { movementId },
+        meta: updated.body.meta,
+        validation: { warnings: [] }
+      })
       expect(updated.body.data).toEqual(update)
       expect(updated.body.meta).toMatchObject({
         revision: 2,
@@ -2255,6 +2274,7 @@ describe(apiVersion, () => {
       {
         name: 'a Receipt recorded against a Delivery',
         entityType: 'receipt',
+        idParam: 'deliveryId',
         endpoint: (deliveryId) =>
           `/${apiVersion}/deliveries/${deliveryId}/receipt`,
         stored: (service, deliveryId) =>
@@ -2291,6 +2311,7 @@ describe(apiVersion, () => {
       {
         name: 'an undocumented Receipt',
         entityType: 'undocumented-receipt',
+        idParam: 'undocumentedReceiptId',
         endpoint: (undocumentedReceiptId) =>
           `/${apiVersion}/receipts/${undocumentedReceiptId}`,
         stored: (service, undocumentedReceiptId) =>
@@ -2357,9 +2378,9 @@ describe(apiVersion, () => {
         api,
         service
       }) => {
-        const deliveryId = await kind.record(api)
+        const id = await kind.record(api)
         const call = traced(api)
-        const endpoint = kind.endpoint(deliveryId)
+        const endpoint = kind.endpoint(id)
         const recorded = await call(endpoint)
 
         const { status, body, headers } = await call(endpoint, {
@@ -2371,9 +2392,13 @@ describe(apiVersion, () => {
         expect(status).toEqual(HTTP_STATUS.OK)
         expectStandardHeaders(headers)
         expectResponseBodyHasCorrectShape({ body, shape: 'SUCCESS' })
-        expect(body).toEqual({ data: null, validation: { warnings: [] } })
-
         const updated = await call(endpoint)
+        // The meta of what the update left, as its GET then gives it
+        expect(body).toEqual({
+          data: { [kind.idParam]: id },
+          meta: updated.body.meta,
+          validation: { warnings: [] }
+        })
         expect(updated.body.data).toEqual(kind.update)
         expect(updated.body.meta).toMatchObject({
           revision: 2,
@@ -2382,7 +2407,7 @@ describe(apiVersion, () => {
 
         const [createdEntry, updatedEntry] = await historyOf(
           service,
-          await storedReceipt(service, deliveryId)
+          await storedReceipt(service, id)
         )
         expect(createdEntry).toMatchObject({ revision: 0, action: 'created' })
         expect(updatedEntry).toMatchObject({

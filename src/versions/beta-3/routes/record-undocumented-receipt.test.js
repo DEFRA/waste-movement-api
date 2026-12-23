@@ -29,6 +29,7 @@ import {
 import { fromPayload } from '#/common/data/payload.js'
 import { createUndocumentedReceiptId } from '#/common/http/waste-tracking.js'
 import { collectionName, version } from '../index.js'
+import { createdMeta } from '../data/test-helpers.js'
 
 const { apiVersion } = version
 
@@ -141,6 +142,7 @@ describe(`POST /${apiVersion}/receipts`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { undocumentedReceiptId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(headers['x-request-id']).toBeDefined()
@@ -267,6 +269,7 @@ describe(`POST /${apiVersion}/receipts`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { undocumentedReceiptId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
   })
@@ -292,6 +295,7 @@ describe(`POST /${apiVersion}/receipts`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { undocumentedReceiptId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
   })

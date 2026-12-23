@@ -1,9 +1,11 @@
 import { notFound } from '@hapi/boom'
 import { betaHandler } from '#/common/beta-handler.js'
 import { insertOnce } from '#/common/data/insert-once.js'
+import { toMeta } from './current-request.js'
 
 // Stores the request and the Movement's Collection, once: the same request
-// again succeeds without storing anything, a different one is a 409
+// again succeeds without storing anything, a different one is a 409. Returns
+// the stored Collection
 const storeCollection = (
   version,
   record,
@@ -59,7 +61,7 @@ export const recordCollection = (version) => ({
       throw notFound('movementId not found')
     }
 
-    await storeCollection(version, record, {
+    const collection = await storeCollection(version, record, {
       db: request.db,
       orgId,
       requestId,
@@ -72,9 +74,13 @@ export const recordCollection = (version) => ({
       `Successfully created waste movement collection for movement ${movementId}`
     )
 
-    return respond(null, {
-      message: 'Successfully created a waste movement collection',
-      journey: [{ movementId }]
-    })
+    return respond(
+      { movementId },
+      {
+        message: 'Successfully created a waste movement collection',
+        journey: [{ movementId }],
+        meta: toMeta(collection)
+      }
+    )
   })
 })

@@ -6,6 +6,7 @@ import {
   forwardedOrganisationId
 } from '#test/data/organisation-headers.js'
 import { randomUUID } from 'node:crypto'
+import { expect } from 'vitest'
 import { fromPayload } from '#/common/data/payload.js'
 import { recordRequest } from '#/common/data/record-request.js'
 import {
@@ -20,6 +21,39 @@ import {
   wasteItem
 } from '../schemas/test-helpers.js'
 import { version } from '../index.js'
+
+/**
+ * The `meta` a response gives for a stored document: its revision counted
+ * from 1, and its times as ISO strings.
+ *
+ * @param {{ revision: number, createdAt: Date, updatedAt: Date }} document
+ */
+export const metaOf = ({ revision, createdAt, updatedAt }) => ({
+  revision: revision + 1,
+  createdAt: createdAt.toISOString(),
+  updatedAt: updatedAt.toISOString()
+})
+
+/**
+ * The `meta` a `POST` gives for what it recorded: its first revision, at
+ * whatever time it was stored.
+ */
+export const createdMeta = () => ({
+  revision: 1,
+  createdAt: expect.any(String),
+  updatedAt: expect.any(String)
+})
+
+/**
+ * The fields every stored document has, with `fields`: for a spy on a data
+ * access object's create to resolve with, so its route can give its `meta`.
+ *
+ * @param {object} [fields]
+ */
+export const storedDocument = (fields = {}) => {
+  const now = new Date('2026-01-15T09:31:02.418Z')
+  return { revision: 0, createdAt: now, updatedAt: now, ...fields }
+}
 
 // A whole, valid `POST /movements` body, for tests that read it back
 export const movementPayload = {

@@ -3,7 +3,7 @@ import { hashPayload } from '#/common/data/payload.js'
 import { withPayloadChecks } from '#/common/validation/payload-checks.js'
 import { reasonOf, validateReasonHeader } from '#/common/validation/reason.js'
 import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
-import { findCurrentRequest } from './current-request.js'
+import { findCurrentRequest, toMeta } from './current-request.js'
 import { findOwnMovement } from './find-own-movement.js'
 
 // Stores the request and the Movement's next revision, both or neither:
@@ -62,29 +62,38 @@ export const updateMovement = (version) => ({
     )
 
     // A retry of an update already made, or nothing changed: nothing to
-    // store, so no new revision
-    if (currentRequest.payloadHash === hashPayload(request.payload)) {
+    // store, so no new revision, and the meta is the current one's
+    const isUnchanged =
+      currentRequest.payloadHash === hashPayload(request.payload)
+    const updated = isUnchanged
+      ? current
+      : await storeUpdate(version, record, {
+          db: request.db,
+          requestId,
+          payload: request.payload,
+          reason: reasonOf(request),
+          current
+        })
+
+    if (isUnchanged) {
       logger.info(
         { movementId },
         `Movement ${movementId} is unchanged, so not stored again`
       )
     } else {
-      const { revision } = await storeUpdate(version, record, {
-        db: request.db,
-        requestId,
-        payload: request.payload,
-        reason: reasonOf(request),
-        current
-      })
       logger.info(
-        { movementId, revision },
-        `Successfully updated waste movement ${movementId} to revision ${revision}`
+        { movementId, revision: updated.revision },
+        `Successfully updated waste movement ${movementId} to revision ${updated.revision}`
       )
     }
 
-    return respond(null, {
-      message: 'Successfully updated a waste movement',
-      journey: [{ movementId }]
-    })
+    return respond(
+      { movementId },
+      {
+        message: 'Successfully updated a waste movement',
+        journey: [{ movementId }],
+        meta: toMeta(updated)
+      }
+    )
   })
 })

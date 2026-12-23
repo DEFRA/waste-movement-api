@@ -19,6 +19,7 @@ import {
   treatment
 } from '../schemas/test-helpers.js'
 import {
+  createdMeta,
   storeDelivery,
   storeUndocumentedReceipt
 } from '../data/test-helpers.js'
@@ -122,6 +123,7 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { deliveryId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(headers['x-request-id']).toBeDefined()
@@ -248,6 +250,7 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { deliveryId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(
@@ -355,6 +358,7 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { deliveryId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
   })
@@ -382,6 +386,7 @@ describe(`POST /${apiVersion}/deliveries/{deliveryId}/receipt`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { deliveryId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
   })

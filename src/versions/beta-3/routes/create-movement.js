@@ -2,6 +2,7 @@ import { betaHandler } from '#/common/beta-handler.js'
 import { createMovementId } from '#/common/http/waste-tracking.js'
 import { withPayloadChecks } from '#/common/validation/payload-checks.js'
 import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
+import { toMeta } from './current-request.js'
 
 export const createMovement = (version) => ({
   method: 'POST',
@@ -27,7 +28,7 @@ export const createMovement = (version) => ({
 
     // Finding the request or its movementId already stored is a 500: e.g.
     // the request sent again with its trace ID
-    await record((session) =>
+    const movement = await record((session) =>
       version.movements.createMovementRecord(
         request.db,
         { movementId, orgId, requestId, payload: request.payload },
@@ -44,7 +45,8 @@ export const createMovement = (version) => ({
       { movementId },
       {
         message: 'Successfully created a waste movement',
-        journey: [{ movementId }]
+        journey: [{ movementId }],
+        meta: toMeta(movement)
       }
     )
   })

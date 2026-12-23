@@ -1,7 +1,7 @@
 import { betaHandler } from '#/common/beta-handler.js'
 import { hashPayload } from '#/common/data/payload.js'
 import { reasonOf, validateReasonHeader } from '#/common/validation/reason.js'
-import { findCurrentRequest } from './current-request.js'
+import { findCurrentRequest, toMeta } from './current-request.js'
 import { findOwnCollection } from './find-own-collection.js'
 
 // Stores the request and the Collection's next revision, both or neither:
@@ -54,28 +54,37 @@ export const updateCollection = (version) => ({
     )
 
     // A retry of an update already made, or nothing changed: nothing to
-    // store, so no new revision
-    if (currentRequest.payloadHash === hashPayload(request.payload)) {
+    // store, so no new revision, and the meta is the current one's
+    const isUnchanged =
+      currentRequest.payloadHash === hashPayload(request.payload)
+    const updated = isUnchanged
+      ? current
+      : await storeUpdate(version, record, {
+          db: request.db,
+          requestId,
+          reason: reasonOf(request),
+          current
+        })
+
+    if (isUnchanged) {
       logger.info(
         { movementId },
         `The Collection for Movement ${movementId} is unchanged, so not stored again`
       )
     } else {
-      const { revision } = await storeUpdate(version, record, {
-        db: request.db,
-        requestId,
-        reason: reasonOf(request),
-        current
-      })
       logger.info(
-        { movementId, revision },
-        `Successfully updated the waste movement collection for movement ${movementId} to revision ${revision}`
+        { movementId, revision: updated.revision },
+        `Successfully updated the waste movement collection for movement ${movementId} to revision ${updated.revision}`
       )
     }
 
-    return respond(null, {
-      message: 'Successfully updated a waste movement collection',
-      journey: [{ movementId }]
-    })
+    return respond(
+      { movementId },
+      {
+        message: 'Successfully updated a waste movement collection',
+        journey: [{ movementId }],
+        meta: toMeta(updated)
+      }
+    )
   })
 })

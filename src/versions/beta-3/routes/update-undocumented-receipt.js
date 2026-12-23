@@ -1,7 +1,7 @@
 import { betaHandler } from '#/common/beta-handler.js'
 import { hashPayload } from '#/common/data/payload.js'
 import { reasonOf, validateReasonHeader } from '#/common/validation/reason.js'
-import { findCurrentRequest } from './current-request.js'
+import { findCurrentRequest, toMeta } from './current-request.js'
 import {
   findOwnUndocumentedReceipt,
   undocumentedReceiptJourney
@@ -52,32 +52,41 @@ export const updateUndocumentedReceipt = (version) => ({
     )
 
     // A retry of an update already made, or nothing changed: nothing to
-    // store, so no new revision
-    if (currentRequest.payloadHash === hashPayload(request.payload)) {
+    // store, so no new revision, and the meta is the current one's
+    const isUnchanged =
+      currentRequest.payloadHash === hashPayload(request.payload)
+    // Stores the request and the next revision, both or neither: a 409,
+    // storing nothing, when another request changed it first
+    const updated = isUnchanged
+      ? current
+      : await record((session) =>
+          undocumentedReceipts.updateUndocumentedReceiptRecord(
+            request.db,
+            current,
+            { requestId, reason: reasonOf(request) },
+            { session }
+          )
+        )
+
+    if (isUnchanged) {
       logger.info(
         { undocumentedReceiptId },
         `Undocumented receipt ${undocumentedReceiptId} is unchanged, so not stored again`
       )
     } else {
-      // Stores the request and the next revision, both or neither: a 409,
-      // storing nothing, when another request changed it first
-      const { revision } = await record((session) =>
-        undocumentedReceipts.updateUndocumentedReceiptRecord(
-          request.db,
-          current,
-          { requestId, reason: reasonOf(request) },
-          { session }
-        )
-      )
       logger.info(
-        { undocumentedReceiptId, revision },
-        `Successfully updated undocumented receipt ${undocumentedReceiptId} to revision ${revision}`
+        { undocumentedReceiptId, revision: updated.revision },
+        `Successfully updated undocumented receipt ${undocumentedReceiptId} to revision ${updated.revision}`
       )
     }
 
-    return respond(null, {
-      message: 'Successfully updated an undocumented receipt',
-      journey: undocumentedReceiptJourney(undocumentedReceiptId)
-    })
+    return respond(
+      { undocumentedReceiptId },
+      {
+        message: 'Successfully updated an undocumented receipt',
+        journey: undocumentedReceiptJourney(undocumentedReceiptId),
+        meta: toMeta(updated)
+      }
+    )
   })
 })

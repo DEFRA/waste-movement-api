@@ -2,7 +2,14 @@
   "withReason": {
     "summary": "Receipt with no prior Delivery, with the reason why, of waste containing POPs",
     "value": {
-      "data": null,
+      "data": {
+        "undocumentedReceiptId": "25RCP7Q4"
+      },
+      "meta": {
+        "revision": 2,
+        "createdAt": "2026-01-15T09:31:02.418Z",
+        "updatedAt": "2026-01-16T11:04:57.120Z"
+      },
       "validation": {
         "warnings": []
       }

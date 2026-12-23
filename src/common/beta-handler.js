@@ -7,12 +7,18 @@ import { getClient } from './client.js'
 import { getOrganisationId } from './organisation.js'
 import { handleBetaRouteError } from './route-errors.js'
 
-// A write's body: its data, with any data-quality warnings
-const withValidation = (data) => ({ data, validation: { warnings: [] } })
+// A write's body: its data, the meta of the record it left, and any
+// data-quality warnings
+const withValidation = (data, { meta }) => ({
+  data,
+  meta,
+  validation: { warnings: [] }
+})
 
 // A beta route's success status and body follow from its method: a read
 // returns the record's data with its meta (a read of no one record, its data
-// alone), a write its result with validation, and a delete nothing
+// alone), a write its result with the meta of the record it left and
+// validation, and a delete nothing
 const SUCCESS = {
   post: { status: HTTP_STATUS.CREATED, body: withValidation },
   get: {
@@ -33,7 +39,8 @@ const SUCCESS = {
  * stores the request and what `work` writes, in one transaction (see recordRequest)
  * @property {(data?: unknown, options?: { message?: string, journey?: object[], meta?: object }) => object} respond -
  * the success response: its status and body follow from the method (see
- * SUCCESS), so a GET passes `meta`, and a DELETE's 204 has no body
+ * SUCCESS), so a GET, POST or PUT passes `meta`, and a DELETE's 204 has no
+ * body
  */
 
 /**

@@ -17,7 +17,7 @@ import {
   supportingReference,
   longText
 } from '../schemas/test-helpers.js'
-import { storeMovements } from '../data/test-helpers.js'
+import { createdMeta, storeMovements } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
@@ -128,7 +128,8 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
-      data: null,
+      data: { movementId: goodMovementId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(getMovementRecordSpy).toHaveBeenCalledTimes(1)
@@ -230,7 +231,11 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
     )
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
-    expect(result).toEqual({ data: null, validation: { warnings: [] } })
+    expect(result).toEqual({
+      data: { movementId: goodMovementId },
+      meta: createdMeta(),
+      validation: { warnings: [] }
+    })
     expect(
       await server.db
         .collection(collectionName('collections'))
@@ -284,7 +289,8 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
-      data: null,
+      data: { movementId: goodMovementId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(getMovementRecordSpy).toHaveBeenCalledTimes(1)
@@ -384,7 +390,8 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
-      data: null,
+      data: { movementId: goodMovementId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(getMovementRecordSpy).toHaveBeenCalledTimes(1)
@@ -451,7 +458,8 @@ describe(`collection Route Tests version: ${apiVersion}`, () => {
 
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
-      data: null,
+      data: { movementId: goodMovementId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(getMovementRecordSpy).toHaveBeenCalledTimes(1)

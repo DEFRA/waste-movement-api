@@ -3,7 +3,7 @@
   "title": "Create movement response",
   "description": "Response returned when a Movement is created.",
   "type": "object",
-  "required": ["data", "validation"],
+  "required": ["data", "meta", "validation"],
   "properties": {
     "data": {
       "type": "object",
@@ -16,6 +16,10 @@
         }
       },
       "additionalProperties": false
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the record as recorded: revision 1, or the stored one when the same request was sent again."
     },
     "validation": {
       "$ref": "../common/validation.schema.json",

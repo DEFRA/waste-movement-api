@@ -8,11 +8,13 @@ import {
 } from '#/common/validation/date-time-checks.js'
 import { deliveryMovementIds } from './find-own-delivery.js'
 import { receiptJourney } from './find-own-receipt.js'
+import { toMeta } from './current-request.js'
 
 const receiptDateTime = ['receiptDateTime']
 
 // Stores the request and the Delivery's Receipt, once: the same request again
-// succeeds without storing anything, a different one is a 409
+// succeeds without storing anything, a different one is a 409. Returns the
+// stored Receipt
 const storeReceipt = (
   version,
   record,
@@ -77,7 +79,7 @@ export const recordReceipt = (version) => ({
       throw notFound(message)
     }
 
-    await storeReceipt(version, record, {
+    const receipt = await storeReceipt(version, record, {
       db: request.db,
       orgId,
       requestId,
@@ -94,7 +96,8 @@ export const recordReceipt = (version) => ({
       { deliveryId },
       {
         message: 'Successfully recorded a receipt',
-        journey: receiptJourney(delivery.movementIds, deliveryId)
+        journey: receiptJourney(delivery.movementIds, deliveryId),
+        meta: toMeta(receipt)
       }
     )
   })

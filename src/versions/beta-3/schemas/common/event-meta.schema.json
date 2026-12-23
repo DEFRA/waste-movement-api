@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Event meta",
-  "description": "About a recorded event, returned beside it by its `GET`.",
+  "description": "About a recorded event: returned beside it by its `GET`, and by the `POST` or `PUT` that recorded or corrected it.",
   "examples": [
     {
       "revision": 2,

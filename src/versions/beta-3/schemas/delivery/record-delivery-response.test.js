@@ -7,6 +7,11 @@ const validateAjv = validatorFor(
 describe('Feature: Record delivery response', () => {
   const response = {
     data: { deliveryId: '25KMT4Z9' },
+    meta: {
+      revision: 1,
+      createdAt: '2026-01-15T09:31:02.418Z',
+      updatedAt: '2026-01-15T09:31:02.418Z'
+    },
     validation: { warnings: [] }
   }
 
@@ -14,8 +19,14 @@ describe('Feature: Record delivery response', () => {
     expect(validateAjv(response).valid).toBe(true)
   })
 
+  test('a response is rejected when meta is missing', () => {
+    const { meta: _, ...rest } = response
+    expect(validateAjv(rest).valid).toBe(false)
+  })
+
   test('a response is rejected when data is missing', () => {
-    expect(validateAjv({ validation: { warnings: [] } }).valid).toBe(false)
+    const { data: _, ...rest } = response
+    expect(validateAjv(rest).valid).toBe(false)
   })
 
   test('a response is rejected when deliveryId is missing', () => {

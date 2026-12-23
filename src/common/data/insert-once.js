@@ -43,14 +43,15 @@ export class MissingRequestError extends Error {
  * @param {{ orgId: string, payload: unknown }} options.request
  * @param {string} options.conflictMessage - the 409's detail
  * @param {object} [options.context] - logged with the outcome, e.g. `{ movementId }`
+ * @returns {Promise<object>} the stored document: the one inserted, or for a
+ * resubmission the one already stored
  */
 export const insertOnce = async (
   logger,
   { insert, findStored, findRequest, request, conflictMessage, context = {} }
 ) => {
   try {
-    await insert()
-    return
+    return await insert()
   } catch (error) {
     if (!isDuplicateKeyError(error)) {
       throw error
@@ -76,4 +77,6 @@ export const insertOnce = async (
   }
 
   logger.info(context, 'Same request already stored, so not stored again')
+
+  return stored
 }

@@ -28,15 +28,16 @@ describe('insertOnce', () => {
       context: { movementId: 'm' }
     })
 
-  test('inserts when the key is free', async () => {
-    const insert = vi.fn().mockResolvedValue()
+  test('inserts when the key is free, returning what was inserted', async () => {
+    const inserted = { requestId: 'new' }
+    const insert = vi.fn().mockResolvedValue(inserted)
 
-    await run({ insert })
+    await expect(run({ insert })).resolves.toBe(inserted)
 
     expect(insert).toHaveBeenCalledTimes(1)
   })
 
-  test('succeeds without storing again when the same request is stored, whatever its key order', async () => {
+  test('succeeds without storing again, returning what is stored, when the same request is stored, whatever its key order', async () => {
     const storedRequest = {
       orgId: 'org',
       payloadHash: hashPayload({ a: 2, b: 1 })
@@ -47,7 +48,7 @@ describe('insertOnce', () => {
         insert: vi.fn().mockRejectedValue(duplicateKeyError()),
         storedRequest
       })
-    ).resolves.toBeUndefined()
+    ).resolves.toEqual({ requestId: 'stored' })
   })
 
   test.for([

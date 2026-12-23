@@ -7,6 +7,11 @@ const validateAjv = validatorFor(
 describe('Feature: Create movement response', () => {
   const body = {
     data: { movementId: '25HRA0B2' },
+    meta: {
+      revision: 1,
+      createdAt: '2026-01-15T09:31:02.418Z',
+      updatedAt: '2026-01-15T09:31:02.418Z'
+    },
     validation: { warnings: [] }
   }
 
@@ -14,8 +19,14 @@ describe('Feature: Create movement response', () => {
     expect(validateAjv(body).valid).toBe(true)
   })
 
+  test('a response is rejected when meta is missing', () => {
+    const { meta: _, ...rest } = body
+    expect(validateAjv(rest).valid).toBe(false)
+  })
+
   test('a response is rejected when data is missing', () => {
-    expect(validateAjv({ validation: { warnings: [] } }).valid).toBe(false)
+    const { data: _, ...rest } = body
+    expect(validateAjv(rest).valid).toBe(false)
   })
 
   test('a response is rejected when movementId is missing', () => {

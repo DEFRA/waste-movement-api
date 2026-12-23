@@ -25,7 +25,11 @@ import {
 } from '../schemas/test-helpers.js'
 import { fromPayload, hashPayload } from '#/common/data/payload.js'
 import { createMovementId } from '#/common/http/waste-tracking.js'
-import { storeMovements } from '../data/test-helpers.js'
+import {
+  createdMeta,
+  storedDocument,
+  storeMovements
+} from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
@@ -114,7 +118,7 @@ const test = routeTest.extend({
     await use(async (payload) => {
       const createMovementRecordSpy = vi
         .spyOn(movementCreate, 'createMovementRecord')
-        .mockResolvedValue(payload)
+        .mockResolvedValue(storedDocument())
 
       const { statusCode, result } = await submit(payload)
 
@@ -151,7 +155,7 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
   test('creates a movement', async ({ server }) => {
     const createMovementRecordSpy = vi
       .spyOn(movementCreate, 'createMovementRecord')
-      .mockResolvedValue(goodPayload)
+      .mockResolvedValue(storedDocument())
 
     const { statusCode, result, headers } = await server.inject({
       method: 'POST',
@@ -167,6 +171,7 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { movementId: expect.any(String) },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(headers['x-request-id']).toEqual(traceId)
@@ -199,7 +204,7 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
       }
       const createMovementRecordSpy = vi
         .spyOn(movementCreate, 'createMovementRecord')
-        .mockResolvedValue(payload)
+        .mockResolvedValue(storedDocument())
 
       const { statusCode, result, headers } = await server.inject({
         method: 'POST',
@@ -215,6 +220,7 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
       expect(statusCode).toEqual(HTTP_STATUS.CREATED)
       expect(result).toEqual({
         data: { movementId: expect.any(String) },
+        meta: createdMeta(),
         validation: { warnings: [] }
       })
       expect(headers['x-request-id']).toEqual(traceId)
@@ -303,7 +309,7 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
     }
     const createMovementRecordSpy = vi
       .spyOn(movementCreate, 'createMovementRecord')
-      .mockResolvedValue(payload)
+      .mockResolvedValue(storedDocument())
 
     const { statusCode, result } = await server.inject({
       method: 'POST',
@@ -319,6 +325,7 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { movementId: expect.any(String) },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(createMovementRecordSpy).toHaveBeenCalledTimes(1)
@@ -969,7 +976,7 @@ describe(`movement Route Tests version: ${apiVersion}`, () => {
   }) => {
     vi.mocked(createMovementId).mockResolvedValueOnce(12345)
     vi.spyOn(movementCreate, 'createMovementRecord').mockResolvedValueOnce(
-      goodPayload
+      storedDocument()
     )
 
     const { statusCode, result } = await server.inject({

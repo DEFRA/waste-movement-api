@@ -2,6 +2,7 @@ import { badRequest, notFound, resourceGone } from '@hapi/boom'
 import { betaHandler } from '#/common/beta-handler.js'
 import { insertOnce } from '#/common/data/insert-once.js'
 import { WASTE_TYPE } from '../checks/waste-type.js'
+import { toMeta } from './current-request.js'
 
 /**
  * The hazardous Movement to deliver. Any organisation can deliver it, but
@@ -32,7 +33,7 @@ const checkHazardousMovement = async ({ movements }, db, movementId) => {
 
 // Stores the request and the Movement's Delivery, once, under the Movement
 // ID: the same request again succeeds without storing anything, a different
-// one, from any organisation, is a 409
+// one, from any organisation, is a 409. Returns the stored Delivery
 const storeHazDelivery = (
   version,
   record,
@@ -84,7 +85,7 @@ export const recordHazDelivery = (version) => ({
 
     await checkHazardousMovement(version, request.db, movementId)
 
-    await storeHazDelivery(version, record, {
+    const delivery = await storeHazDelivery(version, record, {
       db: request.db,
       orgId,
       requestId,
@@ -101,7 +102,8 @@ export const recordHazDelivery = (version) => ({
       { deliveryId: movementId },
       {
         message: 'Successfully recorded a hazardous delivery',
-        journey: [{ movementId, deliveryId: movementId }]
+        journey: [{ movementId, deliveryId: movementId }],
+        meta: toMeta(delivery)
       }
     )
   })
