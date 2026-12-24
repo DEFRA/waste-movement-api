@@ -21,7 +21,6 @@ import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
 
-const HTTP_STATUS_GONE = 410
 const hazardousId = '25HRZ9X7'
 const nonHazardousId = '25HRA0B2'
 const otherOrganisationId = '0d3e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a'
@@ -216,23 +215,46 @@ describe(`POST /${apiVersion}/movements/{movementId}/haz-delivery`, () => {
     expect(result.detail).toEqual(`Movement ID not recognised: ${hazardousId}`)
   })
 
-  test.for([
-    ['hazardous', { wasteItems: [hazardousWasteItem] }],
-    ['non-hazardous', {}]
-  ])(
-    'returns a 410 for a cancelled %s Movement',
-    async ([, movement], { server, deliver, findDeliveries }) => {
-      await storeCancelledMovement(server, hazardousId, movement)
+  test('delivers a cancelled hazardous Movement', async ({
+    server,
+    deliver,
+    findDeliveries
+  }) => {
+    await storeCancelledMovement(server, hazardousId, {
+      wasteItems: [hazardousWasteItem]
+    })
 
-      const { statusCode, result } = await deliver()
+    const { statusCode, result } = await deliver()
 
-      expect(statusCode).toEqual(HTTP_STATUS_GONE)
-      expect(result.detail).toEqual(
-        `Movement ${hazardousId} has been cancelled, so it can't be delivered`
-      )
-      expect(await findDeliveries()).toEqual([])
-    }
-  )
+    expect(statusCode).toEqual(HTTP_STATUS.CREATED)
+    expect(result.data).toEqual({ deliveryId: hazardousId })
+    expect(await findDeliveries()).toEqual([
+      {
+        orgId: forwardedOrganisationId,
+        requestId: 'haz-delivery-trace-id',
+        deliveryId: hazardousId,
+        movementIds: [hazardousId],
+        wasteType: 'HAZARDOUS',
+        isCancelled: false
+      }
+    ])
+  })
+
+  test('returns a 400 for a cancelled non-hazardous Movement', async ({
+    server,
+    deliver,
+    findDeliveries
+  }) => {
+    await storeCancelledMovement(server, hazardousId)
+
+    const { statusCode, result } = await deliver()
+
+    expect(statusCode).toEqual(HTTP_STATUS.BAD_REQUEST)
+    expect(result.detail).toEqual(
+      `Movement ${hazardousId} is not hazardous; record it with POST /deliveries`
+    )
+    expect(await findDeliveries()).toEqual([])
+  })
 
   test('returns a 400 when movementIds is sent in the body', async ({
     storeHazardous,
