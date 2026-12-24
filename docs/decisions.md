@@ -184,13 +184,14 @@ Movement, not only its creator, as for a Collection. `DELETE /deliveries/{delive
 non-hazardous Delivery, keeping it marked `isCancelled`; a hazardous one is a 409, decided from the
 stored Delivery's `wasteType`. A non-hazardous Movement can be in more than one Delivery. A cancelled
 Delivery is left out of Movement details, with its Receipt, but a Receipt can still be recorded
-against it.
+against it. A cancelled Movement can still be delivered by either route, as cancelling a Movement
+changes nothing that refers to it.
 
 The first failing check decides the response:
 
 - `POST /deliveries`: an unknown Movement (400), then a hazardous one (400).
-- `haz-delivery`: an unknown Movement (404), then a cancelled one (410), then a non-hazardous one
-  (400), then the unique key (a resubmission, or 409).
+- `haz-delivery`: an unknown Movement (404), then a non-hazardous one (400), then the unique key (a
+  resubmission, or 409). A cancelled Movement is not checked for: it was a 410 until 2026-12-24.
 - `DELETE`: not the organisation's (404), then cancelled (410), then hazardous (409).
 
 **Why:** a request used to split its Movements into several Deliveries, which made it unclear what

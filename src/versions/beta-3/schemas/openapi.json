@@ -609,7 +609,7 @@
       "delete": {
         "tags": ["Movement"],
         "summary": "Cancel a Movement",
-        "description": "Cancels the Movement. It can't be corrected or restored, and its `GET`, `PUT` and `DELETE` return 410 from then on. Nothing that refers to it is changed: its Collection, Deliveries and Receipts stay as they are, and its Movement ID can still be used to record them, except a hazardous Delivery (`POST /movements/{movementId}/haz-delivery` returns 410). Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
+        "description": "Cancels the Movement. It can't be corrected or restored, and its `GET`, `PUT` and `DELETE` return 410 from then on. Nothing that refers to it is changed: its Collection, Deliveries and Receipts stay as they are, and its Movement ID can still be used to record them, a hazardous Delivery included. Not charge-gated: an event recorded in error can always be withdrawn. The request has no body: one is a 400.",
         "operationId": "cancelMovement",
         "parameters": [
           {
@@ -1079,7 +1079,7 @@
       "post": {
         "tags": ["Delivery"],
         "summary": "Record the Delivery of a hazardous Movement",
-        "description": "Records the Delivery of one hazardous Movement, under its Movement ID. A Movement has one: the same request again returns 201 again, and a different one, or the same one from another organisation, is a 409. A non-hazardous Movement is a 400: deliver it with `POST /deliveries`. A cancelled Movement is a 410. Any organisation can deliver a Movement.",
+        "description": "Records the Delivery of one hazardous Movement, under its Movement ID. A Movement has one: the same request again returns 201 again, and a different one, or the same one from another organisation, is a 409. A non-hazardous Movement is a 400: deliver it with `POST /deliveries`. A cancelled Movement can still be delivered, and any organisation can deliver a Movement.",
         "operationId": "recordHazDelivery",
         "requestBody": {
           "required": true,
@@ -1195,33 +1195,6 @@
                       "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-not-found",
                       "title": "Waste movement not found",
                       "detail": "No waste movement exists with Movement ID 25HRA0B2.",
-                      "instance": "/movements/25HRZ9X7/haz-delivery",
-                      "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "The Movement has been cancelled, so it can't be delivered.",
-            "headers": {
-              "x-request-id": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problemDetails"
-                },
-                "examples": {
-                  "movementCancelled": {
-                    "summary": "Cancelled Movement",
-                    "value": {
-                      "type": "https://defra.github.io/digital-waste-tracking-api-site/preview/problems/movement-cancelled",
-                      "title": "Waste movement cancelled",
-                      "detail": "Waste movement 25HRA0B2 has been cancelled.",
                       "instance": "/movements/25HRZ9X7/haz-delivery",
                       "requestId": "4c6f9e1a-8f2b-4e3d-9a1c-2b7d5e6f0a3c"
                     }

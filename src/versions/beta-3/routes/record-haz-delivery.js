@@ -1,13 +1,12 @@
-import { badRequest, notFound, resourceGone } from '@hapi/boom'
+import { badRequest, notFound } from '@hapi/boom'
 import { betaHandler } from '#/common/beta-handler.js'
 import { insertOnce } from '#/common/data/insert-once.js'
 import { WASTE_TYPE } from '../checks/waste-type.js'
 import { toMeta } from './current-request.js'
 
 /**
- * The hazardous Movement to deliver. Any organisation can deliver it, but
- * not once it's cancelled: its Delivery would take the cancelled Movement's
- * ID.
+ * The hazardous Movement to deliver. Any organisation can deliver it, and a
+ * cancelled one can still be delivered, as with `POST /deliveries`.
  *
  * @param {object} version
  * @param {import('mongodb').Db} db
@@ -18,11 +17,6 @@ const checkHazardousMovement = async ({ movements }, db, movementId) => {
 
   if (!movement) {
     throw notFound(`Movement ID not recognised: ${movementId}`)
-  }
-  if (movement.isCancelled) {
-    throw resourceGone(
-      `Movement ${movementId} has been cancelled, so it can't be delivered`
-    )
   }
   if (!movement.isHazardous) {
     throw badRequest(
@@ -67,7 +61,7 @@ export const recordHazDelivery = (version) => ({
   options: {
     description: 'Record the Delivery of a hazardous Movement',
     notes:
-      'Records the Delivery of one hazardous Movement, under its Movement ID. A Movement has one: the same request again succeeds without storing anything, and a different one is a 409. A non-hazardous Movement is a 400, and a cancelled one a 410.',
+      'Records the Delivery of one hazardous Movement, under its Movement ID. A Movement has one: the same request again succeeds without storing anything, and a different one is a 409. A non-hazardous Movement is a 400. A cancelled Movement can still be delivered.',
     app: { journeyStep: 'delivery-recorded' },
     validate: {
       payload: version.validators.request('delivery/haz-delivery'),
