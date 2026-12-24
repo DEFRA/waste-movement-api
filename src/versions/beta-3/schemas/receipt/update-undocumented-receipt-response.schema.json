@@ -3,12 +3,23 @@
   "title": "Update undocumented receipt response",
   "description": "Response returned when an undocumented Receipt is corrected with `PUT /receipts/{undocumentedReceiptId}`.",
   "type": "object",
-  "required": ["data", "validation"],
+  "required": ["data", "meta", "validation"],
   "properties": {
     "data": {
-      "type": "null",
-      "description": "Nothing is returned for a correction; always null.",
-      "examples": [null]
+      "type": "object",
+      "description": "The undocumented Receipt corrected, echoed from the path of `PUT /receipts/{undocumentedReceiptId}`.",
+      "required": ["undocumentedReceiptId"],
+      "properties": {
+        "undocumentedReceiptId": {
+          "$ref": "../common/undocumented-receipt-id.schema.json",
+          "description": "The undocumented receipt ID it was corrected under, echoed from the path."
+        }
+      },
+      "additionalProperties": false
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the record as the correction left it: a new revision, or the current one when the same data was sent again."
     },
     "validation": {
       "$ref": "../common/validation.schema.json",

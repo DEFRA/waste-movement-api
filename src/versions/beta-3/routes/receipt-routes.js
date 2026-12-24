@@ -119,34 +119,43 @@ export const updateReceipt = (version) => {
       )
 
       // A retry of an update already made, or nothing changed: nothing to
-      // store, so no new revision
-      if (currentRequest.payloadHash === hashPayload(request.payload)) {
+      // store, so no new revision, and the meta is the current one's
+      const isUnchanged =
+        currentRequest.payloadHash === hashPayload(request.payload)
+      // Stores the request and the Receipt's next revision, both or
+      // neither: a 409, storing nothing, when another request changed it
+      // first
+      const updated = isUnchanged
+        ? current
+        : await record((session) =>
+            receipts.updateReceiptRecord(
+              request.db,
+              current,
+              { requestId, reason: reasonOf(request) },
+              { session }
+            )
+          )
+
+      if (isUnchanged) {
         logger.info(
           { deliveryId },
           `The Receipt for Delivery ${deliveryId} is unchanged, so not stored again`
         )
       } else {
-        // Stores the request and the Receipt's next revision, both or
-        // neither: a 409, storing nothing, when another request changed it
-        // first
-        const { revision } = await record((session) =>
-          receipts.updateReceiptRecord(
-            request.db,
-            current,
-            { requestId, reason: reasonOf(request) },
-            { session }
-          )
-        )
         logger.info(
-          { deliveryId, revision },
-          `Successfully updated a receipt for delivery ${deliveryId} to revision ${revision}`
+          { deliveryId, revision: updated.revision },
+          `Successfully updated a receipt for delivery ${deliveryId} to revision ${updated.revision}`
         )
       }
 
-      return respond(null, {
-        message: 'Successfully updated a receipt',
-        journey: receiptJourney(movementIds, deliveryId)
-      })
+      return respond(
+        { deliveryId },
+        {
+          message: 'Successfully updated a receipt',
+          journey: receiptJourney(movementIds, deliveryId),
+          meta: toMeta(updated)
+        }
+      )
     })
   }
 }

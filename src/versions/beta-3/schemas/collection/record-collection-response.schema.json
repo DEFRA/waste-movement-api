@@ -3,12 +3,23 @@
   "title": "Record collection response",
   "description": "Response returned when a Collection is recorded.",
   "type": "object",
-  "required": ["data", "validation"],
+  "required": ["data", "meta", "validation"],
   "properties": {
     "data": {
-      "type": "null",
-      "description": "No resource id is returned for a Collection; always null.",
-      "examples": [null]
+      "type": "object",
+      "description": "The Movement the Collection is recorded for, echoed from the path of `POST /movements/{movementId}/collection`.",
+      "required": ["movementId"],
+      "properties": {
+        "movementId": {
+          "$ref": "../common/movement-id.schema.json",
+          "description": "The Movement ID the Collection was recorded for, echoed from the path."
+        }
+      },
+      "additionalProperties": false
+    },
+    "meta": {
+      "$ref": "../common/event-meta.schema.json",
+      "description": "About the record as recorded: revision 1, or the stored one when the same request was sent again."
     },
     "validation": {
       "$ref": "../common/validation.schema.json",

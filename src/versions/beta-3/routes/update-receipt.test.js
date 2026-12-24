@@ -9,7 +9,7 @@ import {
 } from '#test/data/organisation-headers.js'
 import { fromPayload, hashPayload } from '#/common/data/payload.js'
 import { ConcurrentChangeError } from '#/common/data/entity-store.js'
-import { receiptKinds, storeDelivery } from '../data/test-helpers.js'
+import { metaOf, receiptKinds, storeDelivery } from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
@@ -84,8 +84,12 @@ describe(`update receipt Route Tests version: ${apiVersion}`, () => {
 
           expect(statusCode).toEqual(HTTP_STATUS.OK)
           expect(headers['x-request-id']).toEqual(traceId)
-          expect(result).toEqual({ data: null, validation: { warnings: [] } })
           const stored = await kind.read(server, goodDeliveryId)
+          expect(result).toEqual({
+            data: { [kind.idParam]: goodDeliveryId },
+            meta: metaOf(stored.receipt),
+            validation: { warnings: [] }
+          })
           expect(stored.receipt.revision).toBe(1)
           expect(stored.body).toEqual(payload)
           return stored
@@ -314,7 +318,11 @@ describe(`update receipt Route Tests version: ${apiVersion}`, () => {
       const { statusCode, result } = await updateReceipt(reordered)
 
       expect(statusCode).toEqual(HTTP_STATUS.OK)
-      expect(result).toEqual({ data: null, validation: { warnings: [] } })
+      expect(result).toEqual({
+        data: { [kind.idParam]: goodDeliveryId },
+        meta: metaOf(storedReceipt.receipt),
+        validation: { warnings: [] }
+      })
       expect(await kind.read(server, goodDeliveryId)).toEqual(storedReceipt)
       expect(
         await version.requests.findRequestRecord(server.db, traceId)

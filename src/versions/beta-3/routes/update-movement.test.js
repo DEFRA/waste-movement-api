@@ -19,6 +19,7 @@ import {
   wasteItem
 } from '../schemas/test-helpers.js'
 import {
+  metaOf,
   movementPayload,
   readMovement,
   storeCancelledMovement,
@@ -133,8 +134,12 @@ const test = routeTest.extend({
 
       expect(statusCode).toEqual(HTTP_STATUS.OK)
       expect(headers['x-request-id']).toEqual(traceId)
-      expect(result).toEqual({ data: null, validation: { warnings: [] } })
       const stored = await readMovement(server, goodMovementId)
+      expect(result).toEqual({
+        data: { movementId: goodMovementId },
+        meta: metaOf(stored.movement),
+        validation: { warnings: [] }
+      })
       expect(stored.movement.revision).toBe(1)
       expect(stored.body).toEqual(payload)
       return stored
@@ -395,7 +400,11 @@ describe(`update movement Route Tests version: ${apiVersion}`, () => {
     const { statusCode, result } = await updateMovement(reordered)
 
     expect(statusCode).toEqual(HTTP_STATUS.OK)
-    expect(result).toEqual({ data: null, validation: { warnings: [] } })
+    expect(result).toEqual({
+      data: { movementId: goodMovementId },
+      meta: metaOf(storedMovement.movement),
+      validation: { warnings: [] }
+    })
     expect(await readMovement(server, goodMovementId)).toEqual(storedMovement)
     expect(
       await version.requests.findRequestRecord(server.db, traceId)

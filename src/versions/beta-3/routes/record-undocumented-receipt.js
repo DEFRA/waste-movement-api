@@ -7,6 +7,7 @@ import {
 } from '#/common/validation/date-time-checks.js'
 import { wasteReferenceDataChecks } from '../checks/waste-reference-data-checks.js'
 import { undocumentedReceiptJourney } from './find-own-undocumented-receipt.js'
+import { toMeta } from './current-request.js'
 
 const receiptDateTime = ['receiptDateTime']
 
@@ -51,7 +52,7 @@ export const recordUndocumentedReceipt = (version) => ({
 
     // The request and the Receipt are stored together or not at all. A
     // minted ID is new, so finding it already stored is a 500.
-    await record((session) =>
+    const undocumentedReceipt = await record((session) =>
       version.undocumentedReceipts.createUndocumentedReceiptRecord(
         request.db,
         { undocumentedReceiptId, orgId, requestId },
@@ -68,7 +69,8 @@ export const recordUndocumentedReceipt = (version) => ({
       { undocumentedReceiptId },
       {
         message: 'Successfully recorded an undocumented receipt',
-        journey: undocumentedReceiptJourney(undocumentedReceiptId)
+        journey: undocumentedReceiptJourney(undocumentedReceiptId),
+        meta: toMeta(undocumentedReceipt)
       }
     )
   })

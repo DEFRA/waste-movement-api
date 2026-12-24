@@ -17,6 +17,7 @@ import {
 } from '../schemas/test-helpers.js'
 import {
   collectionPayload,
+  metaOf,
   readCollection,
   storeCollection,
   storeCollectionCancellation,
@@ -124,8 +125,12 @@ const test = routeTest.extend({
 
       expect(statusCode).toEqual(HTTP_STATUS.OK)
       expect(headers['x-request-id']).toEqual(traceId)
-      expect(result).toEqual({ data: null, validation: { warnings: [] } })
       const stored = await readCollection(server, goodMovementId)
+      expect(result).toEqual({
+        data: { movementId: goodMovementId },
+        meta: metaOf(stored.collection),
+        validation: { warnings: [] }
+      })
       expect(stored.collection.revision).toBe(1)
       expect(stored.body).toEqual(payload)
       return stored
@@ -387,7 +392,11 @@ describe(`update collection Route Tests version: ${apiVersion}`, () => {
     const { statusCode, result } = await updateCollection(reordered)
 
     expect(statusCode).toEqual(HTTP_STATUS.OK)
-    expect(result).toEqual({ data: null, validation: { warnings: [] } })
+    expect(result).toEqual({
+      data: { movementId: goodMovementId },
+      meta: metaOf(storedCollection.collection),
+      validation: { warnings: [] }
+    })
     expect(await readCollection(server, goodMovementId)).toEqual(
       storedCollection
     )

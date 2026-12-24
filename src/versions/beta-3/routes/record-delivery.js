@@ -2,6 +2,7 @@ import { badRequest } from '@hapi/boom'
 import { betaHandler } from '#/common/beta-handler.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
 import { WASTE_TYPE } from '../checks/waste-type.js'
+import { toMeta } from './current-request.js'
 
 /**
  * Looks up the submitted Movements, by ID. Any organisation can deliver a
@@ -73,7 +74,7 @@ export const recordDelivery = (version) => ({
 
     // The request and its Delivery are stored together. Finding the request
     // already stored, or the minted ID taken, is a 500.
-    await record((session) =>
+    const delivery = await record((session) =>
       deliveries.createDeliveryRecord(
         request.db,
         { orgId, requestId },
@@ -91,7 +92,8 @@ export const recordDelivery = (version) => ({
       { deliveryId },
       {
         message: 'Successfully recorded a delivery',
-        journey: movementIds.map((movementId) => ({ movementId, deliveryId }))
+        journey: movementIds.map((movementId) => ({ movementId, deliveryId })),
+        meta: toMeta(delivery)
       }
     )
   })

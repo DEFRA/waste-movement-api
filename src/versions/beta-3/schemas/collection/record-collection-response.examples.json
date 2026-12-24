@@ -2,7 +2,14 @@
   "withBrokerAndReferences": {
     "summary": "With broker or dealer, supporting references and special handling",
     "value": {
-      "data": null,
+      "data": {
+        "movementId": "25HRA0B2"
+      },
+      "meta": {
+        "revision": 1,
+        "createdAt": "2026-01-15T09:31:02.418Z",
+        "updatedAt": "2026-01-15T09:31:02.418Z"
+      },
       "validation": {
         "warnings": []
       }
@@ -11,7 +18,14 @@
   "minimal": {
     "summary": "Empty body",
     "value": {
-      "data": null,
+      "data": {
+        "movementId": "25HRA0B2"
+      },
+      "meta": {
+        "revision": 1,
+        "createdAt": "2026-01-15T09:31:02.418Z",
+        "updatedAt": "2026-01-15T09:31:02.418Z"
+      },
       "validation": {
         "warnings": []
       }

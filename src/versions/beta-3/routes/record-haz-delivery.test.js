@@ -12,7 +12,11 @@ import {
   hazardousWasteItem,
   supportingReference
 } from '../schemas/test-helpers.js'
-import { storeCancelledMovement, storeMovements } from '../data/test-helpers.js'
+import {
+  createdMeta,
+  storeCancelledMovement,
+  storeMovements
+} from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
@@ -112,6 +116,7 @@ describe(`POST /${apiVersion}/movements/{movementId}/haz-delivery`, () => {
     expect(headers['x-request-id']).toEqual('haz-delivery-trace-id')
     expect(result).toEqual({
       data: { deliveryId: hazardousId },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(await findDeliveries()).toEqual([

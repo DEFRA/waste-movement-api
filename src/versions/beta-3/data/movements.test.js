@@ -129,7 +129,6 @@ describe('movement data', () => {
         movementId: '25HRA0B2'
       })
 
-      expect(result).toEqual({ movementId: '25HRA0B2' })
       expect(recordInDb).toEqual({
         _id: expect.any(ObjectId),
         orgId,
@@ -141,6 +140,8 @@ describe('movement data', () => {
         isHazardous: false,
         isCancelled: false
       })
+      // Returned as stored, for its route's meta
+      expect(result).toEqual(recordInDb)
     })
 
     it('rejects a movementId that is already stored', async () => {

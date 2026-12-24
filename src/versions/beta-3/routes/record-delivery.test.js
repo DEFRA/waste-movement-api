@@ -19,7 +19,11 @@ import {
   wasteItem
 } from '../schemas/test-helpers.js'
 import { createDeliveryId } from '#/common/http/waste-tracking.js'
-import { storeCancelledMovement, storeMovements } from '../data/test-helpers.js'
+import {
+  createdMeta,
+  storeCancelledMovement,
+  storeMovements
+} from '../data/test-helpers.js'
 import { collectionName, version } from '../index.js'
 
 const { apiVersion } = version
@@ -128,6 +132,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
     expect(statusCode).toEqual(HTTP_STATUS.CREATED)
     expect(result).toEqual({
       data: { deliveryId: '25KMT4Z9' },
+      meta: createdMeta(),
       validation: { warnings: [] }
     })
     expect(headers['x-request-id']).toBeDefined()
@@ -684,6 +689,7 @@ describe(`POST /${apiVersion}/deliveries`, () => {
         expect(statusCode).toEqual(HTTP_STATUS.CREATED)
         expect(result).toEqual({
           data: { deliveryId: '25KMT4Z9' },
+          meta: createdMeta(),
           validation: { warnings: [] }
         })
         expect(createDeliveryId).toHaveBeenCalledTimes(1)

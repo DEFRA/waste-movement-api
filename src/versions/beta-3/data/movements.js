@@ -54,7 +54,7 @@ export const movementData = (store) => ({
    * `payload` is the `POST /movements` request body, only read here: it's
    * stored with the request (see recordRequest)
    * @param {import('mongodb').InsertOneOptions} [options] - e.g. a session
-   * @returns {Promise<{ movementId: string }>}
+   * @returns {Promise<object>} the stored document
    */
   createMovementRecord: async (
     db,
@@ -62,18 +62,15 @@ export const movementData = (store) => ({
     options
   ) => {
     try {
-      await store.insertOne(
-        db,
-        // Only what POST /deliveries reads
-        store.newDocument(envelope, {
-          movementId,
-          isHazardous: isHazardous(payload),
-          isCancelled: false
-        }),
-        options
-      )
+      // Only what POST /deliveries reads
+      const document = store.newDocument(envelope, {
+        movementId,
+        isHazardous: isHazardous(payload),
+        isCancelled: false
+      })
+      await store.insertOne(db, document, options)
 
-      return { movementId }
+      return document
     } catch (error) {
       logger.error({ error }, 'Failed to create movement')
       throw error
